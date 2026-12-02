@@ -1112,6 +1112,13 @@
     const t = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
     el.textContent = t;
     if (d) d.textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', month: 'long', day: 'numeric' }).format(new Date());
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date());
+    const get = (k) => Number((parts.find((x) => x.type === k) || {}).value) || 0;
+    const hh = get('hour') % 12, mm = get('minute'), ss = get('second');
+    const hhEl = $('#clockHour'), mmEl = $('#clockMin'), ssEl = $('#clockSec');
+    if (hhEl) hhEl.style.transform = `rotate(${hh * 30 + mm * 0.5}deg)`;
+    if (mmEl) mmEl.style.transform = `rotate(${mm * 6 + ss * 0.1}deg)`;
+    if (ssEl) ssEl.style.transform = `rotate(${ss * 6}deg)`;
   }
   function buildCalendar() {
     const nowD = new Date();

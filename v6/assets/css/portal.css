@@ -1090,3 +1090,12 @@ body.reduced .bg__aurora, body.reduced .pod__scan, body.reduced .brand__ring, bo
 }
 .sitefoot__links button { appearance: none; background: none; border: 0; padding: 0; font: inherit; color: var(--muted); cursor: pointer; }
 .sitefoot__links button:hover { color: var(--cyan); }
+.tool__icon--clock { width: 34px; height: 34px; flex: none; }
+.clockface { width: 34px; height: 34px; overflow: visible; }
+.clockface__rim { fill: rgba(5,4,12,.55); stroke: rgba(232,184,103,.55); stroke-width: 1.2; }
+.clockface__ticks { fill: none; stroke: rgba(196,181,253,.5); stroke-width: 1.8; stroke-dasharray: 1 7.5; }
+.clockface__hand { stroke-linecap: round; transform-origin: 20px 20px; }
+.clockface__hand--hour { stroke: #f4e7c6; stroke-width: 2.4; }
+.clockface__hand--min { stroke: #d8d0f2; stroke-width: 1.7; }
+.clockface__hand--sec { stroke: var(--cyan); stroke-width: .9; }
+.clockface__pin { fill: var(--gold); }
