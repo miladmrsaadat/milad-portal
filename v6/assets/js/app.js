@@ -1225,7 +1225,7 @@
     document.body.classList.toggle('reduced', !S.settings.motion);
     const n = $('#nightToggle'), ns = $('#nightState');
     if (n) { n.setAttribute('aria-checked', String(!!S.settings.night)); }
-    if (ns) ns.textContent = S.settings.night ? 'روشن' : 'خاموش';
+    if (ns) ns.textContent = S.settings.night ? 'OPT OUT' : 'OPT IN';
     const mt = $('#motionToggle'), ms = $('#motionState');
     if (mt) mt.setAttribute('aria-pressed', String(!!S.settings.motion));
     if (ms) ms.textContent = S.settings.motion ? 'روشن' : 'کم';
@@ -1234,7 +1234,7 @@
   }
   function toggleNight() {
     S.settings.night = !S.settings.night; save(); applySettings();
-    toast(S.settings.night ? 'حالت شب روشن شد؛ حلقه‌های کاری متوقف و تصاویر شب جایگزین شدند.' : 'حالت روز بازگشت.', 'ok');
+    toast(S.settings.night ? 'حالت شب روشن شد؛ حلقه‌ها متوقف و نسخهٔ کم‌نور پرترهٔ تأییدشده نمایش داده می‌شود.' : 'حالت روز بازگشت.', 'ok');
   }
   function toggleMotion() {
     S.settings.motion = !S.settings.motion; save(); applySettings();
