@@ -9,6 +9,7 @@
   const { SPECIALTIES, SPEC, ASSIGNEES, AI, TASK_STATUS, PROJECT_STATUS, PRIORITY, WORKSPACES, MONTHS } = D;
   const KEY = 'msp_v6_state_v1';
   const WEATHER_KEY = 'msp_v6_weather_v1';
+  let weatherStale = false;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const nf = new Intl.NumberFormat('fa-IR');
@@ -1183,8 +1184,10 @@
       const data = await res.json();
       const w = { temp: Math.round(data.current.temperature_2m), code: data.current.weather_code, at: new Date().toISOString(), source: 'Open-Meteo' };
       localStorage.setItem(WEATHER_KEY, JSON.stringify(w));
+      weatherStale = false;
       paintWeather(w, false);
     } catch (e) {
+      weatherStale = true;
       paintWeather(cached, true);
     }
   }
@@ -1212,6 +1215,7 @@
       const time = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit' }).format(new Date(w.at));
       pop.innerHTML = `<div style="display:flex;align-items:center;gap:12px"><span style="width:46px;color:var(--cyan)">${wIcon(pair[1])}</span><div><b style="font-size:22px;font-family:var(--font-num)">${fa(w.temp)}°</b><p style="font-size:10px;color:var(--muted)">${esc(pair[0])} · تهران</p></div></div>
         <p style="font-size:8.5px;color:var(--muted-2);margin-top:10px">منبع: ${esc(w.source || 'Open-Meteo')} · به‌روزرسانی ${time} · تاریخ ${jdate(w.at)}</p>
+        ${weatherStale ? '<p style="font-size:8.5px;color:var(--gold-2);margin-top:6px">وضعیت: نسخهٔ ذخیره‌شده؛ اتصال به منبع برقرار نشد.</p>' : ''}
         <div class="modal__actions"><button class="btn btn--small" type="button" id="wRefresh">به‌روزرسانی</button></div>`;
       $('#wRefresh').addEventListener('click', () => { initWeather(); closePops(); toast('وضعیت هوا به‌روزرسانی شد.', 'ok'); });
     }
