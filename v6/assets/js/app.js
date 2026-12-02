@@ -1,0 +1,1283 @@
+/* ==========================================================================
+   MILAD AI COMMAND PORTAL v6 — application engine
+   Static, dependency-free, localStorage datastore, hash router.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  const D = window.PORTAL_DATA;
+  const { SPECIALTIES, SPEC, ASSIGNEES, AI, TASK_STATUS, PROJECT_STATUS, PRIORITY, WORKSPACES, MONTHS } = D;
+  const KEY = 'msp_v6_state_v1';
+  const WEATHER_KEY = 'msp_v6_weather_v1';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const nf = new Intl.NumberFormat('fa-IR');
+  const fa = (n) => nf.format(Number(n) || 0);
+  const faPct = (p) => (p === null || p === undefined || p === '' ? 'نامشخص' : fa(Math.round(p)) + '٪');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const now = () => Date.now();
+  const DAY = 86400000;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s && s.version === 6 && Array.isArray(s.projects) && Array.isArray(s.tasks)) return s;
+      }
+    } catch (e) { /* corrupted storage falls back to seed */ }
+    const s = D.seedState();
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { toast('ذخیره‌سازی مرورگر فعال نیست؛ تغییرات تا بستن صفحه می‌مانند.', 'warn'); }
+    return s;
+  }
+  let S = load();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('ذخیره‌سازی ناموفق بود.', 'warn'); } };
+
+  const ui = {
+    spec: '', q: '', status: '', priority: '', ai: '', sort: 'updated', page: 1,
+    open: null, calOpen: false, weatherOpen: false, financeUnlocked: false, week: null
+  };
+
+  /* -------------------------------- helpers -------------------------------- */
+  const projectById = (id) => S.projects.find((p) => p.id === id || p.slug === id);
+  const taskById = (id) => S.tasks.find((t) => t.id === id);
+  const visibleProjects = () => S.projects.filter((p) => S.settings.showSample || !p.sample);
+  const visibleTasks = () => S.tasks.filter((t) => S.settings.showSample || !t.sample);
+  const byUpdated = (a, b) => new Date(b.updatedAt || b.latestUpdate || 0) - new Date(a.updatedAt || a.latestUpdate || 0);
+  const specOf = (id) => SPEC[id] || SPEC.tech;
+  const aiOf = (id) => AI[id] || null;
+  const relTime = (ts) => {
+    if (!ts) return 'نامشخص';
+    const d = Math.floor((now() - new Date(ts).getTime()) / DAY);
+    if (d <= 0) return 'امروز';
+    if (d === 1) return 'دیروز';
+    if (d < 30) return fa(d) + ' روز پیش';
+    const m = Math.floor(d / 30);
+    return m < 12 ? fa(m) + ' ماه پیش' : fa(Math.floor(m / 12)) + ' سال پیش';
+  };
+  const jdate = (ts) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts || now()));
+  const jlong = (ts) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(ts || now()));
+  function jparts(date) {
+    const parts = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(date);
+    const get = (t) => Number((parts.find((p) => p.type === t) || {}).value);
+    return { y: get('year'), m: get('month'), d: get('day') };
+  }
+  function pctColor(p) {
+    if (p === null || p === undefined) return '#8d85a8';
+    if (p <= 24) return '#fb7185';
+    if (p <= 49) return '#fbbf24';
+    if (p <= 75) return '#60a5fa';
+    return '#34d399';
+  }
+  function rail(p, cls = '') {
+    if (p === null || p === undefined) return `<span class="rail is-unknown ${cls}" aria-label="پیشرفت نامشخص"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i></span>`;
+    const seg = p <= 24 ? 1 : p <= 49 ? 2 : p <= 75 ? 3 : 4;
+    return `<span class="rail ${cls}" role="img" aria-label="پیشرفت ${fa(p)} درصد"><i class="r1 ${seg === 1 ? 'on' : ''}"></i><i class="r2 ${seg === 2 ? 'on' : ''}"></i><i class="r3 ${seg === 3 ? 'on' : ''}"></i><i class="r4 ${seg === 4 ? 'on' : ''}"></i></span>`;
+  }
+  function aiChip(id) {
+    const a = aiOf(id);
+    if (!a) return '<span class="chip chip--unknown">بدون واگذاری</span>';
+    return `<span class="prow__ai" title="${esc(a.name)}"><i style="background:${a.color}">${esc(a.mark)}</i>${esc(a.short)}</span>`;
+  }
+  function aiMark(id, size = 18) {
+    const a = aiOf(id);
+    if (!a) return '<span class="chip chip--unknown">—</span>';
+    return `<i style="width:${size}px;height:${size}px;background:${a.color};border-radius:5px;display:inline-grid;place-items:center;font-style:normal;font-family:var(--font-num);font-size:${size * 0.42}px;font-weight:800;color:#05040b">${esc(a.mark)}</i>`;
+  }
+  function statusChip(st) {
+    const s = TASK_STATUS[st] || PROJECT_STATUS[st];
+    if (!s) return '<span class="chip">—</span>';
+    return `<span class="chip" style="color:${s.color};border-color:${s.color}55;background:${s.color}12">${esc(s.name)}</span>`;
+  }
+  function priorityChip(p) {
+    const s = PRIORITY[p] || PRIORITY.normal;
+    return `<span class="chip" style="color:${s.color};border-color:${s.color}55;background:${s.color}10">${esc(s.name)}</span>`;
+  }
+  function sampleChip(p) {
+    return p.sample ? '<span class="chip chip--sample">نمایشی</span>' : '<span class="chip chip--real">ثبت اولیه</span>';
+  }
+  function projectHref(p) { return '#/project/' + encodeURIComponent(p.id); }
+  function linkIcon(p) {
+    if (p.links && p.links.length) return `<a class="prow__link" href="${esc(p.links[0])}" target="_blank" rel="noopener" title="لینک بیرونی پروژه" aria-label="لینک ${esc(p.title)}">${ICON.link}</a>`;
+    return `<span class="prow__link is-empty" title="لینک ثبت نشده" aria-label="لینک ثبت نشده">${ICON.link}</span>`;
+  }
+
+  const ICON = {
+    link: '<svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a3 3 0 1 1 4.2 4.2l-2 2a1 1 0 1 1-1.4-1.4l2-2a1 1 0 1 0-1.4-1.4l-3.5 3.5a1 1 0 0 1-1.4 0ZM13.4 10.6a1 1 0 0 1 0 1.4l-3.5 3.5a3 3 0 1 1-4.2-4.2l2-2a1 1 0 0 1 1.4 1.4l-2 2a1 1 0 1 0 1.4 1.4l3.5-3.5a1 1 0 0 1 1.4 0Z"/></svg>',
+    back: '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 12h15M13 6l6 6-6 6"/></svg>',
+    home: '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="m3.5 11 8.5-7 8.5 7M6 9.5V20h12V9.5"/></svg>',
+    chev: '<svg viewBox="0 0 24 24" width="13" height="13"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m6 9 6 6 6-6"/></svg>',
+    lock: '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M6 10.5h12V20H6zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>'
+  };
+
+  /* ------------------------------- modal/toast ------------------------------ */
+  let toastTimer = null;
+  function toast(msg, type = '') {
+    const root = $('#toastRoot');
+    const el = document.createElement('div');
+    el.className = 'toast ' + (type ? 'is-' + type : '');
+    el.innerHTML = `<i></i><span>${esc(msg)}</span>`;
+    root.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(6px)'; setTimeout(() => el.remove(), 300); }, 3200);
+  }
+  let lastFocus = null;
+  function openModal(html, cls = '') {
+    lastFocus = document.activeElement;
+    const root = $('#modalRoot');
+    root.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true">${html}</div>`;
+    root.hidden = false;
+    document.body.classList.add('modal-open');
+    const close = root.querySelector('[data-close]');
+    if (close) close.focus();
+  }
+  function closeModal() {
+    const root = $('#modalRoot');
+    root.hidden = true; root.innerHTML = '';
+    document.body.classList.remove('modal-open');
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  function modalHead(title) {
+    return `<div class="modal__head"><h3>${esc(title)}</h3><button class="modal__close" type="button" data-close aria-label="بستن">×</button></div>`;
+  }
+  document.addEventListener('click', (e) => {
+    if (e.target.id === 'modalRoot') closeModal();
+    if (e.target.closest('[data-close]')) closeModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closeModal(); closePops(); }
+  });
+
+  function closePops() {
+    const c = $('#calendarPop'), w = $('#weatherPop');
+    if (c) c.hidden = true;
+    if (w) w.hidden = true;
+    $('#clockBtn') && $('#clockBtn').setAttribute('aria-expanded', 'false');
+    $('#weatherBtn') && $('#weatherBtn').setAttribute('aria-expanded', 'false');
+    ui.calOpen = false; ui.weatherOpen = false;
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#calendarPop') && !e.target.closest('#clockBtn') && !e.target.closest('#weatherPop') && !e.target.closest('#weatherBtn')) closePops();
+  });
+
+  /* ------------------------------ video handling ---------------------------- */
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      const v = en.target;
+      if (en.isIntersecting) playVideo(v); else v.pause();
+    });
+  }, { rootMargin: '180px 0px' }) : null;
+
+  function playVideo(v) {
+    if (!S.settings.motion || S.settings.night) { v.pause(); return; }
+    if (!v.src) v.src = v.dataset.src;
+    const p = v.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+  function bindVideos(scope = document) {
+    $$('video[data-src]', scope).forEach((v) => {
+      v.addEventListener('playing', () => v.classList.add('is-playing'), { once: false });
+      v.addEventListener('pause', () => { if (!v.ended) v.classList.remove('is-playing'); });
+      if (io) io.observe(v);
+      else playVideo(v);
+    });
+  }
+  function syncMediaState() {
+    $$('video[data-src]').forEach((v) => {
+      if (S.settings.night || !S.settings.motion) { v.pause(); v.classList.remove('is-playing'); }
+      else if (io) io.observe(v);
+    });
+  }
+
+  /* ---------------------------------- stage --------------------------------- */
+  const POD_LAYOUT = [
+    { x: 106, y: 18, w: 158, h: 190, z: 22 },
+    { x: 319, y: 18, w: 158, h: 190, z: 21 },
+    { x: 532, y: 18, w: 158, h: 190, z: 20 },
+    { x: 745, y: 18, w: 158, h: 190, z: 21 },
+    { x: 958, y: 18, w: 158, h: 190, z: 22 },
+    { x: 92, y: 318, w: 172, h: 206, z: 24 },
+    { x: 972, y: 318, w: 172, h: 206, z: 24 },
+    { x: 280, y: 575, w: 172, h: 206, z: 25 },
+    { x: 784, y: 575, w: 172, h: 206, z: 25 }
+  ];
+
+  function podProjects(id) {
+    return visibleProjects().filter((p) => p.specialtyId === id).sort(byUpdated).slice(0, 3);
+  }
+
+  function podHTML(sp, i) {
+    const L = POD_LAYOUT[i];
+    const projs = podProjects(sp.id);
+    const rows = projs.length ? projs.map((p) => `
+      <a class="pod__project ${p.progress == null ? 'is-unknown' : ''}" href="${projectHref(p)}" title="${esc(p.title)}">
+        <b>${esc(p.title)}</b>${rail(p.progress)}<em>${p.progress == null ? 'نامشخص' : fa(p.progress) + '٪'}</em>
+      </a>`).join('') : '<span class="pod__project is-unknown"><b>بدون رکورد</b><span></span><em>—</em></span>';
+    return `
+      <article class="pod" data-spec="${sp.id}" style="--x:${L.x};--y:${L.y};--w:${L.w};--h:${L.h};--z:${L.z};--accent:${sp.accent};--glow:${sp.accent}33">
+        <div class="pod__inner">
+          <a class="pod__lid" href="#/specialty/${sp.id}" aria-label="باز کردن ${esc(sp.name)}"></a>
+          <div class="pod__glass">
+            <a class="pod__media" href="#/specialty/${sp.id}" aria-label="باز کردن صفحهٔ ${esc(sp.name)}">
+              <video muted loop playsinline preload="none" poster="assets/media/${sp.media}-poster.webp" data-src="assets/media/${sp.media}.mp4" aria-hidden="true" tabindex="-1"></video>
+              <img class="poster" src="assets/media/${sp.media}-poster.webp" alt="" loading="lazy">
+              <img class="night" src="assets/media/${sp.media}-poster-night.webp" alt="" loading="lazy">
+              <span class="pod__scan"></span>
+            </a>
+          </div>
+          <span class="pod__base"></span>
+        </div>
+        <div class="pod__label">
+          <a href="#/specialty/${sp.id}"><h3>${esc(sp.name)}</h3></a>
+          <div class="en">${esc(sp.en)}</div>
+          <div class="pod__projects">${rows}</div>
+        </div>
+      </article>`;
+  }
+
+  function stageHTML() {
+    return `
+      <div class="stage__floor" aria-hidden="true"></div>
+      <div class="stage__grid" aria-hidden="true"></div>
+      <svg class="stage__rings" viewBox="0 0 720 260" aria-hidden="true"><ellipse cx="360" cy="130" rx="330" ry="104"/><ellipse cx="360" cy="130" rx="250" ry="76"/><ellipse cx="360" cy="130" rx="160" ry="48"/></svg>
+      <div class="hub" aria-hidden="true">
+        <span class="hub__ring hub__ring--1"></span><span class="hub__ring hub__ring--2"></span><span class="hub__ring hub__ring--3"></span><span class="hub__spin"></span>
+      </div>
+      <svg class="cables" id="cables" viewBox="0 0 1064 920" aria-hidden="true"></svg>
+      <div class="pods">${SPECIALTIES.filter((s) => s.stage).map((s, i) => podHTML(s, i)).join('')}</div>
+      <div class="sara" id="saraBlock">
+        <span class="sara__aura" aria-hidden="true"></span>
+        <img class="sara__img" id="saraImg" src="assets/media/${S.settings.night ? 'sara-night' : 'sara'}.webp" alt="سارا، هستهٔ فرماندهی تیم هوش مصنوعی میلاد">
+        <div class="sara__id"><b>سارا</b><span>CORE AGENT</span><i></i><span>ONLINE</span></div>
+      </div>`;
+  }
+
+  function fitStage() {
+    const wrap = $('#stageWrap');
+    if (!wrap) return;
+    const mobile = window.matchMedia('(max-width: 900px)').matches;
+    if (mobile) { wrap.style.height = 'auto'; document.documentElement.style.setProperty('--stage-scale', '1'); return; }
+    const scale = clamp(wrap.clientWidth / 1064, 0.55, 1.15);
+    document.documentElement.style.setProperty('--stage-scale', scale.toFixed(4));
+    wrap.style.height = (920 * scale) + 'px';
+  }
+
+  function drawCables() {
+    const svg = $('#cables');
+    if (!svg || window.matchMedia('(max-width: 900px)').matches) return;
+    const stage = $('#stage');
+    const pods = $$('.pod', stage);
+    const cx = 532, cy = 760;
+    let html = '<defs>';
+    pods.forEach((pod) => {
+      const sp = SPEC[pod.dataset.spec];
+      html += `<linearGradient id="cg-${sp.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sp.accent}"/><stop offset="0.65" stop-color="#a78bfa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>`;
+    });
+    html += '</defs>';
+    pods.forEach((pod) => {
+      const sp = SPEC[pod.dataset.spec];
+      const x = pod.offsetLeft + pod.offsetWidth / 2;
+      const y = pod.offsetTop + parseFloat(getComputedStyle(pod).getPropertyValue('--h'));
+      const my = (y + cy) / 2 + (y < cy ? 46 : -46);
+      const path = `M${x.toFixed(1)},${y.toFixed(1)} Q${x.toFixed(1)},${my.toFixed(1)} ${cx},${cy}`;
+      html += `<g class="cable" data-spec="${sp.id}">
+        <path class="cable__halo" d="${path}" stroke="${sp.accent}"/>
+        <path class="cable__core" d="${path}" stroke="url(#cg-${sp.id})"/>
+        <path class="cable__pulse" d="${path}" stroke="${sp.accent}"/>
+      </g>`;
+    });
+    svg.innerHTML = html;
+    pods.forEach((pod) => {
+      const activate = () => $$('.cable', svg).forEach((c) => c.classList.toggle('cable--active', c.dataset.spec === pod.dataset.spec));
+      const deactivate = () => $$('.cable', svg).forEach((c) => c.classList.remove('cable--active'));
+      pod.addEventListener('mouseenter', activate);
+      pod.addEventListener('focusin', activate);
+      pod.addEventListener('mouseleave', deactivate);
+      pod.addEventListener('focusout', deactivate);
+    });
+  }
+
+  /* ------------------------------ quick capture ----------------------------- */
+  const quick = { title: '', ai: 'manus', priority: 'normal', spec: '' };
+
+  function quickHTML() {
+    const recent = visibleTasks().slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
+    return `
+      <section class="quick" id="quick" aria-labelledby="quickTitle">
+        <div class="quick__head">
+          <h2 id="quickTitle">ایده و تسک سریع <span>QUICK CAPTURE</span></h2>
+          <p class="quick__hint">هر ایده را همین‌جا ثبت کن؛ با «ارجاع به سارا» وارد صف بازبینی می‌شود.</p>
+        </div>
+        <form class="quick__form" id="quickForm" autocomplete="off">
+          <div class="field field--title">
+            <label for="qTitle">ایده یا تسک</label>
+            <input class="input" id="qTitle" name="title" placeholder="مثلاً: نسخهٔ اول صفحهٔ رزرو نوبت را بساز…" maxlength="180" required>
+          </div>
+          <div class="field">
+            <label for="qSpec">تخصص (اختیاری)</label>
+            <select class="select" id="qSpec" name="spec">
+              <option value="">بدون تخصص</option>
+              ${SPECIALTIES.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>اولویت</label>
+            <div class="priority" id="qPriority" role="group" aria-label="اولویت">
+              ${Object.entries(PRIORITY).map(([k, v]) => `<button type="button" data-p="${k}" aria-pressed="${quick.priority === k}" style="color:${v.color}"><i></i>${esc(v.name)}</button>`).join('')}
+            </div>
+          </div>
+          <button class="btn btn--solid" type="submit">ذخیره</button>
+        </form>
+        <div class="assignees" id="qAssignees" role="group" aria-label="واگذار به">
+          ${ASSIGNEES.map((a) => `<button type="button" class="assignee" data-ai="${a.id}" aria-pressed="${quick.ai === a.id}" style="--brand:${a.color}" title="${esc(a.name)}"><span class="assignee__mark">${esc(a.mark)}</span>${esc(a.short)}</button>`).join('')}
+        </div>
+        <div class="quick__list" id="quickList">${quickListHTML(recent)}</div>
+      </section>`;
+  }
+  function quickListHTML(list) {
+    if (!list.length) return '<div class="quick__empty">هنوز تسکی ثبت نشده است. اولین ایده را بنویس.</div>';
+    return list.map((t) => {
+      const a = aiOf(t.assigneeId);
+      const referred = !!t.referredAt;
+      const label = t.status === 'referred' ? 'در صف سارا ✓' : referred ? 'ارجاع‌شده ✓' : 'ارجاع به سارا';
+      return `<div class="qtask" data-task="${t.id}">
+        <span class="qtask__title">${esc(t.title)} <small>${relTime(t.createdAt)}${t.sample ? ' · نمایشی' : ''}</small></span>
+        <span class="qtask__assignee">${a ? `<i style="background:${a.color}">${esc(a.mark)}</i>${esc(a.short)}` : '—'}</span>
+        ${priorityChip(t.priority)}
+        ${statusChip(t.status)}
+        <button class="qtask__ref" type="button" data-refer="${t.id}" data-referred="${referred ? '1' : '0'}">${label}</button>
+      </div>`;
+    }).join('');
+  }
+  function refreshQuick() {
+    const box = $('#quickList');
+    if (box) box.innerHTML = quickListHTML(visibleTasks().slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5));
+    bindQuickList();
+  }
+  function bindQuickList() {
+    $$('[data-refer]').forEach((b) => b.addEventListener('click', () => referTask(b.dataset.refer)));
+  }
+  function referTask(id) {
+    const t = taskById(id);
+    if (!t) return;
+    if (t.referredAt || t.status !== 'draft') {
+      toast('این تسک قبلاً به سارا ارجاع شده است؛ در صف بازبینی است.', 'ok');
+      return;
+    }
+    const at = new Date().toISOString();
+    t.status = 'referred'; t.referredAt = at; t.updatedAt = at;
+    t.history = t.history || [];
+    t.history.push({ at, ev: 'referred', to: 'referred' });
+    save(); refreshQuick(); refreshCharts(); refreshLower();
+    toast('تسک به صف بازبینی سارا اضافه شد. ارجاع، اجرای بیرونی را تضمین نمی‌کند.', 'ok');
+  }
+  function bindQuickForm() {
+    const form = $('#quickForm');
+    if (!form) return;
+    const title = $('#qTitle');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = title.value.trim();
+      if (!val) { title.focus(); return; }
+      const at = new Date().toISOString();
+      const t = {
+        id: D.uid('tsk'), title: val, assigneeId: quick.ai, specialtyId: $('#qSpec').value || null,
+        priority: quick.priority, status: 'draft', createdAt: at, updatedAt: at, completedAt: null,
+        referredAt: null, sample: false, source: 'ثبت دستی در پورتال', history: [{ at, ev: 'created', to: 'draft' }]
+      };
+      S.tasks.unshift(t); save();
+      title.value = ''; $('#qSpec').value = ''; quick.spec = '';
+      refreshQuick(); refreshCharts(); refreshLower();
+      toast('تسک ذخیره شد. با «ارجاع به سارا» وارد صف بازبینی می‌شود.', 'ok');
+      title.focus();
+    });
+    $('#qPriority').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-p]');
+      if (!b) return;
+      quick.priority = b.dataset.p;
+      $$('#qPriority button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    });
+    $('#qAssignees').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-ai]');
+      if (!b) return;
+      quick.ai = b.dataset.ai;
+      $$('#qAssignees .assignee').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    });
+    bindQuickList();
+  }
+
+  /* --------------------------------- charts -------------------------------- */
+  function chartCard(id, title, sub, accent, body, foot = '') {
+    return `<article class="chart" style="--chart-accent:${accent}">
+      <div class="chart__head"><div><div class="chart__title">${esc(title)}</div><div class="chart__sub">${esc(sub)}</div></div><span class="chart__badge" data-badge="${id}">${S.settings.showSample ? 'شامل نمایشی' : 'فقط ثبت‌شده'}</span></div>
+      <div class="chart__body" data-chart="${id}">${body}</div>
+      <div class="chart__foot"><span>${foot}</span><button class="chart__link" type="button" data-detail="${id}">جزئیات ←</button></div>
+    </article>`;
+  }
+  function taskLegend() {
+    return `<span class="legend">${['draft', 'referred', 'accepted', 'assigned', 'progress', 'done'].map((k) => `<span><i style="background:${TASK_STATUS[k].color}"></i>${TASK_STATUS[k].name}</span>`).join('')}</span>`;
+  }
+
+  function chartTasksBody() {
+    const tasks = visibleTasks();
+    if (!tasks.length) return '<div class="chart__empty"><p><b>بدون داده</b>هنوز تسکی ثبت نشده است.</p></div>';
+    const max = Math.max(1, ...ASSIGNEES.map((a) => tasks.filter((t) => t.assigneeId === a.id).length));
+    const W = 340, H = 150, base = 132, maxH = 104, step = 328 / ASSIGNEES.length, bw = 20;
+    let bars = '';
+    ASSIGNEES.forEach((a, i) => {
+      const x = 6 + i * step + (step - bw) / 2;
+      let y = base;
+      Object.keys(TASK_STATUS).forEach((st) => {
+        if (st === 'archived') return;
+        const n = tasks.filter((t) => t.assigneeId === a.id && t.status === st).length;
+        if (!n) return;
+        const h = (n / max) * maxH;
+        y -= h;
+        bars += `<rect class="bar" tabindex="0" x="${x}" y="${y}" width="${bw}" height="${h}" rx="2" fill="${TASK_STATUS[st].color}" data-ai="${a.id}" data-st="${st}" data-tip="${esc(a.name)} — ${esc(TASK_STATUS[st].name)}: ${fa(n)}"><title>${esc(a.name)} — ${esc(TASK_STATUS[st].name)}: ${fa(n)}</title></rect>`;
+      });
+      bars += `<text class="axis-label" x="${x + bw / 2}" y="146" text-anchor="middle">${esc(a.mark)}</text>`;
+    });
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="تسک‌ها به تفکیک پلتفرم و وضعیت">
+      <line class="gridline" x1="4" y1="${base}" x2="${W - 4}" y2="${base}"/>
+      <line class="gridline" x1="4" y1="${base - maxH / 2}" x2="${W - 4}" y2="${base - maxH / 2}"/>
+      ${bars}
+    </svg>`;
+  }
+
+  function chartProjectsBody() {
+    const list = visibleProjects().slice().sort(byUpdated).slice(0, 10);
+    if (!list.length) return '<div class="chart__empty"><p><b>بدون داده</b>پروژه‌ای ثبت نشده است.</p></div>';
+    return `<div class="prog-rows">${list.map((p) => `<a class="prog-row" href="${projectHref(p)}" title="${esc(p.title)}"><b>${esc(p.title)}</b>${rail(p.progress)}<em>${p.progress == null ? 'نامشخص' : fa(p.progress) + '٪'}</em></a>`).join('')}</div>`;
+  }
+
+  function chartMusicBody() {
+    const works = visibleProjects().filter((p) => p.specialtyId === 'music').sort(byUpdated).slice(0, 10);
+    if (!works.length) return '<div class="chart__empty"><p><b>بدون داده</b>پروژهٔ موسیقی ثبت نشده است.</p></div>';
+    return `<div class="prog-rows">${works.map((p) => {
+      const v = p.versions && p.versions.length ? p.versions.length : 0;
+      return `<button class="prog-row" type="button" data-music="${p.id}" style="background:none;border:0;padding:0;text-align:right"><b>${esc(p.title)} ${v ? `<span class="chip" style="font-size:6.5px;padding:0 4px">${fa(v)} نسخه</span>` : '<span class="chip chip--unknown" style="font-size:6.5px;padding:0 4px">بدون نسخه</span>'}</b>${rail(p.progress)}<em>${p.progress == null ? '—' : fa(p.progress) + '٪'}</em></button>`;
+    }).join('')}</div>`;
+  }
+
+  function financeData() {
+    if (!S.finance || !S.finance.months) return null;
+    const m = S.finance.months.filter((x) => x.revenue != null);
+    return m.length ? S.finance : null;
+  }
+  function chartFinanceBody() {
+    if (!ui.financeUnlocked) {
+      return `<div class="lockbox">${ICON.lock}<p><b style="color:var(--gold-2)">فقط مالک</b><br>دادهٔ مالی با قفل محلی محافظت می‌شود.<br>برای مشاهده، ورود مالک را تأیید کن.</p><button class="btn btn--small btn--solid" type="button" data-finance="unlock">ورود مالک</button></div>`;
+    }
+    const f = financeData();
+    if (!f) {
+      return `<div class="chart__empty"><p><b>دادهٔ تأییدشده وارد نشده</b>فایل مالی را بارگذاری کن یا دادهٔ نمایشی را ببین.</p><button class="btn btn--small" type="button" data-finance="sample">نمایش نمونه</button></div>`;
+    }
+    const pts = f.months.map((m, i) => m.revenue == null ? null : { x: 10 + i * (300 / 11), rev: m.revenue, profit: m.profit, m }).filter(Boolean);
+    const maxV = Math.max(...pts.map((p) => p.rev), 1);
+    const y = (v) => 128 - (v / maxV) * 96;
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${y(p.rev).toFixed(1)}`).join(' ');
+    const pline = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${y(p.profit).toFixed(1)}`).join(' ');
+    const area = `${line} L${pts[pts.length - 1].x},128 L${pts[0].x},128 Z`;
+    const dots = pts.map((p) => `<g class="bar" tabindex="0" data-tip="${esc(p.m.month)} — درآمد: ${fa(p.rev)} · سود: ${fa(p.profit)} ${esc(f.unit || '')}"><circle cx="${p.x}" cy="${y(p.rev)}" r="2.6" fill="#e8b867"/><circle cx="${p.x}" cy="${y(p.profit)}" r="2.2" fill="#22d3ee"/><title>${esc(p.m.month)} — درآمد ${fa(p.rev)} / سود ${fa(p.profit)}</title></g>`).join('');
+    return `<svg viewBox="0 0 320 150" role="img" aria-label="درآمد و سود ۱۲ ماه">
+      <defs><linearGradient id="finArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8b867" stop-opacity=".5"/><stop offset="1" stop-color="#e8b867" stop-opacity="0"/></linearGradient></defs>
+      <line class="gridline" x1="6" y1="128" x2="314" y2="128"/>
+      <path d="${area}" fill="url(#finArea)"/>
+      <path d="${line}" class="sparkline" stroke="#e8b867"/>
+      <path d="${pline}" class="sparkline" stroke="#22d3ee" stroke-dasharray="3 3"/>
+      ${dots}
+      <text class="axis-label" x="310" y="143" text-anchor="end">${esc(f.sample ? 'نمایشی' : f.unit || '')}</text>
+    </svg>`;
+  }
+
+  function weekStart(offset) {
+    const d = new Date(); d.setHours(0, 0, 0, 0);
+    const dow = d.getDay(); // Sat=6
+    const sinceSat = (dow + 1) % 7;
+    d.setDate(d.getDate() - sinceSat - offset * 7);
+    return d.getTime();
+  }
+  function chartThroughputBody() {
+    const tasks = visibleTasks();
+    if (!tasks.length) return '<div class="chart__empty"><p><b>بدون داده</b>تسکی برای محاسبهٔ هفتگی نیست.</p></div>';
+    const weeks = [];
+    for (let i = 7; i >= 0; i--) {
+      const start = weekStart(i), end = start + 7 * DAY;
+      const created = tasks.filter((t) => { const x = new Date(t.createdAt).getTime(); return x >= start && x < end; }).length;
+      const done = tasks.filter((t) => t.completedAt && (() => { const x = new Date(t.completedAt).getTime(); return x >= start && x < end; })()).length;
+      weeks.push({ start, end, created, done });
+    }
+    const max = Math.max(1, ...weeks.map((w) => Math.max(w.created, w.done)));
+    return `<div class="throughput">${weeks.map((w) => {
+      const label = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'numeric', day: 'numeric' }).format(new Date(w.start));
+      return `<button class="tweek" type="button" data-week="${w.start}" style="background:none;border:0" title="هفتهٔ ${label} — ایجاد ${fa(w.created)} / تحویل ${fa(w.done)}"><span class="tweek__bars"><i style="height:${(w.created / max) * 108}px;--c:#8b5cf6"></i><i class="done" style="height:${(w.done / max) * 108}px"></i></span><span>${label}</span></button>`;
+    }).join('')}</div>`;
+  }
+
+  function chartWorkloadBody() {
+    const tasks = visibleTasks().filter((t) => !['done', 'archived'].includes(t.status) && (now() - new Date(t.createdAt).getTime()) > 14 * DAY);
+    const blocked = visibleProjects().filter((p) => p.status === 'blocked');
+    const groups = Object.keys(PRIORITY).map((k) => ({ k, tasks: tasks.filter((t) => t.priority === k).length, blocked: blocked.filter((p) => p.priority === k).length }));
+    const max = Math.max(1, ...groups.map((g) => g.tasks + g.blocked));
+    return `<div class="workload">${groups.map((g) => `<button class="wcol" type="button" data-workload="${g.k}" style="background:none;border:0" title="${esc(PRIORITY[g.k].name)}: ${fa(g.tasks)} تسک معوق، ${fa(g.blocked)} پروژهٔ متوقف"><span class="wcol__bar" style="height:${Math.max(6, ((g.tasks + g.blocked) / max) * 92)}px;--c:${PRIORITY[g.k].color}"><b>${fa(g.tasks + g.blocked)}</b></span><span>${esc(PRIORITY[g.k].name)}</span><em>${fa(g.tasks)} معوق · ${fa(g.blocked)} متوقف</em></button>`).join('')}</div>`;
+  }
+
+  function chartsHTML() {
+    return `<section class="section" id="charts" aria-labelledby="chartsTitle">
+      <div class="section__head"><h2 id="chartsTitle">شش نمودار فرماندهی</h2><p>بررسی تعاملی با کلیک؛ اعداد نامعلوم صفر نیستند.</p></div>
+      <div class="charts-grid">
+        ${chartCard('tasks', 'تسک‌ها به تفکیک پلتفرم', 'انباشته بر اساس وضعیت', '#8b5cf6', chartTasksBody(), taskLegend())}
+        ${chartCard('projects', 'پیشرفت ۱۰ پروژهٔ آخر', 'بر اساس آخرین فعالیت معنادار', '#22d3ee', chartProjectsBody(), 'شامل تخصص‌های ده‌گانه')}
+        ${chartCard('music', 'پروژه‌های موسیقی', 'آثار یکتا و نسخه‌های فرزند', '#e879f9', chartMusicBody(), 'نسخه‌ها زیر اثر کانونی')}
+        ${chartCard('finance', 'درآمد و سود مالی', '۱۲ ماه سال شمسی جاری', '#e8b867', chartFinanceBody(), 'فقط مالک · واحد تأییدشده')}
+        ${chartCard('throughput', 'توان تحویل هفتگی', 'ایجاد در برابر تحویل — ۸ هفته', '#60a5fa', chartThroughputBody(), 'شنبه تا جمعه')}
+        ${chartCard('workload', 'بار معوق و متوقف', 'بر اساس اولویت واقعی', '#fb7185', chartWorkloadBody(), 'تسک > ۱۴ روز + پروژهٔ متوقف')}
+      </div>
+    </section>`;
+  }
+  function refreshCharts() {
+    const map = { tasks: chartTasksBody, projects: chartProjectsBody, music: chartMusicBody, finance: chartFinanceBody, throughput: chartThroughputBody, workload: chartWorkloadBody };
+    Object.entries(map).forEach(([id, fn]) => {
+      const el = $(`[data-chart="${id}"]`);
+      if (el) { el.innerHTML = fn(); bindChart(id); }
+    });
+    $$('.chart__badge').forEach((b) => b.textContent = S.settings.showSample ? 'شامل نمایشی' : 'فقط ثبت‌شده');
+  }
+  function bindChart(id) {
+    const el = $(`[data-chart="${id}"]`);
+    if (!el) return;
+    el.querySelectorAll('[data-tip]').forEach((n) => {
+      n.addEventListener('mousemove', (e) => showTip(e, n.dataset.tip));
+      n.addEventListener('mouseleave', hideTip);
+      n.addEventListener('focus', () => showTipAt(n, n.dataset.tip));
+      n.addEventListener('blur', hideTip);
+    });
+    el.querySelectorAll('[data-ai]').forEach((n) => n.addEventListener('click', () => openTaskModal(n.dataset.ai, n.dataset.st)));
+    el.querySelectorAll('[data-music]').forEach((n) => n.addEventListener('click', () => openMusicModal(n.dataset.music)));
+    el.querySelectorAll('[data-week]').forEach((n) => n.addEventListener('click', () => openWeekModal(Number(n.dataset.week))));
+    el.querySelectorAll('[data-workload]').forEach((n) => n.addEventListener('click', () => openWorkloadModal(n.dataset.workload)));
+    el.querySelectorAll('[data-finance]').forEach((n) => n.addEventListener('click', () => financeAction(n.dataset.finance)));
+  }
+  function bindCharts() {
+    ['tasks', 'projects', 'music', 'finance', 'throughput', 'workload'].forEach(bindChart);
+    $$('[data-detail]').forEach((b) => b.addEventListener('click', () => openChartDetail(b.dataset.detail)));
+  }
+
+  function showTip(e, text) { const t = $('#tooltip'); t.innerHTML = text; t.hidden = false; t.style.left = e.clientX + 'px'; t.style.top = e.clientY - 8 + 'px'; }
+  function showTipAt(el, text) { const r = el.getBoundingClientRect(); const t = $('#tooltip'); t.innerHTML = text; t.hidden = false; t.style.left = (r.left + r.width / 2) + 'px'; t.style.top = (r.top - 6) + 'px'; }
+  function hideTip() { $('#tooltip').hidden = true; }
+
+  /* ---------------------------- project list home --------------------------- */
+  function projectRow(p) {
+    return `<div class="prow" data-id="${p.id}">
+      <div class="prow__title"><a href="${projectHref(p)}">${esc(p.title)}</a><span class="prow__spec">${esc(specOf(p.specialtyId).name)}</span>${p.sample ? '<span class="chip chip--sample">نمایشی</span>' : ''}</div>
+      ${rail(p.progress)}
+      <span class="prow__pct ${p.progress == null ? 'is-unknown' : ''}" style="color:${pctColor(p.progress)}">${faPct(p.progress)}</span>
+      <span>${aiChip(p.assigneeId)}</span>
+      ${linkIcon(p)}
+      <div class="prow__notes"><input type="text" value="${esc(p.notes || '')}" placeholder="توضیحات…" data-note="${p.id}" aria-label="توضیحات ${esc(p.title)}"></div>
+    </div>`;
+  }
+  function projectsSectionHTML() {
+    const list = visibleProjects().slice().sort(byUpdated).slice(0, 10);
+    return `<section class="section" id="latest" aria-labelledby="latestTitle">
+      <div class="section__head"><h2 id="latestTitle">۱۰ پروژهٔ تازه</h2><a href="#/projects">همهٔ پروژه‌ها ←</a></div>
+      <div class="projects">
+        <div class="projects__head"><span>پروژه</span><span>پیشرفت</span><span>درصد</span><span>پلتفرم</span><span>لینک</span><span>توضیحات</span></div>
+        ${list.length ? list.map(projectRow).join('') : '<div class="empty">هنوز پروژه‌ای ثبت نشده است.</div>'}
+      </div>
+    </section>`;
+  }
+  function bindNotes() {
+    $$('[data-note]').forEach((inp) => {
+      const commit = () => {
+        const p = projectById(inp.dataset.note);
+        if (!p) return;
+        const val = inp.value.trim();
+        if ((p.notes || '') === val) return;
+        p.notes = val; p.updatedAt = new Date().toISOString(); save();
+        toast('توضیحات ذخیره شد.', 'ok');
+      };
+      inp.addEventListener('blur', commit);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+    });
+  }
+
+  /* --------------------------------- lower --------------------------------- */
+  function overdueTasks() {
+    return visibleTasks().filter((t) => !['done', 'archived'].includes(t.status) && (now() - new Date(t.createdAt).getTime()) > 14 * DAY);
+  }
+  function lowerHTML() {
+    const overdue = overdueTasks();
+    const blocked = visibleProjects().filter((p) => p.status === 'blocked');
+    const referred = visibleTasks().filter((t) => t.status === 'referred');
+    const noNext = visibleTasks().filter((t) => ['accepted', 'assigned', 'progress'].includes(t.status) && !t.nextAction);
+    const items = [
+      ...overdue.slice(0, 2).map((t) => ({ title: t.title, meta: 'معوق · ' + relTime(t.createdAt), href: '#/tasks?focus=' + t.id, c: '#fb7185' })),
+      ...blocked.slice(0, 1).map((p) => ({ title: p.title, meta: 'پروژهٔ متوقف', href: projectHref(p), c: '#fbbf24' })),
+      ...referred.slice(0, 1).map((t) => ({ title: t.title, meta: 'در صف سارا', href: '#/sara', c: '#a78bfa' })),
+      ...noNext.slice(0, 1).map((t) => ({ title: t.title, meta: 'بدون گام بعدی', href: '#/tasks?focus=' + t.id, c: '#22d3ee' }))
+    ];
+    const feed = visibleProjects().slice().sort(byUpdated).slice(0, 5);
+    return `<section class="section lower" aria-label="مرکز اقدام">
+      <div class="panel">
+        <div class="panel__head"><h3><i></i>مرکز اقدام</h3><a href="#/tasks">همه ←</a></div>
+        <div class="action-list">${items.length ? items.map((x) => `<a class="action-item" href="${x.href}"><i style="--c:${x.c}"></i><b>${esc(x.title)}</b><small>${esc(x.meta)}</small></a>`).join('') : '<div class="quick__empty">هیچ مورد بازی نیست.</div>'}</div>
+      </div>
+      <div class="panel">
+        <div class="panel__head"><h3><i style="background:var(--gold)"></i>آخرین تصمیم‌ها و به‌روزرسانی‌ها</h3></div>
+        <div class="feed">${feed.map((p) => `<a class="feed-item" href="${projectHref(p)}"><i style="--c:${specOf(p.specialtyId).accent}"></i><span>${esc(p.title)} <small>${esc(specOf(p.specialtyId).name)} · ${relTime(p.updatedAt)} · ${esc(p.source || 'بدون منبع')}</small></span></a>`).join('')}</div>
+      </div>
+      <div class="panel">
+        <div class="panel__head"><h3><i style="background:var(--cyan)"></i>فضاهای کاری</h3></div>
+        <div class="workspaces">${WORKSPACES.map((w) => `<a class="ws" href="${w.url}" target="_blank" rel="noopener" title="نیازمند دسترسی مالک"><span style="--c:${w.color}">${w.mark}</span><span><b>${esc(w.name)}</b><small>${esc(w.sub)} · مالک</small></span></a>`).join('')}</div>
+      </div>
+    </section>`;
+  }
+  function refreshLower() { const el = $('.lower'); if (el) { el.outerHTML = lowerHTML(); } }
+
+  /* ---------------------------------- home --------------------------------- */
+  function homeHTML() {
+    return `
+      ${noticeHTML()}
+      <section class="hero" aria-label="صحنهٔ فرماندهی تیم">
+        <div class="stage-wrap" id="stageWrap"><div class="stage" id="stage">${stageHTML()}</div></div>
+      </section>
+      ${quickHTML()}
+      ${chartsHTML()}
+      ${projectsSectionHTML()}
+      ${lowerHTML()}`;
+  }
+  function noticeHTML() {
+    const n = S.projects.filter((p) => p.sample).length + S.tasks.filter((t) => t.sample).length;
+    if (!n) return '<div class="notice"><b>همهٔ رکوردها ثبت‌شده‌اند</b> · دادهٔ نمایشی فعالی وجود ندارد.</div>';
+    if (!S.settings.showSample) return `<div class="notice"><b>دادهٔ نمایشی پنهان است.</b> ${fa(n)} رکورد نمایشی از نمودارها و فهرست‌ها کنار گذاشته شد. <button type="button" data-sample="show">نمایش دوباره</button></div>`;
+    return `<div class="notice"><b>پیش‌نمایش:</b> ${fa(n)} رکورد با برچسب «نمایشی» فقط برای نشان دادن رفتار نمودارهاست؛ رکوردهای واقعی بدون درصد تأییدشده، «نامشخص» می‌مانند. <button type="button" data-sample="hide">پنهان کردن نمایشی‌ها</button> <button type="button" data-sample="import">راهنمای واردات</button></div>`;
+  }
+  function renderHome() {
+    const app = $('#app');
+    app.innerHTML = homeHTML();
+    document.body.className = 'route-home' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
+    fitStage(); drawCables(); bindVideos(); bindQuickForm(); bindNotes(); bindCharts();
+    $$('[data-sample]').forEach((b) => b.addEventListener('click', () => {
+      const a = b.dataset.sample;
+      if (a === 'hide') { S.settings.showSample = false; save(); renderHome(); toast('دادهٔ نمایشی پنهان شد.', 'ok'); }
+      if (a === 'show') { S.settings.showSample = true; save(); renderHome(); toast('دادهٔ نمایشی نمایش داده شد.', 'ok'); }
+      if (a === 'import') openImportHelp();
+    }));
+  }
+
+  /* -------------------------------- specialty ------------------------------- */
+  function filteredProjects(specId) {
+    let list = visibleProjects().filter((p) => !specId || p.specialtyId === specId);
+    if (ui.q) {
+      const q = ui.q.toLowerCase();
+      list = list.filter((p) => (p.title + ' ' + (p.aliases || []).join(' ') + ' ' + (p.notes || '')).toLowerCase().includes(q));
+    }
+    if (ui.status) list = list.filter((p) => p.status === ui.status);
+    if (ui.priority) list = list.filter((p) => p.priority === ui.priority);
+    if (ui.ai) list = list.filter((p) => p.assigneeId === ui.ai);
+    const sorters = {
+      updated: byUpdated,
+      progress: (a, b) => (b.progress ?? -1) - (a.progress ?? -1),
+      title: (a, b) => a.title.localeCompare(b.title, 'fa')
+    };
+    return list.sort(sorters[ui.sort] || byUpdated);
+  }
+
+  function specialtyStats(list) {
+    const known = list.filter((p) => p.progress != null);
+    const avg = known.length ? Math.round(known.reduce((s, p) => s + p.progress, 0) / known.length) : null;
+    return { count: list.length, known: known.length, unknown: list.length - known.length, avg };
+  }
+
+  function specialtyHTML(sp) {
+    const all = visibleProjects().filter((p) => p.specialtyId === sp.id);
+    const st = specialtyStats(all);
+    return `<div class="page">
+      <div class="pagebar">
+        <div class="crumbs"><a href="#/">صفحه اصلی</a><span>/</span><span>${esc(sp.name)}</span></div>
+        <div class="pagebar__actions"><a class="btn btn--small btn--ghost" href="#/">${ICON.home} صفحه اصلی</a><a class="btn btn--small btn--ghost" href="#/projects">همهٔ پروژه‌ها</a></div>
+      </div>
+      <section class="spec-hero" style="--accent:${sp.accent}">
+        <div class="spec-hero__img"><img src="assets/girls/${sp.girl}.webp" alt="${esc(sp.name)}"></div>
+        <div>
+          <h1>${esc(sp.name)}</h1>
+          <div class="en">${esc(sp.en)} · ${esc(sp.code)}</div>
+          <p>${esc(sp.blurb)}</p>
+          <div class="spec-stats">
+            <div class="stat"><b>${fa(st.count)}</b><small>پروژهٔ ثبت‌شده</small></div>
+            <div class="stat"><b>${fa(st.known)}</b><small>با درصد معلوم</small></div>
+            <div class="stat"><b>${fa(st.unknown)}</b><small>نامشخص</small></div>
+            <div class="stat"><b>${st.avg == null ? '—' : fa(st.avg) + '٪'}</b><small>میانگین معلوم</small></div>
+          </div>
+        </div>
+        <div class="spec-hero__side">
+          <span class="chip">${sp.stage ? 'روی صحنهٔ اصلی' : 'از فهرست تخصص‌ها'}</span>
+          <a class="btn btn--small btn--violet" href="#/sara">میز سارا</a>
+          <a class="btn btn--small btn--ghost" href="#/specialty/ops">مدیریت پروژه</a>
+        </div>
+      </section>
+      ${toolbarHTML()}
+      <div class="ptable" id="ptable"></div>
+      <div class="pager" id="pager"></div>
+    </div>`;
+  }
+
+  function toolbarHTML() {
+    return `<div class="toolbar" id="toolbar">
+      <div class="field field--search"><label for="fq">جست‌وجو</label><input class="input" id="fq" placeholder="عنوان، نام جایگزین یا توضیح…" value="${esc(ui.q)}"></div>
+      <div class="field"><label for="fst">وضعیت</label><select class="select" id="fst"><option value="">همه</option>${Object.entries(PROJECT_STATUS).map(([k, v]) => `<option value="${k}" ${ui.status === k ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="fpr">اولویت</label><select class="select" id="fpr"><option value="">همه</option>${Object.entries(PRIORITY).map(([k, v]) => `<option value="${k}" ${ui.priority === k ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="fai">پلتفرم</label><select class="select" id="fai"><option value="">همه</option>${ASSIGNEES.map((a) => `<option value="${a.id}" ${ui.ai === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="fso">مرتب‌سازی</label><select class="select" id="fso"><option value="updated" ${ui.sort === 'updated' ? 'selected' : ''}>آخرین به‌روزرسانی</option><option value="progress" ${ui.sort === 'progress' ? 'selected' : ''}>بیشترین پیشرفت</option><option value="title" ${ui.sort === 'title' ? 'selected' : ''}>عنوان</option></select></div>
+      <div class="toolbar__count" id="fcount"></div>
+    </div>`;
+  }
+
+  function paintTable() {
+    const specId = ui.spec || '';
+    const list = filteredProjects(specId);
+    const per = 12, pages = Math.max(1, Math.ceil(list.length / per));
+    ui.page = clamp(ui.page, 1, pages);
+    const slice = list.slice((ui.page - 1) * per, ui.page * per);
+    const box = $('#ptable');
+    if (!box) return;
+    box.innerHTML = slice.length ? slice.map((p) => `<article class="pcard" data-id="${p.id}">
+      <div class="pcard__row" role="button" tabindex="0" aria-expanded="false">
+        <div class="pcard__title"><b>${esc(p.title)}</b>${p.sample ? '<span class="chip chip--sample">نمایشی</span>' : ''}</div>
+        ${rail(p.progress)}
+        <span class="pcard__pct ${p.progress == null ? 'is-unknown' : ''}" style="color:${pctColor(p.progress)}">${faPct(p.progress)}</span>
+        <span>${aiChip(p.assigneeId)}</span>
+        ${linkIcon(p)}
+        <span class="pcard__chev">${ICON.chev}</span>
+      </div>
+      <div class="pcard__panel"></div>
+    </article>`).join('') : '<div class="empty"><b>بدون نتیجه</b>با این فیلترها پروژه‌ای پیدا نشد. فیلترها را پاک کن یا دادهٔ جدید وارد کن.</div>';
+    $('#fcount') && ($('#fcount').textContent = `${fa(list.length)} رکورد · صفحهٔ ${fa(ui.page)} از ${fa(pages)}`);
+    const pager = $('#pager');
+    if (pager) {
+      pager.innerHTML = pages > 1 ? Array.from({ length: pages }, (_, i) => `<button type="button" data-page="${i + 1}" ${ui.page === i + 1 ? 'aria-current="page"' : ''}>${fa(i + 1)}</button>`).join('') : '';
+      $$('[data-page]', pager).forEach((b) => b.addEventListener('click', () => { ui.page = Number(b.dataset.page); paintTable(); }));
+    }
+    $$('.pcard__row', box).forEach((row) => {
+      const card = row.closest('.pcard');
+      const toggle = () => toggleCard(card);
+      row.addEventListener('click', toggle);
+      row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    });
+    if (ui.open) {
+      const card = box.querySelector(`.pcard[data-id="${CSS.escape(ui.open)}"]`);
+      if (card) openCard(card);
+      ui.open = null;
+    }
+  }
+
+  function toggleCard(card) {
+    if (card.classList.contains('is-open')) { card.classList.remove('is-open'); card.querySelector('.pcard__row').setAttribute('aria-expanded', 'false'); return; }
+    openCard(card);
+  }
+  function openCard(card) {
+    card.classList.add('is-open');
+    card.querySelector('.pcard__row').setAttribute('aria-expanded', 'true');
+    const panel = card.querySelector('.pcard__panel');
+    if (!panel.dataset.built) { panel.innerHTML = cardPanelHTML(projectById(card.dataset.id)); panel.dataset.built = '1'; bindCardPanel(card); loadShot(card.dataset.id); }
+  }
+  function cardPanelHTML(p) {
+    if (!p) return '<div class="empty">پروژه پیدا نشد.</div>';
+    return `<div class="pcard__grid">
+      <div class="shot" data-shot="${p.id}">
+        ${p.screenshot ? `<img alt="تصویر وضعیت ${esc(p.title)}" data-shotimg="${p.id}">` : `<div class="shot__empty"><b>تصویر وضعیت</b>برای بارگذاری کلیک کن یا فایل را رها کن.<br><small>PNG/JPEG/WebP · حداکثر ۲ مگابایت</small></div>`}
+        <input type="file" accept="image/png,image/jpeg,image/webp" data-shotup="${p.id}" aria-label="بارگذاری تصویر ${esc(p.title)}">
+        ${p.screenshot ? `<button class="btn btn--small btn--ghost shot__del" type="button" data-shotdel="${p.id}">حذف</button>` : ''}
+      </div>
+      <div class="statusbox">
+        <label for="st-${p.id}">آخرین وضعیت</label>
+        <textarea class="textarea" id="st-${p.id}" data-status="${p.id}" placeholder="وضعیت فعلی، ریسک یا تصمیم تازه…">${esc(p.notes || '')}</textarea>
+        <label for="nx-${p.id}">گام بعدی</label>
+        <input class="input" id="nx-${p.id}" data-next="${p.id}" value="${esc(p.nextAction || '')}" placeholder="گام بعدی مشخص نشده">
+        <div class="meta"><span><b>آخرین به‌روزرسانی:</b> ${relTime(p.updatedAt)}</span><span><b>شناسه:</b> ${esc(p.id)}</span><span><b>منبع:</b> ${esc(p.source || 'بدون منبع')}</span><span>${p.verified ? 'تأییدشده' : 'تأییدنشده'}</span></div>
+        <div class="meta">${sampleChip(p)} <span class="chip">${esc(PROJECT_STATUS[p.status] ? PROJECT_STATUS[p.status].name : p.status)}</span> ${priorityChip(p.priority)} ${p.progress == null ? '<span class="chip chip--unknown">پیشرفت نامشخص</span>' : `<span class="chip">${fa(p.progress)}٪</span>`}</div>
+      </div>
+    </div>`;
+  }
+  function bindCardPanel(card) {
+    const panel = card.querySelector('.pcard__panel');
+    const p = projectById(card.dataset.id);
+    if (!p) return;
+    const ta = panel.querySelector('[data-status]');
+    ta && ta.addEventListener('blur', () => {
+      const v = ta.value.trim(); if ((p.notes || '') === v) return;
+      p.notes = v; p.updatedAt = new Date().toISOString(); save(); toast('وضعیت پروژه ذخیره شد.', 'ok');
+    });
+    const nx = panel.querySelector('[data-next]');
+    nx && nx.addEventListener('blur', () => {
+      const v = nx.value.trim(); if ((p.nextAction || '') === v) return;
+      p.nextAction = v; p.updatedAt = new Date().toISOString(); save(); toast('گام بعدی ذخیره شد.', 'ok');
+    });
+    const up = panel.querySelector('[data-shotup]');
+    up && up.addEventListener('change', () => uploadShot(p, up.files[0], card));
+    const del = panel.querySelector('[data-shotdel]');
+    del && del.addEventListener('click', () => removeShot(p, card));
+  }
+
+  /* ------------------------------ IndexedDB shots --------------------------- */
+  function idb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('msp_v6_media', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('shots');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function idbPut(key, blob) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('shots', 'readwrite'); tx.objectStore('shots').put(blob, key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+  async function idbGet(key) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('shots', 'readonly'); const r = tx.objectStore('shots').get(key); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+  async function idbDel(key) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('shots', 'readwrite'); tx.objectStore('shots').delete(key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+  async function uploadShot(p, file, card) {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { toast('فقط PNG، JPEG یا WebP مجاز است.', 'warn'); return; }
+    if (file.size > 2 * 1024 * 1024) { toast('حجم تصویر باید کمتر از ۲ مگابایت باشد.', 'warn'); return; }
+    try {
+      await idbPut(p.id, file);
+      p.screenshot = { name: file.name, type: file.type, size: file.size, updatedAt: new Date().toISOString() };
+      save();
+      const panel = card.querySelector('.pcard__panel'); panel.dataset.built = ''; openCard(card);
+      toast('تصویر وضعیت ذخیره شد.', 'ok');
+    } catch (e) { toast('ذخیرهٔ تصویر ناموفق بود.', 'warn'); }
+  }
+  async function loadShot(id) {
+    const p = projectById(id);
+    const img = document.querySelector(`[data-shotimg="${CSS.escape(id)}"]`);
+    if (!p || !p.screenshot || !img) return;
+    try { const blob = await idbGet(id); if (blob) img.src = URL.createObjectURL(blob); } catch (e) { /* keep empty */ }
+  }
+  async function removeShot(p, card) {
+    try { await idbDel(p.id); p.screenshot = null; save(); const panel = card.querySelector('.pcard__panel'); panel.dataset.built = ''; openCard(card); toast('تصویر حذف شد.', 'ok'); } catch (e) { toast('حذف ناموفق بود.', 'warn'); }
+  }
+
+  function renderSpecialty(sp) {
+    $('#app').innerHTML = specialtyHTML(sp);
+    document.body.className = 'route-specialty' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
+    bindToolbar();
+    paintTable();
+  }
+  function bindToolbar() {
+    const q = $('#fq');
+    if (!q) return;
+    let timer;
+    q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { ui.q = q.value.trim(); ui.page = 1; paintTable(); }, 220); });
+    $('#fst').addEventListener('change', (e) => { ui.status = e.target.value; ui.page = 1; paintTable(); });
+    $('#fpr').addEventListener('change', (e) => { ui.priority = e.target.value; ui.page = 1; paintTable(); });
+    $('#fai').addEventListener('change', (e) => { ui.ai = e.target.value; ui.page = 1; paintTable(); });
+    $('#fso').addEventListener('change', (e) => { ui.sort = e.target.value; ui.page = 1; paintTable(); });
+  }
+
+  /* --------------------------------- sara ---------------------------------- */
+  function saraHTML() {
+    const all = visibleProjects();
+    const referred = visibleTasks().filter((t) => t.status === 'referred').sort((a, b) => new Date(a.referredAt || a.updatedAt) - new Date(b.referredAt || b.updatedAt));
+    const active = visibleTasks().filter((t) => ['accepted', 'assigned', 'progress'].includes(t.status));
+    return `<div class="page">
+      <div class="pagebar">
+        <div class="crumbs"><a href="#/">صفحه اصلی</a><span>/</span><span>میز سارا</span></div>
+        <div class="pagebar__actions"><a class="btn btn--small btn--ghost" href="#/">${ICON.home} صفحه اصلی</a><a class="btn btn--small btn--ghost" href="#/tasks">همهٔ تسک‌ها</a></div>
+      </div>
+      <div class="sara-page">
+        <aside class="sara-card">
+          <div class="sara-card__img"><img src="assets/media/${S.settings.night ? 'sara-night' : 'sara'}.webp" alt="سارا"></div>
+          <div><h2>سارا</h2><p>هستهٔ فرماندهی · مدیر هماهنگی تیم</p></div>
+          <div class="spec-stats">
+            <div class="stat"><b>${fa(referred.length)}</b><small>در صف بازبینی</small></div>
+            <div class="stat"><b>${fa(active.length)}</b><small>در جریان</small></div>
+            <div class="stat"><b>${fa(all.length)}</b><small>پروژه</small></div>
+          </div>
+        </aside>
+        <div>
+          <section class="panel" style="margin-bottom:10px">
+            <div class="panel__head"><h3><i style="background:var(--violet)"></i>صف بازبینی سارا</h3><span class="chip">${fa(referred.length)} مورد</span></div>
+            <div class="queue" id="saraQueue">${queueHTML(referred)}</div>
+            <p style="font-size:8.5px;color:var(--muted-2);margin-top:8px">ارجاع به سارا فقط صف بازبینی داخلی را پر می‌کند؛ اجرای بیرونی نیازمند اتصال مجاز و واگذاری صریح است.</p>
+          </section>
+          <section class="panel">
+            <div class="panel__head"><h3><i></i>همهٔ پروژه‌ها</h3><span class="chip">${fa(all.length)} رکورد</span></div>
+            ${toolbarHTML()}
+            <div class="ptable" id="ptable"></div>
+            <div class="pager" id="pager"></div>
+          </section>
+        </div>
+      </div>
+    </div>`;
+  }
+  function queueHTML(list) {
+    if (!list.length) return '<div class="quick__empty">صف خالی است. تسک‌های تازه از ثبت سریع را ارجاع بده.</div>';
+    return list.map((t) => `<div class="qrow"><div><b>${esc(t.title)}</b><small>${aiChip(t.assigneeId)} · ${priorityChip(t.priority)} · ${relTime(t.referredAt || t.updatedAt)}</small></div>
+      <div class="qrow__actions">
+        <button class="btn btn--small" type="button" data-tstatus="accepted" data-id="${t.id}">پذیرش</button>
+        <button class="btn btn--small" type="button" data-tstatus="assigned" data-id="${t.id}">واگذاری</button>
+        <button class="btn btn--small btn--violet" type="button" data-tstatus="progress" data-id="${t.id}">شروع</button>
+        <button class="btn btn--small btn--ghost" type="button" data-tstatus="done" data-id="${t.id}">پایان</button>
+      </div></div>`).join('');
+  }
+  function bindQueue() {
+    $$('[data-tstatus]').forEach((b) => b.addEventListener('click', () => setTaskStatus(b.dataset.id, b.dataset.tstatus)));
+  }
+  function setTaskStatus(id, status) {
+    const t = taskById(id);
+    if (!t || !TASK_STATUS[status]) return;
+    const at = new Date().toISOString();
+    t.status = status; t.updatedAt = at;
+    if (!t.referredAt) t.referredAt = at;
+    if (status === 'done') t.completedAt = at;
+    t.history = t.history || []; t.history.push({ at, ev: 'status', to: status });
+    save();
+    if (location.hash.indexOf('sara') > -1) renderSara(); else renderTasks();
+    toast(`وضعیت به «${TASK_STATUS[status].name}» تغییر کرد.`, 'ok');
+  }
+  function renderSara() {
+    $('#app').innerHTML = saraHTML();
+    document.body.className = 'route-sara' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
+    bindQueue(); bindToolbar(); paintTable();
+  }
+
+  /* --------------------------------- tasks --------------------------------- */
+  function tasksHTML() {
+    const tasks = visibleTasks().slice().sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+    const st = ui.status || 'all';
+    const list = st === 'all' ? tasks : tasks.filter((t) => t.status === st);
+    return `<div class="page">
+      <div class="pagebar"><div class="crumbs"><a href="#/">صفحه اصلی</a><span>/</span><span>تسک‌ها</span></div><div class="pagebar__actions"><a class="btn btn--small btn--ghost" href="#/">${ICON.home} صفحه اصلی</a><a class="btn btn--small btn--violet" href="#/sara">صف سارا</a></div></div>
+      <div class="spec-hero" style="--accent:#8b5cf6;grid-template-columns:1fr">
+        <div><h1>تسک‌ها و ارجاع‌ها</h1><div class="en">TASKS · REFERRALS · DELIVERY</div><p>چرخهٔ کامل: پیش‌نویس ← در صف سارا ← پذیرفته/واگذارشده ← در حال اجرا ← انجام‌شده یا بایگانی. ارجاع، اجرای بیرونی نیست.</p>
+        <div class="spec-stats">${Object.entries(TASK_STATUS).map(([k, v]) => `<div class="stat"><b>${fa(tasks.filter((t) => t.status === k).length)}</b><small>${esc(v.name)}</small></div>`).join('')}</div></div>
+      </div>
+      <div class="toolbar"><div class="field field--search"><label for="tf">جست‌وجو</label><input class="input" id="tf" placeholder="عنوان تسک…"></div>
+        <div class="field"><label for="ts">وضعیت</label><select class="select" id="ts"><option value="all">همه</option>${Object.entries(TASK_STATUS).map(([k, v]) => `<option value="${k}" ${st === k ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+        <div class="toolbar__count">${fa(list.length)} تسک</div></div>
+      <div class="tasklist" id="tasklist">${taskRowsHTML(list)}</div>
+    </div>`;
+  }
+  function taskRowsHTML(list) {
+    if (!list.length) return '<div class="empty"><b>بدون تسک</b>با این فیلتر تسکی نیست.</div>';
+    return list.map((t) => `<div class="taskrow" id="task-${t.id}"><div><b>${esc(t.title)}</b><small>${aiChip(t.assigneeId)} · ${priorityChip(t.priority)} · ${t.specialtyId ? esc(specOf(t.specialtyId).name) : 'بدون تخصص'} · ${relTime(t.updatedAt)}${t.sample ? ' · نمایشی' : ''}</small></div>
+      ${statusChip(t.status)}
+      <span class="chip">${t.completedAt ? 'تحویل ' + relTime(t.completedAt) : t.referredAt ? 'ارجاع ' + relTime(t.referredAt) : 'ثبت ' + relTime(t.createdAt)}</span>
+      <div class="taskrow__actions">${taskActions(t)}</div></div>`).join('');
+  }
+  function taskActions(t) {
+    const b = (s, label, cls = '') => `<button class="btn btn--small ${cls}" type="button" data-tstatus="${s}" data-id="${t.id}">${label}</button>`;
+    if (t.status === 'draft') return `<button class="btn btn--small btn--violet" type="button" data-refer="${t.id}">ارجاع به سارا</button>`;
+    if (t.status === 'referred') return b('accepted', 'پذیرش', 'btn--violet') + b('assigned', 'واگذاری');
+    if (t.status === 'accepted') return b('assigned', 'واگذاری', 'btn--violet') + b('progress', 'شروع');
+    if (t.status === 'assigned') return b('progress', 'شروع', 'btn--violet');
+    if (t.status === 'progress') return b('done', 'پایان', 'btn--violet');
+    if (t.status === 'done') return b('archived', 'بایگانی');
+    return '';
+  }
+  function renderTasks() {
+    $('#app').innerHTML = tasksHTML();
+    document.body.className = 'route-tasks' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
+    bindQueue(); bindQuickList();
+    const s = $('#ts'); s && s.addEventListener('change', (e) => { ui.status = e.target.value === 'all' ? '' : e.target.value; renderTasks(); });
+    const f = $('#tf'); f && f.addEventListener('input', () => {
+      const q = f.value.trim().toLowerCase();
+      $$('#tasklist .taskrow').forEach((r) => { r.style.display = r.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+    });
+    const focus = new URLSearchParams((location.hash.split('?')[1] || '')).get('focus');
+    if (focus) { const el = document.getElementById('task-' + focus); if (el) { el.scrollIntoView({ block: 'center' }); el.style.borderColor = 'rgba(34,211,238,.6)'; } }
+  }
+
+  /* ------------------------------- chart modals ----------------------------- */
+  function openChartDetail(id) {
+    if (id === 'tasks') { openModal(modalHead('تسک‌ها به تفکیک پلتفرم') + `<div class="tasklist">${visibleTasks().slice(0, 30).map((t) => `<div class="taskrow"><div><b>${esc(t.title)}</b><small>${aiChip(t.assigneeId)} · ${relTime(t.createdAt)}</small></div>${statusChip(t.status)}${priorityChip(t.priority)}</div>`).join('')}</div>`); }
+    else if (id === 'projects') { openModal(modalHead('۱۰ پروژهٔ آخر') + `<div class="tasklist">${visibleProjects().slice().sort(byUpdated).slice(0, 10).map((p) => `<a class="taskrow" href="${projectHref(p)}"><div><b>${esc(p.title)}</b><small>${esc(specOf(p.specialtyId).name)} · ${relTime(p.updatedAt)}</small></div>${rail(p.progress)}<span class="pcard__pct">${faPct(p.progress)}</span></a>`).join('')}</div>`); }
+    else if (id === 'music') { openModal(modalHead('پروژه‌های موسیقی و نسخه‌ها') + `<div class="tasklist">${visibleProjects().filter((p) => p.specialtyId === 'music').sort(byUpdated).slice(0, 12).map((p) => `<button class="taskrow" type="button" data-music="${p.id}" style="text-align:right"><div><b>${esc(p.title)}</b><small>${p.versions && p.versions.length ? fa(p.versions.length) + ' نسخه' : 'نسخه ثبت نشده'}</small></div>${rail(p.progress)}<span>${faPct(p.progress)}</span></button>`).join('')}</div>`); bindModalMusic(); }
+    else if (id === 'finance') { openFinanceDetail(); }
+    else if (id === 'throughput') { openModal(modalHead('تحویل هفتگی') + `<div class="tasklist">${Array.from({ length: 8 }, (_, k) => { const i = 7 - k; const start = weekStart(i); const end = start + 7 * DAY; const c = visibleTasks().filter((t) => { const x = new Date(t.createdAt).getTime(); return x >= start && x < end; }).length; const d = visibleTasks().filter((t) => t.completedAt && new Date(t.completedAt).getTime() >= start && new Date(t.completedAt).getTime() < end).length; return `<div class="taskrow"><div><b>هفتهٔ ${jdate(start)}</b><small>${fa(c)} ایجاد · ${fa(d)} تحویل</small></div><span class="chip">${fa(c)} / ${fa(d)}</span></div>`; }).join('')}</div>`); }
+    else if (id === 'workload') { openWorkloadModal('all'); }
+  }
+  function bindModalMusic() { $$('[data-music]').forEach((b) => b.addEventListener('click', () => openMusicModal(b.dataset.music))); }
+  function openMusicModal(id) {
+    const p = projectById(id); if (!p) return;
+    const versions = p.versions || [];
+    openModal(modalHead(p.title) + `<p>${esc(specOf(p.specialtyId).name)} · ${aiChip(p.assigneeId)} · ${p.progress == null ? 'پیشرفت نامشخص' : fa(p.progress) + '٪'}</p>
+      <div class="tasklist" style="margin-top:10px">${versions.length ? versions.map((v) => `<div class="taskrow"><div><b>${esc(v.title)}</b><small>${esc(v.note || 'نسخهٔ فرزند')}</small></div>${rail(v.progress)}<span class="pcard__pct">${faPct(v.progress)}</span></div>`).join('') : '<div class="empty">نسخه‌ای برای این اثر ثبت نشده است. اثر کانونی با شناسهٔ ' + esc(p.id) + ' نگه داشته می‌شود.</div>'}</div>
+      <div class="modal__actions"><a class="btn btn--small btn--violet" href="${projectHref(p)}">صفحهٔ پروژه</a><button class="btn btn--small" data-close>بستن</button></div>`);
+  }
+  function openTaskModal(aiId, status) {
+    const a = aiOf(aiId);
+    const list = visibleTasks().filter((t) => t.assigneeId === aiId && (!status || t.status === status));
+    openModal(modalHead(`${a ? a.name : 'پلتفرم'}${status ? ' — ' + TASK_STATUS[status].name : ''}`) + `<div class="tasklist">${list.length ? list.map((t) => `<div class="taskrow"><div><b>${esc(t.title)}</b><small>${relTime(t.createdAt)}</small></div>${statusChip(t.status)}${priorityChip(t.priority)}</div>`).join('') : '<div class="empty">تسکی در این گروه نیست.</div>'}</div>`);
+  }
+  function openWeekModal(start) {
+    const end = start + 7 * DAY;
+    const c = visibleTasks().filter((t) => { const x = new Date(t.createdAt).getTime(); return x >= start && x < end; });
+    const d = visibleTasks().filter((t) => t.completedAt && new Date(t.completedAt).getTime() >= start && new Date(t.completedAt).getTime() < end);
+    openModal(modalHead('هفتهٔ ' + jdate(start)) + `<p>${fa(c.length)} تسک ایجاد و ${fa(d.length)} تسک تحویل شده.</p><div class="tasklist" style="margin-top:10px">${c.map((t) => `<div class="taskrow"><div><b>${esc(t.title)}</b><small>${aiChip(t.assigneeId)} · ${relTime(t.createdAt)}</small></div>${statusChip(t.status)}</div>`).join('') || '<div class="empty">تسکی در این هفته ایجاد نشده.</div>'}</div>`);
+  }
+  function openWorkloadModal(priority) {
+    const tasks = overdueTasks().filter((t) => priority === 'all' || t.priority === priority);
+    const blocked = visibleProjects().filter((p) => p.status === 'blocked' && (priority === 'all' || p.priority === priority));
+    openModal(modalHead('بار معوق و متوقف') + `<p>${fa(tasks.length)} تسک بیش از ۱۴ روز بدون تحویل و ${fa(blocked.length)} پروژهٔ متوقف.</p>
+      <div class="tasklist" style="margin-top:10px">${tasks.map((t) => `<a class="taskrow" href="#/tasks?focus=${t.id}"><div><b>${esc(t.title)}</b><small>${relTime(t.createdAt)}</small></div>${priorityChip(t.priority)}${statusChip(t.status)}</a>`).join('')}${blocked.map((p) => `<a class="taskrow" href="${projectHref(p)}"><div><b>${esc(p.title)}</b><small>پروژهٔ متوقف</small></div>${priorityChip(p.priority)}</a>`).join('') || ''}</div>`);
+  }
+
+  /* -------------------------------- finance -------------------------------- */
+  function financeAction(action) {
+    if (action === 'unlock') openFinanceLock();
+    if (action === 'sample') { if (!S.finance || !S.finance.months) { S.finance = D.seedState().finance; save(); } ui.financeUnlocked = true; refreshCharts(); toast('دادهٔ نمایشی مالی فعال شد؛ این داده تأییدشده نیست.', 'warn'); }
+  }
+  async function sha(text) {
+    if (!window.crypto || !crypto.subtle) {
+      let h = 0;
+      for (let i = 0; i < text.length; i++) h = ((h << 5) - h + text.charCodeAt(i)) | 0;
+      return 'local:' + Math.abs(h).toString(36);
+    }
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  function openFinanceLock() {
+    const has = !!S.settings.financePin;
+    openModal(modalHead(has ? 'ورود مالک' : 'تعیین رمز مالک') + `<p>این قفل فقط روی همین مرورگر کار می‌کند و جایگزین احراز هویت سرور نیست. دادهٔ مالی هرگز در مخزن عمومی قرار نمی‌گیرد.</p>
+      <div class="field" style="margin-top:10px"><label for="pin">${has ? 'رمز مالک' : 'رمز جدید (حداقل ۴ رقم)'}</label><input class="input" id="pin" type="password" inputmode="numeric" autocomplete="off"></div>
+      ${has ? '' : '<div class="field" style="margin-top:8px"><label for="pin2">تکرار رمز</label><input class="input" id="pin2" type="password" inputmode="numeric" autocomplete="off"></div>'}
+      <div class="modal__actions"><button class="btn btn--solid" id="pinGo" type="button">${has ? 'ورود' : 'ذخیرهٔ رمز'}</button><button class="btn btn--ghost" data-close>انصراف</button></div>`);
+    $('#pinGo').addEventListener('click', async () => {
+      const v = $('#pin').value.trim();
+      if (v.length < 4) { toast('رمز حداقل ۴ رقم باشد.', 'warn'); return; }
+      if (!has) {
+        if (v !== $('#pin2').value.trim()) { toast('تکرار رمز یکسان نیست.', 'warn'); return; }
+        S.settings.financePin = await sha('msp6:' + v); save(); ui.financeUnlocked = true; closeModal(); refreshCharts(); toast('رمز محلی ذخیره شد؛ دادهٔ مالی باز شد.', 'ok'); return;
+      }
+      const h = await sha('msp6:' + v);
+      if (h !== S.settings.financePin) { toast('رمز نادرست است.', 'warn'); return; }
+      ui.financeUnlocked = true; closeModal(); refreshCharts(); toast('ورود مالک تأیید شد (محلی).', 'ok');
+    });
+  }
+  function openFinanceDetail() {
+    if (!ui.financeUnlocked) { openFinanceLock(); return; }
+    const f = financeData();
+    if (!f) { openModal(modalHead('دادهٔ مالی') + '<p>هنوز دادهٔ تأییدشده‌ای وارد نشده است. فایل مالی (JSON) را از دکمهٔ واردات بارگذاری کن.</p><div class="modal__actions"><button class="btn btn--small" data-finance="sample">نمایش نمونه</button></div>'); return; }
+    openModal(modalHead('درآمد و سود — ' + (f.sample ? 'نمایشی' : 'تأییدشده')) + `<table><thead><tr><th>ماه</th><th>درآمد</th><th>هزینه</th><th>سود</th></tr></thead><tbody>${f.months.map((m) => `<tr><td>${esc(m.month)}</td><td>${m.revenue == null ? '—' : fa(m.revenue)}</td><td>${m.cost == null ? '—' : fa(m.cost)}</td><td>${m.profit == null ? '—' : fa(m.profit)}</td></tr>`).join('')}</tbody></table><p style="margin-top:8px">واحد: ${esc(f.unit || 'نامشخص')} · منبع: ${esc(f.source || 'بدون منبع')}</p>`);
+  }
+
+  /* --------------------------------- import -------------------------------- */
+  function openImportHelp() {
+    openModal(modalHead('واردات و پاک‌سازی داده') + `<p>دادهٔ واقعی فقط از منبع تأییدشده وارد شود. هر رکورد باید شناسهٔ پایدار، منبع و وضعیت تأیید داشته باشد. درصد نامعلوم را خالی بگذار؛ صفر فقط وقتی واقعاً صفر است.</p>
+      <div class="tasklist" style="margin-top:10px">
+        <div class="taskrow"><div><b>پشتیبان کل پورتال</b><small>JSON — شامل پروژه‌ها، تسک‌ها، تنظیمات</small></div><button class="btn btn--small" type="button" data-io="export">خروجی</button></div>
+        <div class="taskrow"><div><b>واردات JSON</b><small>اول پیش‌نمایش، بعد تأیید</small></div><label class="btn btn--small btn--violet" style="cursor:pointer">انتخاب فایل<input type="file" accept="application/json" hidden id="importFile"></label></div>
+        <div class="taskrow"><div><b>قالب CSV پروژه‌ها</b><small>ستون‌ها: ${D.IMPORT_COLUMNS.join('، ')}</small></div><button class="btn btn--small" type="button" data-io="csv">دریافت قالب</button></div>
+        <div class="taskrow"><div><b>حذف رکوردهای نمایشی</b><small>${fa(S.projects.filter((p) => p.sample).length + S.tasks.filter((t) => t.sample).length)} رکورد نمایشی</small></div><button class="btn btn--small btn--ghost" type="button" data-io="purge">پاک‌سازی</button></div>
+      </div>
+      <p style="margin-top:8px;color:var(--muted-2)">برای فهرست کامل موسیقی، خروجی مجاز Suno (خواندنی) لازم است؛ ۵۸۶ عدد گزارش‌شده فقط نقطهٔ تطبیق است، نه تعداد قطعی.</p>`);
+    $$('[data-io]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.io === 'export') { download('milad-portal-v6-backup.json', JSON.stringify(S, null, 2), 'application/json'); toast('پشتیبان ساخته شد.', 'ok'); }
+      if (b.dataset.io === 'csv') { const rows = [D.IMPORT_COLUMNS.join(',')]; visibleProjects().forEach((p) => rows.push(D.IMPORT_COLUMNS.map((c) => `"${String(Array.isArray(p[c]) ? p[c].join('|') : p[c] == null ? '' : p[c]).replace(/"/g, '""')}"`).join(','))); download('projects-template.csv', '\ufeff' + rows.join('\n'), 'text/csv'); }
+      if (b.dataset.io === 'purge') { S.projects = S.projects.filter((p) => !p.sample); S.tasks = S.tasks.filter((t) => !t.sample); save(); closeModal(); render(); toast('رکوردهای نمایشی حذف شدند.', 'ok'); }
+    }));
+    const file = $('#importFile');
+    file && file.addEventListener('change', () => previewImport(file.files[0]));
+  }
+  function previewImport(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        const projs = Array.isArray(data.projects) ? data.projects : [];
+        const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+        const ids = new Set(S.projects.map((p) => p.id));
+        const dup = projs.filter((p) => ids.has(p.id)).length;
+        openModal(modalHead('پیش‌نمایش واردات') + `<p>${fa(projs.length)} پروژه و ${fa(tasks.length)} تسک در فایل. ${fa(dup)} شناسهٔ تکراری پیدا شد؛ به‌روزرسانی می‌شود، نه تکرار.</p><div class="modal__actions"><button class="btn btn--solid" id="doImport" type="button">تأیید واردات</button><button class="btn btn--ghost" data-close>انصراف</button></div>`);
+        $('#doImport').addEventListener('click', () => {
+          projs.forEach((p) => { const i = S.projects.findIndex((x) => x.id === p.id); if (i > -1) S.projects[i] = Object.assign({}, S.projects[i], p); else S.projects.push(p); });
+          tasks.forEach((t) => { const i = S.tasks.findIndex((x) => x.id === t.id); if (i > -1) S.tasks[i] = Object.assign({}, S.tasks[i], t); else S.tasks.push(t); });
+          save(); closeModal(); render(); toast('واردات انجام شد؛ تکراری ساخته نشد.', 'ok');
+        });
+      } catch (e) { toast('فایل JSON معتبر نیست.', 'warn'); }
+    };
+    reader.readAsText(file);
+  }
+  function download(name, content, type) {
+    const blob = new Blob([content], { type: type + ';charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  /* ------------------------------ clock / calendar -------------------------- */
+  function updateClock() {
+    const el = $('#clockTime'), d = $('#clockDate');
+    if (!el) return;
+    const t = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
+    el.textContent = t;
+    if (d) d.textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', month: 'long', day: 'numeric' }).format(new Date());
+  }
+  function buildCalendar() {
+    const nowD = new Date();
+    const jp = jparts(nowD);
+    let d = new Date(nowD);
+    while (jparts(d).d !== 1) d.setDate(d.getDate() - 1);
+    const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'long' }).format(d);
+    const cells = [];
+    const startDow = (d.getDay() + 1) % 7; // Sat=0
+    for (let i = 0; i < startDow; i++) cells.push('<span></span>');
+    let guard = 0;
+    while (jparts(d).m === jp.m && guard < 32) {
+      const day = jparts(d).d;
+      const isToday = day === jp.d;
+      cells.push(`<span class="cal__day ${isToday ? 'is-today' : ''}">${fa(day)}</span>`);
+      d.setDate(d.getDate() + 1); guard++;
+    }
+    return `<div class="cal"><div class="cal__head"><b>${esc(monthName)} ${fa(jp.y)}</b><span class="cal__today"><i></i>امروز ${fa(jp.d)}</span></div>
+      <div class="cal__grid cal__grid--head">${['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].map((x) => `<span>${x}</span>`).join('')}</div>
+      <div class="cal__grid">${cells.join('')}</div></div>`;
+  }
+  function toggleCalendar() {
+    const pop = $('#calendarPop');
+    if (!pop) return;
+    if (ui.calOpen) { closePops(); return; }
+    closePops(); ui.calOpen = true;
+    pop.innerHTML = buildCalendar(); pop.hidden = false;
+    $('#clockBtn').setAttribute('aria-expanded', 'true');
+  }
+
+  /* -------------------------------- weather -------------------------------- */
+  const WCODE = {
+    0: ['آسمان صاف', 'sun'], 1: ['کمی ابری', 'sun'], 2: ['نیمه‌ابری', 'cloud'], 3: ['ابری', 'cloud'],
+    45: ['مه', 'cloud'], 48: ['مه یخ‌زده', 'cloud'], 51: ['نم‌نم باران', 'rain'], 53: ['باران سبک', 'rain'], 55: ['باران', 'rain'],
+    61: ['باران سبک', 'rain'], 63: ['باران', 'rain'], 65: ['باران شدید', 'rain'], 71: ['برف سبک', 'snow'], 73: ['برف', 'snow'], 75: ['برف شدید', 'snow'],
+    80: ['رگبار', 'rain'], 81: ['رگبار شدید', 'rain'], 82: ['رگبار سیل‌آسا', 'rain'], 95: ['رعدوبرق', 'storm'], 96: ['رعدوبرق', 'storm'], 99: ['رعدوبرق شدید', 'storm']
+  };
+  function wIcon(kind, cls = '') {
+    const base = `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">`;
+    if (kind === 'sun') return base + '<circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+    if (kind === 'rain') return base + '<path d="M7 15a4 4 0 0 1 .6-8 5 5 0 0 1 9.4 1.2A3.4 3.4 0 0 1 17 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M8 18l-1 2M12 18l-1 2M16 18l-1 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+    if (kind === 'snow') return base + '<path d="M7 15a4 4 0 0 1 .6-8 5 5 0 0 1 9.4 1.2A3.4 3.4 0 0 1 17 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M8 18v2M8 18l-1.5 1M8 18l1.5 1M12 18v2M12 18l-1.5 1M12 18l1.5 1M16 18v2M16 18l-1.5 1M16 18l1.5 1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>';
+    if (kind === 'storm') return base + '<path d="M7 15a4 4 0 0 1 .6-8 5 5 0 0 1 9.4 1.2A3.4 3.4 0 0 1 17 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M13 15l-2 4h3l-1.5 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    return base + '<path d="M7 16a4 4 0 0 1 .6-8 5 5 0 0 1 9.4 1.2A3.4 3.4 0 0 1 17 16H7Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  }
+  async function initWeather() {
+    const cached = (() => { try { return JSON.parse(localStorage.getItem(WEATHER_KEY)); } catch (e) { return null; } })();
+    if (cached) paintWeather(cached, false);
+    try {
+      const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=35.6892&longitude=51.3890&current=temperature_2m,weather_code&timezone=Asia%2FTehran', { cache: 'no-store' });
+      if (!res.ok) throw new Error('weather');
+      const data = await res.json();
+      const w = { temp: Math.round(data.current.temperature_2m), code: data.current.weather_code, at: new Date().toISOString(), source: 'Open-Meteo' };
+      localStorage.setItem(WEATHER_KEY, JSON.stringify(w));
+      paintWeather(w, false);
+    } catch (e) {
+      paintWeather(cached, true);
+    }
+  }
+
+  function paintWeather(w, stale) {
+    const t = $('#weatherTemp'), m = $('#weatherMeta'), i = $('#weatherIcon');
+    if (!t) return;
+    if (!w) { t.textContent = '—'; m.textContent = 'هوا نامعلوم'; i.innerHTML = wIcon('cloud'); return; }
+    const pair = WCODE[w.code] || ['نامعلوم', 'cloud'];
+    t.textContent = fa(w.temp) + '°';
+    m.textContent = 'تهران · ' + pair[0];
+    i.innerHTML = wIcon(pair[1]);
+    const time = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit' }).format(new Date(w.at));
+    $('#weatherBtn').dataset.detail = `${pair[0]} · ${fa(w.temp)}° · ${w.source || 'Open-Meteo'} · ${stale ? 'آخرین نتیجهٔ ذخیره‌شده' : 'به‌روزرسانی'} ${time}`;
+  }
+  function toggleWeather() {
+    const pop = $('#weatherPop');
+    if (!pop) return;
+    if (ui.weatherOpen) { closePops(); return; }
+    closePops(); ui.weatherOpen = true;
+    let w = null; try { w = JSON.parse(localStorage.getItem(WEATHER_KEY)); } catch (e) { /* ignore */ }
+    if (!w) { pop.innerHTML = '<p style="font-size:11px">دادهٔ هوا در دسترس نیست. منبع: Open-Meteo. اتصال را بررسی کن.</p>'; }
+    else {
+      const pair = WCODE[w.code] || ['نامعلوم', 'cloud'];
+      const time = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit' }).format(new Date(w.at));
+      pop.innerHTML = `<div style="display:flex;align-items:center;gap:12px"><span style="width:46px;color:var(--cyan)">${wIcon(pair[1])}</span><div><b style="font-size:22px;font-family:var(--font-num)">${fa(w.temp)}°</b><p style="font-size:10px;color:var(--muted)">${esc(pair[0])} · تهران</p></div></div>
+        <p style="font-size:8.5px;color:var(--muted-2);margin-top:10px">منبع: ${esc(w.source || 'Open-Meteo')} · به‌روزرسانی ${time} · تاریخ ${jdate(w.at)}</p>
+        <div class="modal__actions"><button class="btn btn--small" type="button" id="wRefresh">به‌روزرسانی</button></div>`;
+      $('#wRefresh').addEventListener('click', () => { initWeather(); closePops(); toast('وضعیت هوا به‌روزرسانی شد.', 'ok'); });
+    }
+    pop.hidden = false;
+    $('#weatherBtn').setAttribute('aria-expanded', 'true');
+  }
+
+  /* ---------------------------- night / motion ----------------------------- */
+  function applySettings() {
+    document.body.classList.toggle('night', !!S.settings.night);
+    document.body.classList.toggle('reduced', !S.settings.motion);
+    const n = $('#nightToggle'), ns = $('#nightState');
+    if (n) { n.setAttribute('aria-checked', String(!!S.settings.night)); }
+    if (ns) ns.textContent = S.settings.night ? 'روشن' : 'خاموش';
+    const mt = $('#motionToggle'), ms = $('#motionState');
+    if (mt) mt.setAttribute('aria-pressed', String(!!S.settings.motion));
+    if (ms) ms.textContent = S.settings.motion ? 'روشن' : 'کم';
+    $$('.sara__img, .sara-card__img img').forEach((img) => { img.src = 'assets/media/' + (S.settings.night ? 'sara-night' : 'sara') + '.webp'; });
+    syncMediaState();
+  }
+  function toggleNight() {
+    S.settings.night = !S.settings.night; save(); applySettings();
+    toast(S.settings.night ? 'حالت شب روشن شد؛ حلقه‌های کاری متوقف و تصاویر شب جایگزین شدند.' : 'حالت روز بازگشت.', 'ok');
+  }
+  function toggleMotion() {
+    S.settings.motion = !S.settings.motion; save(); applySettings();
+    toast(S.settings.motion ? 'انیمیشن‌ها روشن شدند.' : 'انیمیشن‌ها کم شد؛ تصاویر ثابت جای ویدئوها را می‌گیرند.', 'ok');
+  }
+
+  /* --------------------------------- router -------------------------------- */
+  let routeKey = null;
+  function render() {
+    closeModal(); closePops(); hideTip();
+    const raw = location.hash.replace(/^#\/?/, '');
+    const [path, qs] = raw.split('?');
+    const parts = path.split('/').filter(Boolean);
+    const params = new URLSearchParams(qs || '');
+    const key = parts[0] || 'home';
+    const prevKey = routeKey;
+    if (key !== routeKey) {
+      ui.q = ''; ui.status = ''; ui.priority = ''; ui.ai = ''; ui.sort = 'updated'; ui.page = 1; ui.open = null;
+      routeKey = key;
+    }
+    if (parts[0] === 'specialty' && SPEC[parts[1]]) {
+      ui.spec = parts[1]; ui.open = params.get('open');
+      renderSpecialty(SPEC[parts[1]]);
+    } else if (parts[0] === 'project') {
+      const p = projectById(decodeURIComponent(parts[1] || ''));
+      if (p) { ui.spec = p.specialtyId; ui.open = p.id; renderSpecialty(SPEC[p.specialtyId]); }
+      else renderHome();
+    } else if (parts[0] === 'sara' || parts[0] === 'projects') {
+      ui.spec = ''; renderSara();
+    } else if (parts[0] === 'tasks') {
+      ui.spec = ''; renderTasks();
+    } else {
+      renderHome();
+    }
+    if (prevKey !== key) window.scrollTo(0, 0);
+  }
+
+  /* ---------------------------------- init --------------------------------- */
+  let resizeTimer = null;
+  function init() {
+    updateClock(); setInterval(updateClock, 1000);
+    const cb = $('#clockBtn'), wb = $('#weatherBtn');
+    cb && cb.addEventListener('click', toggleCalendar);
+    wb && wb.addEventListener('click', toggleWeather);
+    $('#dataToolsBtn') && $('#dataToolsBtn').addEventListener('click', openImportHelp);
+    $('#nightToggle') && $('#nightToggle').addEventListener('click', toggleNight);
+    $('#motionToggle') && $('#motionToggle').addEventListener('click', toggleMotion);
+    const stored = (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
+    if (!stored && window.matchMedia('(prefers-reduced-motion: reduce)').matches) S.settings.motion = false;
+    applySettings();
+    render();
+    initWeather();
+    window.addEventListener('hashchange', render);
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!location.hash || location.hash === '#/' || location.hash === '') { fitStage(); drawCables(); }
+      }, 160);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
