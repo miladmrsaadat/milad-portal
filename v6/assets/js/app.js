@@ -35,7 +35,7 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('ذخیره‌سازی ناموفق بود.', 'warn'); } };
 
   const ui = {
-    spec: '', q: '', status: '', priority: '', ai: '', sort: 'updated', page: 1,
+    spec: '', q: '', status: '', priority: '', ai: '', sort: 'updated', page: 1, range: 90,
     open: null, calOpen: false, weatherOpen: false, financeUnlocked: false, week: null
   };
 
@@ -45,6 +45,7 @@
   const visibleProjects = () => S.projects.filter((p) => S.settings.showSample || !p.sample);
   const visibleTasks = () => S.tasks.filter((t) => S.settings.showSample || !t.sample);
   const byUpdated = (a, b) => new Date(b.updatedAt || b.latestUpdate || 0) - new Date(a.updatedAt || a.latestUpdate || 0);
+  const inRange = (ts) => { if (!ui.range) return true; if (!ts) return false; return now() - new Date(ts).getTime() <= ui.range * DAY; };
   const specOf = (id) => SPEC[id] || SPEC.tech;
   const aiOf = (id) => AI[id] || null;
   const relTime = (ts) => {
@@ -420,7 +421,7 @@
   }
 
   function chartTasksBody() {
-    const tasks = visibleTasks();
+    const tasks = visibleTasks().filter((t) => inRange(t.updatedAt || t.createdAt));
     if (!tasks.length) return '<div class="chart__empty"><p><b>بدون داده</b>هنوز تسکی ثبت نشده است.</p></div>';
     const max = Math.max(1, ...ASSIGNEES.map((a) => tasks.filter((t) => t.assigneeId === a.id).length));
     const W = 340, H = 150, base = 132, maxH = 104, step = 328 / ASSIGNEES.length, bw = 20;
@@ -446,7 +447,7 @@
   }
 
   function chartProjectsBody() {
-    const list = visibleProjects().slice().sort(byUpdated).slice(0, 10);
+    const list = visibleProjects().filter((p) => inRange(p.updatedAt || p.latestUpdate)).slice().sort(byUpdated).slice(0, 10);
     if (!list.length) return '<div class="chart__empty"><p><b>بدون داده</b>پروژه‌ای ثبت نشده است.</p></div>';
     return `<div class="prog-rows">${list.map((p) => `<a class="prog-row" href="${projectHref(p)}" title="${esc(p.title)}"><b>${esc(p.title)}</b>${rail(p.progress)}<em>${p.progress == null ? 'نامشخص' : fa(p.progress) + '٪'}</em></a>`).join('')}</div>`;
   }
@@ -502,7 +503,8 @@
     const tasks = visibleTasks();
     if (!tasks.length) return '<div class="chart__empty"><p><b>بدون داده</b>تسکی برای محاسبهٔ هفتگی نیست.</p></div>';
     const weeks = [];
-    for (let i = 7; i >= 0; i--) {
+    const count = ui.range === 30 ? 4 : ui.range === 90 ? 8 : 12;
+    for (let i = count - 1; i >= 0; i--) {
       const start = weekStart(i), end = start + 7 * DAY;
       const created = tasks.filter((t) => { const x = new Date(t.createdAt).getTime(); return x >= start && x < end; }).length;
       const done = tasks.filter((t) => t.completedAt && (() => { const x = new Date(t.completedAt).getTime(); return x >= start && x < end; })()).length;
@@ -525,7 +527,7 @@
 
   function chartsHTML() {
     return `<section class="section" id="charts" aria-labelledby="chartsTitle">
-      <div class="section__head"><h2 id="chartsTitle">شش نمودار فرماندهی</h2><p>بررسی تعاملی با کلیک؛ اعداد نامعلوم صفر نیستند.</p></div>
+      <div class="section__head"><h2 id="chartsTitle">شش نمودار فرماندهی</h2><div class="section__tools"><p>بررسی تعاملی با کلیک؛ اعداد نامعلوم صفر نیستند.</p><div class="rangebox" role="group" aria-label="بازهٔ زمانی نمودارها"><span>بازه</span><button type="button" data-range="30" aria-pressed="false">۳۰ روز</button><button type="button" data-range="90" aria-pressed="true">۹۰ روز</button><button type="button" data-range="180" aria-pressed="false">۱۸۰ روز</button><button type="button" data-range="0" aria-pressed="false">همه</button></div></div></div>
       <div class="charts-grid">
         ${chartCard('tasks', 'تسک‌ها به تفکیک پلتفرم', 'انباشته بر اساس وضعیت', '#8b5cf6', chartTasksBody(), taskLegend())}
         ${chartCard('projects', 'پیشرفت ۱۰ پروژهٔ آخر', 'بر اساس آخرین فعالیت معنادار', '#22d3ee', chartProjectsBody(), 'شامل تخصص‌های ده‌گانه')}
@@ -558,6 +560,14 @@
     el.querySelectorAll('[data-week]').forEach((n) => n.addEventListener('click', () => openWeekModal(Number(n.dataset.week))));
     el.querySelectorAll('[data-workload]').forEach((n) => n.addEventListener('click', () => openWorkloadModal(n.dataset.workload)));
     el.querySelectorAll('[data-finance]').forEach((n) => n.addEventListener('click', () => financeAction(n.dataset.finance)));
+  }
+  function bindRange() {
+    $$('[data-range]').forEach((b) => b.addEventListener('click', () => {
+      ui.range = Number(b.dataset.range);
+      $$('[data-range]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      refreshCharts();
+      toast('بازهٔ نمودارها: ' + (ui.range ? fa(ui.range) + ' روز' : 'همهٔ رکوردها'), 'ok');
+    }));
   }
   function bindCharts() {
     ['tasks', 'projects', 'music', 'finance', 'throughput', 'workload'].forEach(bindChart);
@@ -659,7 +669,7 @@
     const app = $('#app');
     app.innerHTML = homeHTML();
     document.body.className = 'route-home' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
-    fitStage(); drawCables(); bindVideos(); bindQuickForm(); bindNotes(); bindCharts();
+    fitStage(); drawCables(); bindVideos(); bindQuickForm(); bindNotes(); bindCharts(); bindRange();
     $$('[data-sample]').forEach((b) => b.addEventListener('click', () => {
       const a = b.dataset.sample;
       if (a === 'hide') { S.settings.showSample = false; save(); renderHome(); toast('دادهٔ نمایشی پنهان شد.', 'ok'); }

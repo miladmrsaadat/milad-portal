@@ -1099,3 +1099,9 @@ body.reduced .bg__aurora, body.reduced .pod__scan, body.reduced .brand__ring, bo
 .clockface__hand--min { stroke: #d8d0f2; stroke-width: 1.7; }
 .clockface__hand--sec { stroke: var(--cyan); stroke-width: .9; }
 .clockface__pin { fill: var(--gold); }
+.section__tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.rangebox { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 99px; background: rgba(255,255,255,.025); }
+.rangebox span { font-size: 7.5px; color: var(--muted-2); padding: 0 5px; }
+.rangebox button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 8px; padding: 4px 8px; border-radius: 99px; cursor: pointer; }
+.rangebox button[aria-pressed="true"] { color: #05040b; background: linear-gradient(135deg, var(--cyan), #8b5cf6); font-weight: 700; }
+@media (max-width: 620px) { .section__tools { align-items: flex-start; } .rangebox button { padding: 4px 6px; } }
