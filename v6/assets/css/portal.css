@@ -1105,3 +1105,12 @@ body.reduced .bg__aurora, body.reduced .pod__scan, body.reduced .brand__ring, bo
 .rangebox button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 8px; padding: 4px 8px; border-radius: 99px; cursor: pointer; }
 .rangebox button[aria-pressed="true"] { color: #05040b; background: linear-gradient(135deg, var(--cyan), #8b5cf6); font-weight: 700; }
 @media (max-width: 620px) { .section__tools { align-items: flex-start; } .rangebox button { padding: 4px 6px; } }
+
+/* ================= embedded inside the legacy multi-file portal ================= */
+html.embed { background: #05040b; }
+html.embed .topbar, html.embed .sitefoot { display: none !important; }
+html.embed main { padding-top: 8px; padding-bottom: 18px; }
+html.embed .stage-wrap { margin-top: 0; }
+@media (max-width: 900px) {
+  html.embed main { padding-top: 4px; padding-bottom: 12px; }
+}
