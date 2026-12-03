@@ -140,11 +140,11 @@ let currentRoute = '';
 function go(r) { if (location.hash === '#/' + r || (r === '' && (location.hash === '' || location.hash === '#/'))) render(); else location.hash = '#/' + r; }
 function render() {
   const r = (location.hash.replace(/^#\/?/, '') || '').split('?')[0];
-  const key = ROUTES[r] ? r : /^agent\/[a-z]+$/.test(r) ? 'agent' : '';
+  const key = ROUTES[r] ? r : /^command(?:\/specialty\/[a-z]+)?$/.test(r) ? 'command' : /^agent\/[a-z]+$/.test(r) ? 'agent' : '';
   currentRoute = key;
   closeModal(); view.onclick = null;
   document.body.className = 'route-' + (key || 'landing');
-  const fixed = key === '' || key === 'dashboard';
+  const fixed = key === '' || key === 'dashboard' || key === 'command';
   document.body.classList.toggle('noscroll', fixed);
   Sky.setMode(key === 'checklist' ? 'checklist' : 'default');
   window.scrollTo(0, 0);
@@ -216,7 +216,8 @@ $('#menu').addEventListener('click', e => {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = 'projects-' + jdate(now()) + '.csv'; l.click();
     toast('CSV پروژه‌ها ذخیره شد', 'ok');
-  } else if (act === 'recycle') go('recycle');
+  } else if (act === 'command') go('command');
+  else if (act === 'recycle') go('recycle');
   else if (act === 'health') go('health');
   else if (act === 'review') go('review');
   else if (act === 'assist') go('assist');
@@ -364,7 +365,7 @@ ROUTES[''] = () => {
       <button class="day-btn" id="day-enter" data-snd="1"><span class="db-orbit"><i></i><i></i></span><span class="db-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path class="db-h" d="M12 12V7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path class="db-m" d="M12 12l4 2.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="db-tx"><b>مدیریت امور روزانه</b><small>هفته · تسک · تمرکز</small></span></button>
       <button class="ag-orb-btn" id="ag-enter" data-snd="1" aria-label="مدیریت ایجنت‌ها"><span class="ao-stage"><span class="ao-core"><i></i></span>${agentOrbits()}</span><span class="ao-label"><b>مدیریت ایجنت‌ها</b><small>Agents Command Center</small></span></button>
     </div>
-    <div class="hint">پورتال شخصی و اجرایی میلاد سعادت</div>
+    <div class="hint">پورتال شخصی و اجرایی میلاد سعادت · <a href="#/command" class="cmd-link">مرکز فرماندهی ←</a></div>
   </section>`;
   const land = $('.landing');
   $('#enter').onclick = () => {
@@ -423,7 +424,7 @@ ROUTES['dashboard'] = () => {
     </div>`;
   };
   view.innerHTML = `<div class="dash">
-    <div class="d-head">${topbar('داشبورد اصلی', '', `<button class="exec-btn" id="exec" data-snd="1" style="margin-inline-start:auto"><span class="ck">✔</span>پروژه‌های اجرایی</button><button class="btn ghost sm" id="dash-cfg" data-snd="1" title="تنظیم نمایش داشبورد">چیدمان</button>`)}</div>
+    <div class="d-head">${topbar('داشبورد اصلی', '', `<button class="exec-btn" id="exec" data-snd="1" style="margin-inline-start:auto"><span class="ck">✔</span>پروژه‌های اجرایی</button><button class="btn ghost sm" id="dash-cmd" data-snd="1" title="مرکز فرماندهی">🧭 مرکز فرماندهی</button><button class="btn ghost sm" id="dash-cfg" data-snd="1" title="تنظیم نمایش داشبورد">چیدمان</button>`)}</div>
     <div class="d-cap" id="d-cap"></div>
     <section class="d-notes" data-w="notes">${notes}</section>
     <section class="d-feat feat glass clickable" data-w="feat" data-go="running">
@@ -440,6 +441,7 @@ ROUTES['dashboard'] = () => {
   renderActList(running.sort(byDateDesc));
   $$('[data-go]').forEach(el => el.addEventListener('click', () => { SFX.nav(); go(el.dataset.go); }));
   $('#exec').onclick = () => { SFX.special(); Sky.meteorShower(6); go('checklist'); };
+  $('#dash-cmd').onclick = () => { SFX.nav(); go('command'); };
   const dashPref = () => {
     const d = (window.Extras && Extras.data && Extras.data().prefs && Extras.data().prefs.dash) || {};
     return Object.assign({ notes: true, feat: true, cats: true, bottom: true }, d);
@@ -456,6 +458,46 @@ ROUTES['dashboard'] = () => {
   };
 
   $$('.note textarea').forEach(bindNote);
+};
+
+/* ================= Command Centre (v6 pages inside the old portal) ================= */
+const CMD_SPECS = [
+  { id: 'tech', name: 'توسعه فناوری', accent: '#38bdf8' },
+  { id: 'automation', name: 'اتوماسیون', accent: '#a78bfa' },
+  { id: 'market', name: 'تحقیق بازار', accent: '#34d399' },
+  { id: 'medical', name: 'هوش مصنوعی پزشکی', accent: '#22d3ee' },
+  { id: 'cyber', name: 'امنیت سایبری', accent: '#fb7185' },
+  { id: 'uiux', name: 'طراحی UI/UX', accent: '#f0abfc' },
+  { id: 'music', name: 'موسیقی و صدا', accent: '#e879f9' },
+  { id: 'graphic', name: 'گرافیک و ویدئو', accent: '#fbbf24' },
+  { id: 'content', name: 'استراتژی محتوا', accent: '#93c5fd' },
+  { id: 'ops', name: 'مدیریت پروژه', accent: '#e8b867' }
+];
+function commandSpec() {
+  const m = location.hash.match(/^#\/command(?:\/specialty\/([a-z]+))?/);
+  const id = m && m[1] ? m[1] : '';
+  return CMD_SPECS.some(s => s.id === id) ? id : '';
+}
+ROUTES['command'] = () => {
+  const spec = commandSpec();
+  const chips = CMD_SPECS.map(s => `<button type="button" class="cmd-chip ${spec === s.id ? 'on' : ''}" data-cmd-spec="${s.id}" aria-pressed="${spec === s.id}"><i style="--c:${s.accent}"></i>${s.name}</button>`).join('');
+  const src = '../v6/?embed=1' + (spec ? '#/specialty/' + spec : '');
+  view.innerHTML = `<section class="command-page">
+    ${topbar('مرکز فرماندهی', 'dashboard')}
+    <div class="command-bar" role="tablist" aria-label="صفحه‌های تخصصی">
+      <button type="button" class="cmd-chip ${!spec ? 'on' : ''}" data-cmd-spec="" aria-pressed="${!spec}">خانهٔ فرماندهی</button>
+      ${chips}
+      <span class="cmd-hint">۱۰ تخصص · سارا · نمودارها</span>
+    </div>
+    <div class="command-frame-wrap"><iframe id="cmdFrame" class="command-frame" src="${src}" title="مرکز فرماندهی میلاد سعادت" loading="eager" allow="fullscreen"></iframe></div>
+  </section>`;
+  $$('[data-cmd-spec]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.cmdSpec || '';
+    const target = id ? '#/command/specialty/' + id : '#/command';
+    if (location.hash === target) {
+      const f = $('#cmdFrame'); if (f) f.src = '../v6/?embed=1' + (id ? '#/specialty/' + id : '');
+    } else location.hash = target;
+  }));
 };
 function actRow(p) {
   const c = catOf(p);

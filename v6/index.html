@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>try{if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('embed')}catch(e){}</script>
+<title>پورتال ایده پردازی  برنامه‌ریزی مدیریت پروژه مالی میلاد سعادت</title>
+<meta name="description" content="مرکز فرماندهی شخصی میلاد سعادت — مدیریت پروژه‌ها، ایجنت‌ها، ایده‌ها و مالی">
+<meta name="theme-color" content="#05040b">
+<link rel="icon" type="image/png" href="assets/brand/logo-256.png">
+<link rel="preload" href="assets/fonts/Vazirmatn.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="assets/css/portal.css">
+</head>
+<body class="route-home">
+<div class="bg" aria-hidden="true">
+  <div class="bg__base"></div>
+  <div class="bg__aurora"></div>
+  <div class="bg__stars"></div>
+  <div class="bg__grid"></div>
+  <div class="bg__vignette"></div>
+</div>
+
+<header class="topbar" id="topbar">
+  <div class="brand">
+    <a class="brand__logo" href="#/" aria-label="خانه">
+      <img src="assets/brand/logo-256.png" alt="لوگوی میلاد سعادت" width="64" height="64">
+      <span class="brand__ring" aria-hidden="true"></span>
+    </a>
+    <div class="brand__text">
+      <h1 class="brand__title" data-exact-title="پورتال ایده پردازی  برنامه‌ریزی مدیریت پروژه مالی میلاد سعادت">
+        <span>پورتال ایده پردازی</span>
+        <span>برنامه‌ریزی مدیریت پروژه مالی میلاد سعادت</span>
+      </h1>
+      <p class="brand__sub">مرکز فرماندهی شخصی میلاد سعادت <i aria-hidden="true"></i> MILAD AI COMMAND PORTAL</p>
+    </div>
+  </div>
+
+  <div class="topbar__tools">
+    <button class="tool tool--weather" id="weatherBtn" type="button" aria-haspopup="dialog" aria-expanded="false">
+      <span class="tool__icon" id="weatherIcon" aria-hidden="true"></span>
+      <span class="tool__stack">
+        <b id="weatherTemp">—</b>
+        <small id="weatherMeta">تهران</small>
+      </span>
+    </button>
+
+    <button class="tool tool--clock" id="clockBtn" type="button" aria-haspopup="dialog" aria-expanded="false" title="ساعت تهران و تقویم شمسی">
+      <span class="tool__stack">
+        <b id="clockTime">--:--:--</b>
+        <small id="clockDate">تقویم شمسی</small>
+      </span>
+      <span class="tool__icon tool__icon--clock" aria-hidden="true">
+        <svg class="clockface" viewBox="0 0 40 40">
+          <circle class="clockface__rim" cx="20" cy="20" r="18"/>
+          <circle class="clockface__ticks" cx="20" cy="20" r="16.5"/>
+          <line class="clockface__hand clockface__hand--hour" id="clockHour" x1="20" y1="20" x2="20" y2="11"/>
+          <line class="clockface__hand clockface__hand--min" id="clockMin" x1="20" y1="20" x2="20" y2="6.5"/>
+          <line class="clockface__hand clockface__hand--sec" id="clockSec" x1="20" y1="20" x2="20" y2="5"/>
+          <circle class="clockface__pin" cx="20" cy="20" r="1.7"/>
+        </svg>
+      </span>
+    </button>
+
+    <div class="nightbox" title="حالت شب">
+      <span class="nightbox__label">NIGHT<br>MODE</span>
+      <button class="switch" id="nightToggle" type="button" role="switch" aria-checked="false" aria-label="حالت شب">
+        <span class="switch__track"><span class="switch__knob"></span></span>
+        <span class="switch__state" id="nightState">OPT IN</span>
+      </button>
+    </div>
+
+    <button class="tool tool--ghost" id="motionToggle" type="button" aria-pressed="true" title="انیمیشن‌ها">
+      <span class="tool__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 18c3-8 6 4 9-4s5 2 7-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </span>
+      <span class="tool__stack"><b>انیمیشن</b><small id="motionState">روشن</small></span>
+    </button>
+
+    <a class="tool tool--ghost tool--link" href="../" title="پورتال قبلی">
+      <span class="tool__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8.5 8.5M10 6H5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="tool__stack"><b>پورتال قبلی</b><small>نسخهٔ فعلی</small></span>
+    </a>
+  </div>
+</header>
+
+<div class="popover" id="calendarPop" role="dialog" aria-label="تقویم شمسی" hidden></div>
+<div class="popover popover--weather" id="weatherPop" role="dialog" aria-label="وضعیت هوا" hidden></div>
+
+<main id="app" tabindex="-1"></main>
+
+<footer class="sitefoot">
+  <div class="sitefoot__brand">
+    <img src="assets/brand/logo-256.png" alt="" width="34" height="34">
+    <span>MILAD AI TEAM · نسخهٔ ۶٫۰ پیش‌نمایش</span>
+  </div>
+  <p>ساخته‌شده برای نمایشِ واقعیت، نه اعداد تبلیغاتی. رکوردهای بدون منبع با «نامشخص» علامت‌گذاری می‌شوند.</p>
+  <div class="sitefoot__links">
+    <a href="#/projects">همهٔ پروژه‌ها</a>
+    <a href="#/sara">میز سارا</a>
+    <a href="../">پورتال قبلی</a>
+    <button type="button" id="dataToolsBtn">داده و پشتیبان</button>
+  </div>
+</footer>
+
+<div id="toastRoot" class="toast-root" aria-live="polite"></div>
+<div id="modalRoot" class="modal-root" hidden></div>
+<div id="tooltip" class="tooltip" role="status" hidden></div>
+<div class="sr-only" id="srStatus" aria-live="polite"></div>
+
+<script src="assets/js/data.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
