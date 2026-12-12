@@ -1270,7 +1270,7 @@ function registryNormalize(raw) {
   return {id,slug:id,title,kind:str(raw.kind,40)||'project',specialtyId:raw.specialtyId,
     assigneeId:Object.prototype.hasOwnProperty.call(AI,raw.assigneeId)?raw.assigneeId:null,
     sourceAgent:str(raw.sourceAgent,80)||'Unknown', status:raw.status,priority:Object.prototype.hasOwnProperty.call(PRIORITY,raw.priority)?raw.priority:'normal',
-    progress:raw.progress==null?null:Math.round(raw.progress),progressEvidence:str(raw.progressEvidence,800),
+    progress:raw.progress==null||!str(raw.progressEvidence,800)?null:Math.round(raw.progress),progressEvidence:str(raw.progressEvidence,800),
     notes:str(raw.notes,5000),nextAction:str(raw.nextAction,1500),source:str(raw.source,1000),sample:false,verified:raw.verified===true,
     createdAt:date(raw.createdAt),updatedAt,latestUpdate:updatedAt,registryRecord:true,
     aliases:[...new Set(array(raw.aliases).map(v=>str(v,200)).filter(Boolean))],links,versions,
@@ -1282,7 +1282,7 @@ function registryNormalize(raw) {
 
 function registryMerge(old, incoming) {
   if (!old) return incoming;
-  const latest = Date.parse(incoming.updatedAt) >= Date.parse(old.updatedAt || old.latestUpdate || 0);
+  const latest = new Date(incoming.updatedAt).getTime() >= (new Date(old.updatedAt || old.latestUpdate || 0).getTime() || 0) || !old.registryRecord;
   const newer = latest ? incoming : old, older = latest ? old : incoming;
   const unique=(a,b)=>[...new Set([...(a||[]),...(b||[])])];
   const versions=new Map();
@@ -1308,6 +1308,7 @@ function registryImport(file) {
     const norm=t=>String(t||'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670\u200c]/g,'').trim().toLowerCase();
     const byName=new Map(S.projects.filter(p=>!p.sample).map(p=>[norm(p.title),p.id]));
     const candidates=records.filter(p=>byName.has(norm(p.title))&&byName.get(norm(p.title))!==p.id);
+    const packetNames=new Map();for(const p of records){const name=norm(p.title);if(packetNames.has(name)&&packetNames.get(name)!==p.id)throw Error('عنوان تکراری داخل بسته: '+p.title);packetNames.set(name,p.id);}
     if(candidates.length) throw Error('عنوان یکسان با شناسه دیگر؛ ابتدا شناسه مادر را تطبیق دهید: '+candidates.slice(0,4).map(p=>p.title).join('، '));
     openModal(modalHead('واردات خصوصی گزارش')+`<p>${fa(records.length)} رکورد معتبر؛ ${fa(hits)} به‌روزرسانی و ${fa(records.length-hits)} رکورد جدید. فایل فقط در همین مرورگر خوانده می‌شود.</p><div class="modal__actions"><button class="btn btn--solid" id="registryConfirm">تأیید و ادغام</button><button class="btn btn--ghost" data-close>انصراف</button></div>`);
     $('#registryConfirm').addEventListener('click',()=>{
@@ -1332,7 +1333,7 @@ function registryCard(p) {
   const status=PROJECT_STATUS[p.status]||PROJECT_STATUS.active;
   return `<article class="panel registry-card" style="padding:14px;min-width:0;display:grid;gap:10px;overflow-wrap:anywhere">
     <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><small>${esc(p.sourceAgent||aiOf(p.assigneeId)?.name||'بدون منبع ایجنت')} · ${esc(specOf(p.specialtyId).name)}</small><h3 style="font-size:15px;margin-top:5px"><a href="${projectHref(p)}">${esc(p.title)}</a></h3></div>${statusChip(p.status)}</div>
-    ${p.screenshot?`<img data-shotimg="${esc(p.id)}" alt="آخرین تصویر محلی" style="width:100%;height:90px;object-fit:contain;background:#10121b;border-radius:8px">`:cover?`<a href="${esc(cover)}" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--small">مشاهده کاور ثبت‌شده</a>`:''}
+    ${p.screenshot?`<img data-shotimg="${esc(p.id)}" alt="آخرین تصویر محلی" style="width:100%;height:90px;object-fit:contain;background:#10121b;border-radius:8px">`:cover?`<div><button type="button" class="btn btn--ghost btn--small" data-registry-cover="${esc(cover)}">نمایش کاور</button></div>`:''}
     <div><div style="display:flex;justify-content:space-between"><small>پیشرفت</small><b>${known?fa(p.progress)+'٪':'نامشخص'}</b></div><div role="progressbar" aria-label="پیشرفت" ${known?`aria-valuenow="${p.progress}" aria-valuemin="0" aria-valuemax="100"`:'aria-valuetext="نامشخص"'} style="height:5px;background:#283044;border-radius:20px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${known?p.progress:0}%;background:${status.color};border-radius:20px"></div></div></div>
     <div style="font-size:11px;color:var(--muted-2)">ثبت اولیه: ${displayDate(created)} · ${ago}<br>آخرین شاهد: ${displayDate(p.updatedAt||p.latestUpdate)}</div>
     <div style="font-size:12px;line-height:1.9;white-space:pre-wrap">${esc(p.notes||'گزارش وضعیت ثبت نشده')}</div>
@@ -1365,10 +1366,11 @@ function renderRegistry() {
     $('#rgcount').textContent=fa(list.length)+' مورد';
     $('#rgcards').innerHTML=list.length?list.map(registryCard).join(''):'<p class="empty">موردی پیدا نشد.</p>';
     list.filter(p=>p.screenshot).forEach(p=>loadShot(p.id));
+    $('[data-registry-cover]').forEach(btn=>btn.addEventListener('click',()=>{const url=registrySafeUrl(btn.dataset.registryCover);if(!url)return;const img=document.createElement('img');img.alt='کاور ثبت‌شده';img.referrerPolicy='no-referrer';img.style.cssText='width:100%;height:90px;object-fit:contain;background:#10121b;border-radius:8px';img.src=url;btn.replaceWith(img);},{once:true}));
   };
   $('#rgq').addEventListener('input',paint);['#rga','#rgs','#rgt'].forEach(id=>$(id).addEventListener('change',paint));
   $('#rgimport').addEventListener('change',e=>registryImport(e.target.files[0]));
-  $('#rgexport').addEventListener('click',()=>download('milad-registry-private-backup.json',JSON.stringify({version:6,projects:S.projects.filter(p=>!p.sample),tasks:[]},null,2),'application/json'));
+  $('#rgexport').addEventListener('click',()=>download('milad-registry-private-backup.json',JSON.stringify({schemaVersion:'milad-registry/1',projects:S.projects.filter(p=>!p.sample&&p.registryRecord)},null,2),'application/json'));
   paint();
 }
 
