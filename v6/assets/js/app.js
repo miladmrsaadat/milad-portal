@@ -1346,21 +1346,23 @@ function registryCard(p) {
   </article>`;
 }
 
-function renderRegistry() {
+function renderRegistry(selectedAgent = '') {
   const app=$('#app');document.body.className='route-registry'+(S.settings.night?' night':'')+(!S.settings.motion?' reduced':'');
   const all=S.projects.filter(p=>!p.sample && p.status!=='archived');
   const counts=Object.entries(PROJECT_STATUS).filter(([k])=>k!=='archived').map(([k,v])=>({k,v,n:all.filter(p=>p.status===k).length}));
   const known=all.filter(p=>typeof p.progress==='number'&&Number.isFinite(p.progress)&&p.progress>=0&&p.progress<=100);
-  const agents=[...new Set(all.map(p=>p.sourceAgent||aiOf(p.assigneeId)?.name||'Unknown'))].sort();
+  const agentTags=p=>String(p.sourceAgent||aiOf(p.assigneeId)?.name||'Unknown').split(/[,،]/).map(v=>v.trim()).filter(Boolean);
+  const isMusic=p=>p.specialtyId==='music'&&p.kind==='music';
+  const agents=[...new Set(all.flatMap(agentTags))].sort();
   app.innerHTML=`<div class="page"><div class="pagebar"><div class="crumbs"><a href="#/">خانه</a><span>/</span><span>مدیریت کل پروژه‌ها و ایده‌ها</span></div><div class="pagebar__actions"><a class="btn btn--ghost btn--small" href="#/projects">میز سارا</a><a class="btn btn--ghost btn--small" href="#/specialty/music">پورتال موزیک</a></div></div>
-  <section class="spec-hero" style="--accent:#38bdf8;grid-template-columns:1fr"><div><h1>پروژه‌ها در یک نگاه</h1><div class="en">PROJECT REGISTRY · AGENT PORTFOLIO</div><p>یک شناسه برای هر پروژه یا اثر مادر؛ نسخه‌ها و منابع در همان کارت. داده‌های نمونه در این صفحه حذف شده‌اند. درصد نامعلوم به صفر تبدیل نمی‌شود.</p><div class="spec-stats"><div class="stat"><b>${fa(all.length)}</b><small>پروژه و اثر ثبت‌شده</small></div><div class="stat"><b>${fa(known.length)}</b><small>پیشرفت عددی</small></div><div class="stat"><b>${fa(all.length-known.length)}</b><small>درصد نامشخص</small></div><div class="stat"><b>${fa(all.filter(p=>p.specialtyId==='music').length)}</b><small>موزیک</small></div></div></div></section>
+  <section class="spec-hero" style="--accent:#38bdf8;grid-template-columns:1fr"><div><h1>پروژه‌ها در یک نگاه</h1><div class="en">PROJECT REGISTRY · AGENT PORTFOLIO</div><p>یک شناسه برای هر پروژه یا اثر مادر؛ نسخه‌ها و منابع در همان کارت. داده‌های نمونه در این صفحه حذف شده‌اند. درصد نامعلوم به صفر تبدیل نمی‌شود.</p><div class="spec-stats"><div class="stat"><b>${fa(all.length)}</b><small>پروژه و اثر ثبت‌شده</small></div><div class="stat"><b>${fa(known.length)}</b><small>پیشرفت عددی</small></div><div class="stat"><b>${fa(all.length-known.length)}</b><small>درصد نامشخص</small></div><div class="stat"><b>${fa(all.filter(isMusic).length)}</b><small>موزیک</small></div></div></div></section>
   <section class="panel" style="padding:12px;margin:12px 0"><h3>توزیع وضعیت پروژه‌ها</h3>${counts.map(c=>`<div style="display:grid;grid-template-columns:100px 1fr 30px;gap:8px;align-items:center;margin-top:8px;font-size:12px"><span>${esc(c.v.name)}</span><div style="height:8px;background:#283044;border-radius:8px;overflow:hidden"><div style="height:100%;width:${all.length?100*c.n/all.length:0}%;background:${c.v.color}"></div></div><b>${fa(c.n)}</b></div>`).join('')}</section>
-  <div class="toolbar" style="flex-wrap:wrap"><div class="field field--search"><label for="rgq">جست‌وجو</label><input id="rgq" class="input" placeholder="عنوان، نام قدیمی، وضعیت"></div><div class="field"><label for="rga">ایجنت / منبع</label><select class="input" id="rga"><option value="">همه</option>${agents.map(a=>`<option value="${esc(a)}">${esc(a)}</option>`).join('')}</select></div><div class="field"><label for="rgs">نوع</label><select id="rgs" class="input"><option value="">همه</option><option value="music">موزیک</option><option value="other">غیرموزیک</option></select></div><div class="field"><label for="rgt">ترتیب</label><select id="rgt" class="input"><option value="updated">آخرین فعالیت</option><option value="created">تاریخ ثبت</option><option value="progress">درصد پیشرفت</option></select></div></div>
+  <div class="toolbar" style="flex-wrap:wrap"><div class="field field--search"><label for="rgq">جست‌وجو</label><input id="rgq" class="input" placeholder="عنوان، نام قدیمی، وضعیت"></div><div class="field"><label for="rga">ایجنت / منبع</label><select class="input" id="rga"><option value="">همه</option><option value="chatgpt-family">ChatGPT + Work + Codex</option>${agents.map(a=>`<option value="${esc(a)}">${esc(a)}</option>`).join('')}</select></div><div class="field"><label for="rgs">نوع</label><select id="rgs" class="input"><option value="">همه</option><option value="music">موزیک</option><option value="other">غیرموزیک</option></select></div><div class="field"><label for="rgt">ترتیب</label><select id="rgt" class="input"><option value="updated">آخرین فعالیت</option><option value="created">تاریخ ثبت</option><option value="progress">درصد پیشرفت</option></select></div></div>
   <section class="panel" style="padding:12px;margin:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label class="btn btn--small btn--solid">واردات گزارش خصوصی JSON<input type="file" id="rgimport" accept=".json,application/json" style="max-width:180px"></label><button class="btn btn--small btn--ghost" id="rgexport">پشتیبان پروژه‌ها</button><small>اطلاعات فقط در حافظه محلی همین مرورگر؛ همگام‌سازی سرور هنوز وجود ندارد.</small></section>
   <p id="rgcount" aria-live="polite"></p><div id="rgcards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px"></div></div>`;
   const paint=()=>{
     const q=$('#rgq').value.trim().toLowerCase(),a=$('#rga').value,t=$('#rgs').value,sort=$('#rgt').value;
-    const list=all.filter(p=>(!q||[p.title,p.notes,...(p.aliases||[])].join(' ').toLowerCase().includes(q))&&(!a||a===(p.sourceAgent||aiOf(p.assigneeId)?.name||'Unknown'))&&(!t||(t==='music')===(p.specialtyId==='music')));
+    const list=all.filter(p=>(!q||[p.title,p.notes,...(p.aliases||[])].join(' ').toLowerCase().includes(q))&&(!a||(a==='chatgpt-family'?agentTags(p).some(v=>/^(chatgpt|gpt|work|codex)$/i.test(v)):agentTags(p).includes(a)))&&(!t||(t==='music')===isMusic(p)));
     const ts=p=>p.registryRecord&&p.createdAt?Date.parse(p.createdAt):0;
     list.sort(sort==='created'?(a,b)=>ts(b)-ts(a):sort==='progress'?(a,b)=>(b.progress??-1)-(a.progress??-1):byUpdated);
     $('#rgcount').textContent=fa(list.length)+' مورد';
@@ -1368,6 +1370,7 @@ function renderRegistry() {
     list.filter(p=>p.screenshot).forEach(p=>loadShot(p.id));
     $('[data-registry-cover]').forEach(btn=>btn.addEventListener('click',()=>{const url=registrySafeUrl(btn.dataset.registryCover);if(!url)return;const img=document.createElement('img');img.alt='کاور ثبت‌شده';img.referrerPolicy='no-referrer';img.style.cssText='width:100%;height:90px;object-fit:contain;background:#10121b;border-radius:8px';img.src=url;btn.replaceWith(img);},{once:true}));
   };
+  if(selectedAgent&&[...$('#rga').options].some(o=>o.value===selectedAgent))$('#rga').value=selectedAgent;
   $('#rgq').addEventListener('input',paint);['#rga','#rgs','#rgt'].forEach(id=>$(id).addEventListener('change',paint));
   $('#rgimport').addEventListener('change',e=>registryImport(e.target.files[0]));
   $('#rgexport').addEventListener('click',()=>download('milad-registry-private-backup.json',JSON.stringify({schemaVersion:'milad-registry/1',projects:S.projects.filter(p=>!p.sample&&p.registryRecord)},null,2),'application/json'));
@@ -1396,7 +1399,7 @@ function renderRegistry() {
       if (p) { ui.spec = p.specialtyId; ui.open = p.id; renderSpecialty(SPEC[p.specialtyId]); }
       else renderHome();
     } else if (parts[0] === 'registry') {
-      ui.spec = ''; renderRegistry();
+      ui.spec = ''; renderRegistry(params.get('agent') || '');
     } else if (parts[0] === 'sara' || parts[0] === 'projects') {
       ui.spec = ''; renderSara();
     } else if (parts[0] === 'tasks') {
