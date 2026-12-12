@@ -593,7 +593,7 @@
   function projectsSectionHTML() {
     const list = visibleProjects().slice().sort(byUpdated).slice(0, 10);
     return `<section class="section" id="latest" aria-labelledby="latestTitle">
-      <div class="section__head"><h2 id="latestTitle">۱۰ پروژهٔ تازه</h2><a href="#/projects">همهٔ پروژه‌ها ←</a></div>
+      <div class="section__head"><h2 id="latestTitle">۱۰ پروژهٔ تازه</h2><div><a href="#/registry">مدیریت کل پروژه‌ها و ایده‌ها ←</a> · <a href="#/projects">همهٔ پروژه‌ها</a></div></div>
       <div class="projects">
         <div class="projects__head"><span>پروژه</span><span>پیشرفت</span><span>درصد</span><span>پلتفرم</span><span>لینک</span><span>توضیحات</span></div>
         ${list.length ? list.map(projectRow).join('') : '<div class="empty">هنوز پروژه‌ای ثبت نشده است.</div>'}
@@ -891,7 +891,7 @@
     const active = visibleTasks().filter((t) => ['accepted', 'assigned', 'progress'].includes(t.status));
     return `<div class="page">
       <div class="pagebar">
-        <div class="crumbs"><a href="#/">صفحه اصلی</a><span>/</span><span>میز سارا</span></div>
+        <div class="crumbs"><a href="#/">صفحه اصلی</a><span>/</span><span>میز سارا</span></div><a class="btn btn--small btn--ghost" href="#/registry">پروژه‌ها در یک نگاه</a>
         <div class="pagebar__actions"><a class="btn btn--small btn--ghost" href="#/">${ICON.home} صفحه اصلی</a><a class="btn btn--small btn--ghost" href="#/tasks">همهٔ تسک‌ها</a></div>
       </div>
       <div class="sara-page">
@@ -1245,6 +1245,133 @@
     toast(S.settings.motion ? 'انیمیشن‌ها روشن شدند.' : 'انیمیشن‌ها کم شد؛ تصاویر ثابت جای ویدئوها را می‌گیرند.', 'ok');
   }
 
+function registrySafeUrl(v) {
+  try { const u = new URL(v); return ['https:','http:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch (_) { return null; }
+}
+
+function registryNormalize(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('رکورد نامعتبر');
+  const str = (v, max=2000) => typeof v === 'string' ? v.trim().slice(0,max) : '';
+  const array = (v, limit=500) => Array.isArray(v) ? v.slice(0,limit) : [];
+  const date = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d(?:T.*)?$/.test(v) && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
+  const id = str(raw.id,100), title = str(raw.title,200);
+  if (!/^[a-z0-9][a-z0-9_-]{1,99}$/.test(id) || !title) throw Error('شناسه پایدار و عنوان لازم است');
+  if (!Object.prototype.hasOwnProperty.call(SPEC,raw.specialtyId) || !Object.prototype.hasOwnProperty.call(PROJECT_STATUS,raw.status)) throw Error('تخصص یا وضعیت نامعتبر: '+id);
+  if (raw.progress != null && (typeof raw.progress !== 'number' || !Number.isFinite(raw.progress) || raw.progress < 0 || raw.progress > 100)) throw Error('درصد نامعتبر: '+id);
+  const updatedAt = date(raw.updatedAt);
+  if (!updatedAt) throw Error('تاریخ آخرین شاهد لازم است: '+id);
+  const links = [...new Set(array(raw.links).map(registrySafeUrl).filter(Boolean))];
+  const versions = array(raw.versions,1000).map(v => {
+    if(!v || typeof v !== 'object') return null;
+    const url=registrySafeUrl(v.url), vid=str(v.id,150);
+    if(!vid || !str(v.title,200)) return null;
+    return {id:vid,title:str(v.title,200),url,coverUrl:registrySafeUrl(v.coverUrl),createdAt:date(v.createdAt),note:str(v.note,500),progress:null,model:str(v.model,50)};
+  }).filter(Boolean);
+  return {id,slug:id,title,kind:str(raw.kind,40)||'project',specialtyId:raw.specialtyId,
+    assigneeId:Object.prototype.hasOwnProperty.call(AI,raw.assigneeId)?raw.assigneeId:null,
+    sourceAgent:str(raw.sourceAgent,80)||'Unknown', status:raw.status,priority:Object.prototype.hasOwnProperty.call(PRIORITY,raw.priority)?raw.priority:'normal',
+    progress:raw.progress==null?null:Math.round(raw.progress),progressEvidence:str(raw.progressEvidence,800),
+    notes:str(raw.notes,5000),nextAction:str(raw.nextAction,1500),source:str(raw.source,1000),sample:false,verified:raw.verified===true,
+    createdAt:date(raw.createdAt),updatedAt,latestUpdate:updatedAt,registryRecord:true,
+    aliases:[...new Set(array(raw.aliases).map(v=>str(v,200)).filter(Boolean))],links,versions,
+    superseded:[...new Set(array(raw.superseded).map(v=>str(v,300)).filter(Boolean))],
+    latestAudio:registrySafeUrl(raw.latestAudio),coverUrl:registrySafeUrl(raw.coverUrl),artifactLinks:[...new Set(array(raw.artifactLinks).map(registrySafeUrl).filter(Boolean))],
+    parentId:/^[a-z0-9][a-z0-9_-]{1,99}$/.test(raw.parentId||'')?raw.parentId:null,
+    versionCount:Number.isSafeInteger(raw.versionCount)&&raw.versionCount>=0?raw.versionCount:null};
+}
+
+function registryMerge(old, incoming) {
+  if (!old) return incoming;
+  const latest = Date.parse(incoming.updatedAt) >= Date.parse(old.updatedAt || old.latestUpdate || 0);
+  const newer = latest ? incoming : old, older = latest ? old : incoming;
+  const unique=(a,b)=>[...new Set([...(a||[]),...(b||[])])];
+  const versions=new Map();
+  for(const v of [...(older.versions||[]),...(newer.versions||[])]) if(v && (v.id||v.url)) versions.set(v.id||v.url,v);
+  const dates=[old.registryRecord ? old.createdAt:null,incoming.createdAt].filter(v=>v && Number.isFinite(Date.parse(v))).sort((a,b)=>Date.parse(a)-Date.parse(b));
+  return {...old,...newer,id:old.id,slug:old.slug||incoming.slug,createdAt:dates[0]||null,
+    aliases:unique(old.aliases,incoming.aliases),links:unique(old.links,incoming.links),
+    artifactLinks:unique(old.artifactLinks,incoming.artifactLinks),superseded:unique(old.superseded,incoming.superseded),
+    versions:[...versions.values()],screenshot:old.screenshot||null,tasks:old.tasks||[],
+    registryRecord:true,sample:false};
+}
+
+function registryImport(file) {
+  if(!file) return;
+  if(file.size>15*1024*1024){toast('فایل بیشتر از ۱۵ مگابایت است.','warn');return;}
+  file.text().then(raw=>{
+    const packet=JSON.parse(raw);
+    if(packet.schemaVersion!=='milad-registry/1'||!Array.isArray(packet.projects)||packet.projects.length>5000) throw Error('قالب milad-registry/1 لازم است');
+    const records=packet.projects.map(registryNormalize);
+    if(new Set(records.map(x=>x.id)).size!==records.length) throw Error('شناسه تکراری داخل بسته');
+    const existing=new Map(S.projects.map(p=>[p.id,p]));
+    const hits=records.filter(p=>existing.has(p.id)).length;
+    const norm=t=>String(t||'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670\u200c]/g,'').trim().toLowerCase();
+    const byName=new Map(S.projects.filter(p=>!p.sample).map(p=>[norm(p.title),p.id]));
+    const candidates=records.filter(p=>byName.has(norm(p.title))&&byName.get(norm(p.title))!==p.id);
+    if(candidates.length) throw Error('عنوان یکسان با شناسه دیگر؛ ابتدا شناسه مادر را تطبیق دهید: '+candidates.slice(0,4).map(p=>p.title).join('، '));
+    openModal(modalHead('واردات خصوصی گزارش')+`<p>${fa(records.length)} رکورد معتبر؛ ${fa(hits)} به‌روزرسانی و ${fa(records.length-hits)} رکورد جدید. فایل فقط در همین مرورگر خوانده می‌شود.</p><div class="modal__actions"><button class="btn btn--solid" id="registryConfirm">تأیید و ادغام</button><button class="btn btn--ghost" data-close>انصراف</button></div>`);
+    $('#registryConfirm').addEventListener('click',()=>{
+      const previous=S.projects;const merged=new Map(previous.map(p=>[p.id,p]));
+      records.forEach(p=>merged.set(p.id,registryMerge(merged.get(p.id),p)));
+      S.projects=[...merged.values()];
+      try {localStorage.setItem(KEY,JSON.stringify(S));}
+      catch(e){S.projects=previous;toast('ذخیره ناموفق؛ هیچ رکوردی تغییر نکرد.','warn');return;}
+      closeModal();renderRegistry();toast('گزارش خصوصی ادغام شد.','ok');
+    },{once:true});
+  }).catch(e=>toast('واردات متوقف شد: '+String(e.message).slice(0,180),'warn'));
+}
+
+function registryCard(p) {
+  const links=[...new Set([...(Array.isArray(p.links)?p.links:[]),...(Array.isArray(p.artifactLinks)?p.artifactLinks:[])])].map(registrySafeUrl).filter(Boolean);
+  const latest=registrySafeUrl(p.latestAudio), cover=registrySafeUrl(p.coverUrl);
+  const known=typeof p.progress==='number'&&Number.isFinite(p.progress)&&p.progress>=0&&p.progress<=100;
+  const created=p.registryRecord&&p.createdAt?p.createdAt:null;
+  const validDate=v=>v&&Number.isFinite(new Date(v).getTime());
+  const ago=validDate(created)?relTime(created):'نامشخص';
+  const displayDate=v=>validDate(v)?jdate(v):'نامشخص';
+  const status=PROJECT_STATUS[p.status]||PROJECT_STATUS.active;
+  return `<article class="panel registry-card" style="padding:14px;min-width:0;display:grid;gap:10px;overflow-wrap:anywhere">
+    <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><small>${esc(p.sourceAgent||aiOf(p.assigneeId)?.name||'بدون منبع ایجنت')} · ${esc(specOf(p.specialtyId).name)}</small><h3 style="font-size:15px;margin-top:5px"><a href="${projectHref(p)}">${esc(p.title)}</a></h3></div>${statusChip(p.status)}</div>
+    ${p.screenshot?`<img data-shotimg="${esc(p.id)}" alt="آخرین تصویر محلی" style="width:100%;height:90px;object-fit:contain;background:#10121b;border-radius:8px">`:cover?`<a href="${esc(cover)}" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--small">مشاهده کاور ثبت‌شده</a>`:''}
+    <div><div style="display:flex;justify-content:space-between"><small>پیشرفت</small><b>${known?fa(p.progress)+'٪':'نامشخص'}</b></div><div role="progressbar" aria-label="پیشرفت" ${known?`aria-valuenow="${p.progress}" aria-valuemin="0" aria-valuemax="100"`:'aria-valuetext="نامشخص"'} style="height:5px;background:#283044;border-radius:20px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${known?p.progress:0}%;background:${status.color};border-radius:20px"></div></div></div>
+    <div style="font-size:11px;color:var(--muted-2)">ثبت اولیه: ${displayDate(created)} · ${ago}<br>آخرین شاهد: ${displayDate(p.updatedAt||p.latestUpdate)}</div>
+    <div style="font-size:12px;line-height:1.9;white-space:pre-wrap">${esc(p.notes||'گزارش وضعیت ثبت نشده')}</div>
+    ${p.nextAction?`<div style="font-size:11px"><b>قدم بعد:</b> ${esc(p.nextAction)}</div>`:''}
+    ${p.progressEvidence?`<small>${esc(p.progressEvidence)}</small>`:''}
+    ${p.versionCount!=null||p.versions?.length?`<small>نسخه‌ها: ${fa(p.versionCount??p.versions.length)}</small>`:''}
+    ${p.superseded?.length||p.aliases?.length?`<details><summary>عنوان‌ها و موارد مرتبط</summary><small>${esc([...(p.aliases||[]),...(p.superseded||[])].join(' · '))}</small></details>`:''}
+    ${p.source?`<small>شاهد: ${esc(p.source)}</small>`:''}
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${latest?`<a class="btn btn--small btn--solid" href="${esc(latest)}" target="_blank" rel="noopener noreferrer">آخرین موزیک</a>`:''}${links.slice(0,6).map((u,i)=>`<a class="btn btn--small btn--ghost" href="${esc(u)}" target="_blank" rel="noopener noreferrer">منبع ${fa(i+1)}</a>`).join('')}<a class="btn btn--small btn--ghost" href="${projectHref(p)}">جزئیات</a></div>
+  </article>`;
+}
+
+function renderRegistry() {
+  const app=$('#app');document.body.className='route-registry'+(S.settings.night?' night':'')+(!S.settings.motion?' reduced':'');
+  const all=S.projects.filter(p=>!p.sample && p.status!=='archived');
+  const counts=Object.entries(PROJECT_STATUS).filter(([k])=>k!=='archived').map(([k,v])=>({k,v,n:all.filter(p=>p.status===k).length}));
+  const known=all.filter(p=>typeof p.progress==='number'&&Number.isFinite(p.progress)&&p.progress>=0&&p.progress<=100);
+  const agents=[...new Set(all.map(p=>p.sourceAgent||aiOf(p.assigneeId)?.name||'Unknown'))].sort();
+  app.innerHTML=`<div class="page"><div class="pagebar"><div class="crumbs"><a href="#/">خانه</a><span>/</span><span>مدیریت کل پروژه‌ها و ایده‌ها</span></div><div class="pagebar__actions"><a class="btn btn--ghost btn--small" href="#/projects">میز سارا</a><a class="btn btn--ghost btn--small" href="#/specialty/music">پورتال موزیک</a></div></div>
+  <section class="spec-hero" style="--accent:#38bdf8;grid-template-columns:1fr"><div><h1>پروژه‌ها در یک نگاه</h1><div class="en">PROJECT REGISTRY · AGENT PORTFOLIO</div><p>یک شناسه برای هر پروژه یا اثر مادر؛ نسخه‌ها و منابع در همان کارت. داده‌های نمونه در این صفحه حذف شده‌اند. درصد نامعلوم به صفر تبدیل نمی‌شود.</p><div class="spec-stats"><div class="stat"><b>${fa(all.length)}</b><small>پروژه و اثر ثبت‌شده</small></div><div class="stat"><b>${fa(known.length)}</b><small>پیشرفت عددی</small></div><div class="stat"><b>${fa(all.length-known.length)}</b><small>درصد نامشخص</small></div><div class="stat"><b>${fa(all.filter(p=>p.specialtyId==='music').length)}</b><small>موزیک</small></div></div></div></section>
+  <section class="panel" style="padding:12px;margin:12px 0"><h3>توزیع وضعیت پروژه‌ها</h3>${counts.map(c=>`<div style="display:grid;grid-template-columns:100px 1fr 30px;gap:8px;align-items:center;margin-top:8px;font-size:12px"><span>${esc(c.v.name)}</span><div style="height:8px;background:#283044;border-radius:8px;overflow:hidden"><div style="height:100%;width:${all.length?100*c.n/all.length:0}%;background:${c.v.color}"></div></div><b>${fa(c.n)}</b></div>`).join('')}</section>
+  <div class="toolbar" style="flex-wrap:wrap"><div class="field field--search"><label for="rgq">جست‌وجو</label><input id="rgq" class="input" placeholder="عنوان، نام قدیمی، وضعیت"></div><div class="field"><label for="rga">ایجنت / منبع</label><select class="input" id="rga"><option value="">همه</option>${agents.map(a=>`<option value="${esc(a)}">${esc(a)}</option>`).join('')}</select></div><div class="field"><label for="rgs">نوع</label><select id="rgs" class="input"><option value="">همه</option><option value="music">موزیک</option><option value="other">غیرموزیک</option></select></div><div class="field"><label for="rgt">ترتیب</label><select id="rgt" class="input"><option value="updated">آخرین فعالیت</option><option value="created">تاریخ ثبت</option><option value="progress">درصد پیشرفت</option></select></div></div>
+  <section class="panel" style="padding:12px;margin:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label class="btn btn--small btn--solid">واردات گزارش خصوصی JSON<input type="file" id="rgimport" accept=".json,application/json" style="max-width:180px"></label><button class="btn btn--small btn--ghost" id="rgexport">پشتیبان پروژه‌ها</button><small>اطلاعات فقط در حافظه محلی همین مرورگر؛ همگام‌سازی سرور هنوز وجود ندارد.</small></section>
+  <p id="rgcount" aria-live="polite"></p><div id="rgcards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px"></div></div>`;
+  const paint=()=>{
+    const q=$('#rgq').value.trim().toLowerCase(),a=$('#rga').value,t=$('#rgs').value,sort=$('#rgt').value;
+    const list=all.filter(p=>(!q||[p.title,p.notes,...(p.aliases||[])].join(' ').toLowerCase().includes(q))&&(!a||a===(p.sourceAgent||aiOf(p.assigneeId)?.name||'Unknown'))&&(!t||(t==='music')===(p.specialtyId==='music')));
+    const ts=p=>p.registryRecord&&p.createdAt?Date.parse(p.createdAt):0;
+    list.sort(sort==='created'?(a,b)=>ts(b)-ts(a):sort==='progress'?(a,b)=>(b.progress??-1)-(a.progress??-1):byUpdated);
+    $('#rgcount').textContent=fa(list.length)+' مورد';
+    $('#rgcards').innerHTML=list.length?list.map(registryCard).join(''):'<p class="empty">موردی پیدا نشد.</p>';
+    list.filter(p=>p.screenshot).forEach(p=>loadShot(p.id));
+  };
+  $('#rgq').addEventListener('input',paint);['#rga','#rgs','#rgt'].forEach(id=>$(id).addEventListener('change',paint));
+  $('#rgimport').addEventListener('change',e=>registryImport(e.target.files[0]));
+  $('#rgexport').addEventListener('click',()=>download('milad-registry-private-backup.json',JSON.stringify({version:6,projects:S.projects.filter(p=>!p.sample),tasks:[]},null,2),'application/json'));
+  paint();
+}
+
   /* --------------------------------- router -------------------------------- */
   let routeKey = null;
   function render() {
@@ -1266,6 +1393,8 @@
       const p = projectById(decodeURIComponent(parts[1] || ''));
       if (p) { ui.spec = p.specialtyId; ui.open = p.id; renderSpecialty(SPEC[p.specialtyId]); }
       else renderHome();
+    } else if (parts[0] === 'registry') {
+      ui.spec = ''; renderRegistry();
     } else if (parts[0] === 'sara' || parts[0] === 'projects') {
       ui.spec = ''; renderSara();
     } else if (parts[0] === 'tasks') {
