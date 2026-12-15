@@ -1,9 +1,15 @@
 # Next-agent handoff
 
-Resume from the latest commit on `integration/manus-unified-v7`; do not restart from main or PR4. PR5 is already stacked on PR4. The historical G0 bundle is preserved only as local ref `integration/claude-unified-v7-recovered`; the original G1 SHA was unavailable, so commit `06797ac` is the truthful recovery commit.
+Resume from the latest commit on `integration/manus-unified-v7`. G0 and earlier V7 work remain preserved. Do not restart the portal or expand feature modules before reviewing the backend quality-gate result.
 
-The implementation remains a static dependency-free V6 application extended with V7 surfaces in `v6/index.html`, `v6/assets/css/portal.css` and `v6/assets/js/app.js`. Existing IDs, approved assets and localStorage must be preserved. The new `server/index.js` is the shared integration backend and serves the V6 app plus `/api/v1/*` from one origin. Run it from the repository root with `PORT=4173 node server/index.js`.
+The backend is `server/index.js`. It serves `v6/` and `/api/v1/*` from one origin. Synthetic auth is intentionally fail-closed: use `NODE_ENV=development MILAD_V7_MODE=synthetic MILAD_SYNTHETIC_TOKEN=<random-test-token>` for tests only. The session request must include `X-Milad-Synthetic: 1` and `{"purpose":"automated-test"}`. Outside that exact mode, no synthetic session is issued. Real mode requires an explicit `MILAD_AUTH_TOKEN`; it does not issue owner credentials.
 
-The verified backend slice is synthetic but real: authenticated session, persistent project/mission registry, server receipts, JSONL audit, idempotency replay, revision conflict, server emergency stop and reload recovery. `.runtime/` is intentionally ignored. Provider operations, private registry import, live Sara/native device acceptance, Suno execution, OpenMontage execution and Milad Command dispatch are still manual-required or blocked and must not be presented as completed.
+Storage uses an integrity envelope, atomic writes, a backup, and recovery/fail-closed behavior. `.runtime/` is ignored. Mutations require a valid `Idempotency-Key`, integer `expectedRevision`, authorization scope and pass through a write mutex. Project references, IDs, attachment metadata and list fields are validated server-side. OpenAPI is available at `/api/v1/openapi.json`.
 
-Next implementation priority is the remaining visual correction: make the existing central Sara stage and nine specialists the above-fold homepage composition, compact the RTL navigation, strengthen image/card depth without replacing approved identities, and rerun five-viewport day/night screenshots. Then continue authorized native-source integration without inventing missing source or spending paid credits.
+Run the complete gate with:
+
+```bash
+node server/test-quality-gate.js
+```
+
+Do not claim production readiness merely from this synthetic gate. Remaining risks include deployment-level secret management, TLS/reverse-proxy policy, multi-process or multi-host locking if the service is horizontally scaled, real identity-provider integration, encrypted private file storage, and provider/native integration tests. No providers, private records, deployment or main merge were activated.

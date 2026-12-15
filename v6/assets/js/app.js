@@ -1415,7 +1415,7 @@ function renderRegistry(selectedAgent = '') {
     if (V7_API_TOKEN) headers.authorization = 'Bearer ' + V7_API_TOKEN;
     let res = await fetch(path, { ...options, headers });
     if (res.status === 401 && path !== '/api/v1/auth/session') {
-      const login = await fetch('/api/v1/auth/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const login = await fetch('/api/v1/auth/session', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Milad-Synthetic': '1' }, body: JSON.stringify({ purpose: 'automated-test' }) });
       if (!login.ok) throw Error('auth_unavailable');
       V7_API_TOKEN = (await login.json()).token;
       headers.authorization = 'Bearer ' + V7_API_TOKEN;

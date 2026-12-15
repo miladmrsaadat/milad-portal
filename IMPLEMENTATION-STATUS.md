@@ -4,17 +4,22 @@ Date: 2026-12-15
 Branch: `integration/manus-unified-v7`
 Base: verified PR5 `4c4632112537fc7cab6ba226d13890e7559cf47d`
 
-## Current candidate
+## Quality-gate status
 
-- **WORKING VERIFIED:** Existing V6 shell, exact Sara + nine specialist media assets, legacy routes, registry route, project/task state and localStorage remain in place.
-- **WORKING VERIFIED:** V7 RTL rail, responsive glass surfaces and route entry points for Mission Builder, Sara Phase 1, Music, Film, Prompt Hub, Tool Center and Connections.
-- **WORKING VERIFIED:** Real Node standard-library backend in `server/index.js`; it serves `v6/` and `/api/v1/*` from one origin.
-- **WORKING VERIFIED:** Synthetic authenticated session, persistent server-side JSON registry, server revisions, idempotency replay/conflict handling, mission receipts, JSONL audit log, emergency stop and OpenAPI 3.0.3 contract.
-- **WORKING VERIFIED:** Mission Builder now sends project/task context, destination agent, skill/workflow, deliverables, reference URLs, attachment metadata and generated English engineering prompt to the backend. External dispatch remains explicitly manual-required; local success is not labeled external delivery.
-- **WORKING VERIFIED:** End-to-end synthetic slice: create project → prepare mission → persist → reload GET recovery → idempotent retry → revision conflict.
-- **LOCAL / PREPARE-ONLY:** Sara session events, catalog receipts, Suno package preparation, Film package preparation and local queue remain non-provider operations.
-- **BLOCKED / MANUAL REQUIRED:** Live provider calls, Suno generation/download, OpenMontage execution, native hardware QA, Command bridge dispatch and private registry import.
+The shared backend has passed the critical backend quality gate using synthetic data only. The implementation now fails closed when authentication is not explicitly configured, does not expose an owner session to unauthenticated callers, applies route scopes server-side, serializes all mutations through a write mutex, validates revisions and idempotency keys, validates project references and attachment metadata, and persists an integrity-checked envelope with an atomic write and backup recovery path.
 
-Run locally with `PORT=4173 node server/index.js` from the repository root. Runtime state is written to ignored `.runtime/` and must not be committed.
+The synthetic session is available only when `NODE_ENV=development`, `MILAD_V7_MODE=synthetic`, `MILAD_SYNTHETIC_TOKEN` is explicitly supplied, and the caller presents the documented proof header and purpose. There is no hardcoded fallback token. Outside explicit development mode, the synthetic session endpoint returns `503 auth_not_configured`; real mode requires an explicitly supplied `MILAD_AUTH_TOKEN` and never creates an owner session.
 
-No paid call, external submission, production deployment, merge or permission change was performed.
+Persistent storage is `.runtime/v7-db.json` with SHA-256 envelope validation, atomic replacement, mode `0600`, and `.bak` recovery. If both primary and backup are unreadable, health and mutations return `503 storage_corrupt`; the server does not silently initialize an empty registry. The server exposes OpenAPI 3.0.3 at `/api/v1/openapi.json`, now version `2.0.0`, including security schemes, request schemas, headers and error responses.
+
+## Verified existing functionality
+
+The V6 shell, approved Sara and nine specialist assets, legacy routes, registry route, localStorage state, V7 routes, Mission Builder, server receipts and existing commits remain preserved. External providers, private imports, production deployment, merge and paid generation remain disabled.
+
+Run a synthetic local candidate with:
+
+```bash
+NODE_ENV=development MILAD_V7_MODE=synthetic MILAD_SYNTHETIC_TOKEN='set-a-test-only-random-token' PORT=4173 node server/index.js
+```
+
+For real operation, do not use synthetic mode; provide the deployment's authenticated token through its secret manager as `MILAD_AUTH_TOKEN`. No real private data or provider credentials were used in this gate.

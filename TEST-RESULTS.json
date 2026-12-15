@@ -2,19 +2,130 @@
   "date": "2026-12-15",
   "branch": "integration/manus-unified-v7",
   "base": "4c4632112537fc7cab6ba226d13890e7559cf47d",
-  "environment": {"runtime": "Node 22 standard library server", "browser": "Chromium headless", "testedPort": 43173, "previewCommand": "PORT=4173 node server/index.js"},
+  "environment": {
+    "runtime": "Node 22 standard-library server",
+    "browser": "Chromium headless",
+    "qualityGate": "node server/test-quality-gate.js",
+    "previewCommand": "NODE_ENV=development MILAD_V7_MODE=synthetic MILAD_SYNTHETIC_TOKEN='<test-only-random-token>' PORT=4173 node server/index.js"
+  },
   "passed": [
-    {"name": "git bundle verify", "result": "PASS", "evidence": "G0 bundle verified; required PR5 ref present"},
-    {"name": "node syntax", "result": "PASS", "command": "node --check v6/assets/js/app.js && node --check server/index.js"},
-    {"name": "git diff check", "result": "PASS", "command": "git diff --check"},
-    {"name": "V7 route smoke", "result": "PASS", "routes": ["missions","sara","music","film","prompt-hub","tools","connections","registry"]},
-    {"name": "backend health and auth", "result": "PASS", "checks": ["GET /api/v1/health", "POST /api/v1/auth/session", "Bearer authorization"]},
-    {"name": "vertical slice persistence", "result": "PASS", "checks": ["create project", "prepare mission", "server receipt", "GET reload recovery", "ignored .runtime/v7-db.json", "JSONL audit"]},
-    {"name": "idempotency", "result": "PASS", "checks": ["same key and payload returns replayed response", "same key with changed payload conflicts"]},
-    {"name": "revision and emergency stop", "result": "PASS", "checks": ["stale expectedRevision returns 409", "server-side stop returns receipt and blocks new mission"]},
-    {"name": "responsive screenshots", "result": "PASS", "viewports": ["1440x900","1920x1080","1080x1920","390x844","360x800"]},
-    {"name": "legacy preservation smoke", "result": "PASS", "checks": ["home screenshot","registry screenshot","existing V6 assets requested"]}
+    {
+      "name": "git bundle verify",
+      "result": "PASS",
+      "evidence": "G0 bundle verified; required PR5 ref present"
+    },
+    {
+      "name": "node syntax",
+      "result": "PASS",
+      "command": "node --check v6/assets/js/app.js && node --check server/index.js"
+    },
+    {
+      "name": "git diff check",
+      "result": "PASS",
+      "command": "git diff --check"
+    },
+    {
+      "name": "V7 route smoke",
+      "result": "PASS",
+      "routes": [
+        "missions",
+        "sara",
+        "music",
+        "film",
+        "prompt-hub",
+        "tools",
+        "connections",
+        "registry"
+      ]
+    },
+    {
+      "name": "backend health and auth",
+      "result": "PASS",
+      "checks": [
+        "GET /api/v1/health",
+        "POST /api/v1/auth/session",
+        "Bearer authorization"
+      ]
+    },
+    {
+      "name": "vertical slice persistence",
+      "result": "PASS",
+      "checks": [
+        "create project",
+        "prepare mission",
+        "server receipt",
+        "GET reload recovery",
+        "ignored .runtime/v7-db.json",
+        "JSONL audit"
+      ]
+    },
+    {
+      "name": "idempotency",
+      "result": "PASS",
+      "checks": [
+        "same key and payload returns replayed response",
+        "same key with changed payload conflicts"
+      ]
+    },
+    {
+      "name": "revision and emergency stop",
+      "result": "PASS",
+      "checks": [
+        "stale expectedRevision returns 409",
+        "server-side stop returns receipt and blocks new mission"
+      ]
+    },
+    {
+      "name": "responsive screenshots",
+      "result": "PASS",
+      "viewports": [
+        "1440x900",
+        "1920x1080",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ]
+    },
+    {
+      "name": "legacy preservation smoke",
+      "result": "PASS",
+      "checks": [
+        "home screenshot",
+        "registry screenshot",
+        "existing V6 assets requested"
+      ]
+    },
+    {
+      "name": "backend critical quality gate",
+      "result": "PASS",
+      "command": "node server/test-quality-gate.js",
+      "checks": [
+        "negative auth and session proof",
+        "scoped authorization",
+        "schema and attachment validation",
+        "concurrent writes",
+        "idempotency",
+        "restart persistence",
+        "backup recovery",
+        "corruption fail-closed",
+        "emergency stop",
+        "synthetic auth disabled outside development"
+      ]
+    },
+    {
+      "name": "OpenAPI contract",
+      "result": "PASS",
+      "endpoint": "GET /api/v1/openapi.json",
+      "version": "2.0.0"
+    }
   ],
-  "not_run": ["live Sara mic/provider", "Suno generation", "OpenMontage render", "native device QA", "private registry import", "external Command dispatch"],
-  "notes": "The first 4173 attempt hit a pre-existing process and was discarded; the backend slice was then tested on isolated port 43173. Synthetic data only. No paid credit, external submission, production deployment or merge was performed."
+  "not_run": [
+    "live Sara mic/provider",
+    "Suno generation",
+    "OpenMontage render",
+    "native device QA",
+    "private registry import",
+    "external Command dispatch"
+  ],
+  "notes": "Quality gate used synthetic data only. No hardcoded default token remains. No provider, private record, production deployment, merge or paid credit was used."
 }
