@@ -1,12 +1,13 @@
-# Remaining V7 tasks
+# Remaining tasks — truthful V7 backlog
 
-1. Shared backend/auth and Control Gateway: canonical registry API, revision checks, server emergency stop, receipts, replay/conflict and authorization.
-2. Reversible registry migration and private import preview/apply with synthetic tests; no private owner snapshot in Git.
-3. Mission Builder package compiler using the supplied mission schema and selected attachments, plus manual fallback and result import.
-4. Music intake mapping: legacy fields, exact SUNO PRODUCTION HANDOFF v1.0, production_only/full_songcraft and 75% evidence gate.
-5. Film adapter: verify actual OpenMontage installation and produce one owned synthetic local render before claiming availability.
-6. Prompt Hub: read-only ten-item eligible import pilot, five real tabs, provenance, validation and safe preview.
-7. Tool Center: per-host audit receipts; Paperclip remains optional and disabled until verified.
-8. Sara: 35 native QA scenarios and separate live provider/device gate; no activation of nine specialists before pilot acceptance.
-9. Command: reconcile current native bridge and receipts; do not create a second database or gateway.
-10. Visual: repeat all five viewport sizes, day/night and full-page/contact-sheet evidence after backend surfaces land.
+## Done in this milestone
+
+The shared Node backend, synthetic authentication, persistent project/mission registry, server receipts, revision checks, idempotency, audit log, server emergency stop, OpenAPI contract and Mission Builder API adapter are implemented and tested on an isolated port. Local runtime data stays outside Git in `.runtime/`.
+
+## Still required before claiming full integration
+
+The homepage still needs a dedicated screenshot-led composition pass so the approved central Sara stage and all nine specialists are the dominant above-fold visual, not merely a route surface. Keep the existing identity assets; improve portrait blending, card depth, whitespace, compact RTL navigation and mobile form sizing without inventing replacement characters.
+
+Music Studio still needs authorized recovery and verification of the exact legacy fields, SUNO PRODUCTION HANDOFF v1.0, audio references, version history and evidence-based 75% rule. Film Studio still needs the approved OpenMontage path and a synthetic local render test. Prompt Hub needs the ten-item eligible import pilot. Tool Center needs per-environment installation and health evidence. Sara and Milad Command need native-source integration tests against the shared registry/Gateway contract.
+
+Provider and native operations remain manual-required: no Suno generation/download, OpenMontage execution, live Sara microphone/provider, private registry import, Command dispatch, production deploy or merge has been performed.
