@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-15",
+  "branch": "integration/manus-unified-v7",
+  "base": "4c4632112537fc7cab6ba226d13890e7559cf47d",
+  "environment": {"runtime": "Node + Python http.server", "browser": "Chromium headless", "port": 4173},
+  "passed": [
+    {"name": "git bundle verify", "result": "PASS", "evidence": "G0 bundle verified; required PR5 ref present"},
+    {"name": "node syntax", "result": "PASS", "command": "node --check v6/assets/js/app.js"},
+    {"name": "git diff check", "result": "PASS", "command": "git diff --check"},
+    {"name": "V7 route smoke", "result": "PASS", "routes": ["missions","sara","music","film","prompt-hub","tools","connections","registry"]},
+    {"name": "responsive screenshots", "result": "PASS", "viewports": ["1440x900","1920x1080","1080x1920","390x844","360x800"]},
+    {"name": "legacy preservation smoke", "result": "PASS", "checks": ["home screenshot","registry screenshot","existing V6 assets requested"]}
+  ],
+  "not_run": ["real backend auth", "live Sara mic/provider", "Suno generation", "OpenMontage render", "native device QA", "private registry import"],
+  "notes": "Chromium emitted environment-level DBus/GPU warnings only; no application syntax error was observed. Screenshots are stored outside public Git under /home/ubuntu/work/milad-v7/evidence."
+}
