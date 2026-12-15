@@ -692,19 +692,19 @@
     </section>`;
   }
 
-  /* ---------------------------------- home --------------------------------- */
+  /* -------------------------- landing + dashboard -------------------------- */
   function homeHTML() {
-    return `
-      ${noticeHTML()}
-      ${dashboardToolsHTML()}
-      <section class="hero" aria-label="صحنهٔ فرماندهی تیم">
-        <div class="stage-wrap" id="stageWrap"><div class="stage" id="stage">${stageHTML()}</div></div>
+    return `<div class="landing-page">
+      <section class="landing-hero" aria-labelledby="landingTitle">
+        <div class="landing-hero__copy"><span class="landing-kicker">MILAD AI TEAM · CINEMATIC COMMAND PORTAL</span><h2 id="landingTitle">ایده‌هایت را به یک مسیر واقعی تبدیل کن</h2><p>سارا و تیم متخصصان میلاد در یک صحنهٔ زنده و سینمایی آماده‌اند؛ برای مدیریت پروژه‌ها و اجرای روزمره وارد داشبورد اصلی شو.</p><div class="landing-actions"><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد اصلی ${ICON.chev}</a><a class="btn btn--ghost" href="#/sara">گفتگو با سارا</a></div><div class="landing-proof"><span><i></i> ۹ متخصص فعال در صحنه</span><span><i></i> state محلی و قابل‌ردگیری</span><span><i></i> بدون ادعای provider زنده</span></div></div>
+        <div class="landing-hero__signal" aria-hidden="true"><span class="landing-signal-ring"></span><span class="landing-signal-core">M</span></div>
       </section>
-      ${moduleNavHTML()}
-      ${quickHTML()}
-      ${chartsHTML()}
-      ${projectsSectionHTML()}
-      ${lowerHTML()}`;
+      <section class="hero" aria-label="صحنهٔ فرماندهی تیم"><div class="stage-wrap" id="stageWrap"><div class="stage" id="stage">${stageHTML()}</div></div></section>
+      <section class="landing-strip" aria-label="دسترسی سریع"><a href="#/dashboard"><b>داشبورد اصلی</b><small>تقویم، task registry، نمودارها و دسترسی همهٔ ماژول‌ها</small></a><a href="#/music"><b>Music Studio</b><small>پروژه‌ها، نسخه‌ها، کاور و کنترل تأیید</small></a><a href="#/registry"><b>اطلس پروژه‌ها</b><small>یک رکورد مادر برای هر پروژه و اثر</small></a></section>
+    </div>`;
+  }
+  function dashboardHTML() {
+    return `<div class="dashboard-page"><div class="pagebar dashboard-page__bar"><div class="crumbs"><a href="#/">${ICON.home} خانه</a><span>/</span><b>داشبورد اصلی</b></div><div class="pagebar__actions"><a class="btn btn--small btn--ghost" href="#/">${ICON.back} صفحهٔ سینمایی</a></div></div>${noticeHTML()}${dashboardToolsHTML()}${moduleNavHTML()}${quickHTML()}${chartsHTML()}${projectsSectionHTML()}${lowerHTML()}</div>`;
   }
   function noticeHTML() {
     const n = S.projects.filter((p) => p.sample).length + S.tasks.filter((t) => t.sample).length;
@@ -716,15 +716,20 @@
     const app = $('#app');
     app.innerHTML = homeHTML();
     document.body.className = 'route-home' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
-    fitStage(); drawCables(); bindVideos(); bindDashboardTools(); bindQuickForm(); bindNotes(); bindCharts(); bindRange();
+    fitStage(); drawCables(); bindVideos();
+  }
+  function renderDashboard() {
+    const app = $('#app');
+    app.innerHTML = dashboardHTML();
+    document.body.className = 'route-dashboard' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
+    bindDashboardTools(); bindQuickForm(); bindNotes(); bindCharts(); bindRange();
     $$('[data-sample]').forEach((b) => b.addEventListener('click', () => {
       const a = b.dataset.sample;
-      if (a === 'hide') { S.settings.showSample = false; save(); renderHome(); toast('دادهٔ نمایشی پنهان شد.', 'ok'); }
-      if (a === 'show') { S.settings.showSample = true; save(); renderHome(); toast('دادهٔ نمایشی نمایش داده شد.', 'ok'); }
+      if (a === 'hide') { S.settings.showSample = false; save(); renderDashboard(); toast('دادهٔ نمایشی پنهان شد.', 'ok'); }
+      if (a === 'show') { S.settings.showSample = true; save(); renderDashboard(); toast('دادهٔ نمایشی نمایش داده شد.', 'ok'); }
       if (a === 'import') openImportHelp();
     }));
   }
-
   /* -------------------------------- specialty ------------------------------- */
   function filteredProjects(specId) {
     let list = visibleProjects().filter((p) => !specId || p.specialtyId === specId);
@@ -1445,7 +1450,7 @@ function renderRegistry(selectedAgent = '') {
   }
   function v7ProjectOptions() { return visibleProjects().filter(p => !p.sample).slice(0, 80).map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join(''); }
   function v7Nav(active) { $$('[data-v7-nav]').forEach(a => a.classList.toggle('is-active', a.dataset.v7Nav === active)); }
-  function v7Shell(title, kicker, desc, content, active, state='LOCAL / VERIFIED') { v7Nav(active); document.body.className = 'route-v7 ' + (S.settings.night ? 'night':'') + (!S.settings.motion?'reduced':''); $('#app').innerHTML = `<div class="v7-surface"><section class="v7-hero"><div><div class="v7-kicker">${esc(kicker)}</div><h2>${esc(title)}</h2><p>${esc(desc)}</p></div><span class="v7-state"><i class="v7-dot"></i>${esc(state)}</span></section>${content}</div>`; }
+  function v7Shell(title, kicker, desc, content, active, state='LOCAL / VERIFIED') { v7Nav(active); document.body.className = 'route-v7 ' + (S.settings.night ? 'night':'') + (!S.settings.motion?'reduced':''); $('#app').innerHTML = `<div class="v7-surface"><div class="v7-pagebar"><a class="btn btn--small btn--ghost" href="javascript:history.back()">${ICON.back} بازگشت</a><a class="btn btn--small btn--solid" href="#/dashboard">${ICON.home} داشبورد</a></div><section class="v7-hero"><div><div class="v7-kicker">${esc(kicker)}</div><h2>${esc(title)}</h2><p>${esc(desc)}</p></div><span class="v7-state"><i class="v7-dot"></i>${esc(state)}</span></section>${content}</div>`; }
   function v7Card(title, body, cls='') { return `<article class="v7-card ${cls}"><h3>${esc(title)}</h3>${body}</article>`; }
   function missionRows() { const s=v7State(); return s.missions.length ? s.missions.slice().reverse().map(m=>`<div class="v7-row"><span><b>${esc(m.title)}</b><br><small>${esc(m.mode)} · ${esc(m.at)}</small></span><span class="v7-chip">${esc(m.status)}</span></div>`).join('') : '<div class="v7-empty">هنوز مأموریتی در صف محلی ثبت نشده است.</div>'; }
   function renderV7Missions() {
@@ -1483,6 +1488,8 @@ function renderRegistry(selectedAgent = '') {
       const p = projectById(decodeURIComponent(parts[1] || ''));
       if (p) { ui.spec = p.specialtyId; ui.open = p.id; renderSpecialty(SPEC[p.specialtyId]); }
       else renderHome();
+    } else if (parts[0] === 'dashboard') {
+      ui.spec = ''; renderDashboard();
     } else if (parts[0] === 'registry') {
       ui.spec = ''; renderRegistry(params.get('agent') || '');
     } else if (parts[0] === 'sara') {
