@@ -1,9 +1,9 @@
-# Visual compliance — V7 candidate
 
-The redesign remains additive to the existing V6 stack. Sara and the nine specialist identities, posters, videos, lighting assets and cable/stage implementation were not replaced or regenerated. The main dashboard route `#/` now adds a scoped clock/calendar surface using the existing dark glass language and responsive layout. These dashboard changes are intentionally reversible and are not final owner-approved visual references.
 
-A real Chromium headless smoke screenshot for this milestone is available at:
+## Addendum — approved package implementation
 
-- `/home/ubuntu/work/milad-v7/artifacts/screenshots/dashboard-main.png` (1440×1100)
-
-Earlier viewport evidence remains available under `/home/ubuntu/work/milad-v7/evidence/viewports/`, including home and Mission Builder captures at desktop and mobile sizes. Final composition, portrait blending, spacing and material decisions remain pending the owner’s final visual references; no separate homepage was created.
+- `#/` is now a cinematic landing and keeps the existing stage, Sara and nine specialist media assets.
+- `#/dashboard` is a separate operational surface with calendar, Quick Capture, charts and registry summaries.
+- Deep navy, blue, emerald and gold are used for new surfaces; purple is no longer dominant in the additive layer.
+- Responsive and reduced-motion rules are present. Internal pages have Back/Dashboard controls and dashboard has Home.
+- Evidence: `reports/screenshots/-desktop.png`, `dashboard-desktop.png`, `music-desktop.png`, `sara-desktop.png`, `dashboard-mobile.png`.
