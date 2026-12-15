@@ -6,7 +6,7 @@
 - شاخه: `integration/manus-unified-v7`
 - HEAD بررسی‌شده در آغاز این ادامه: `05bea2d33b741fc6ffea8f5a5a9bdee082368ff7`. پس از fetch نهایی نیز `origin/integration/manus-unified-v7` به همین SHA اشاره می‌کرد.
 - checkpoint قدیمی V7 (`c43166e30997c8b6f02c7083499e0ba40f0c69d6`) در تاریخچه حفظ شده است.
-- تغییرهای این ادامه پس از آزمون commit/push می‌شوند؛ SHA تحویل در پیام نهایی گزارش خواهد شد.
+- پیاده‌سازی با commit `9608ae97a4dff9a61a1738a3f0fdeeed72ac17c2` push شد؛ fetch پس از push همان SHA را از remote تأیید کرد.
 - reset، force-push، merge به `main` و deployment انجام نشده‌اند.
 
 ## Astra Audio Intelligence

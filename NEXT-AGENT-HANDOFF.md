@@ -1,6 +1,6 @@
 # Handoff — ادامهٔ V7 و ادغام Astra
 
-کار در مخزن `miladmrsaadat/milad-portal` و شاخهٔ `integration/manus-unified-v7` ادامه یافته است. پایهٔ محلی و remote در fetch نهایی `05bea2d33b741fc6ffea8f5a5a9bdee082368ff7` بودند. پس از push، SHA نهایی را با `git rev-parse HEAD` و `git ls-remote origin refs/heads/integration/manus-unified-v7` بررسی کنید. reset/force-push نکنید.
+کار در مخزن `miladmrsaadat/milad-portal` و شاخهٔ `integration/manus-unified-v7` ادامه یافته است. پایهٔ محلی و remote در fetch نهایی پیش از تغییر `05bea2d33b741fc6ffea8f5a5a9bdee082368ff7` بودند. commit پیاده‌سازی `9608ae97a4dff9a61a1738a3f0fdeeed72ac17c2` به شاخه push شد و fetch پس از push آن را در remote تأیید کرد. برای تغییرهای بعدی پیش از کار `git fetch` و `git rev-parse HEAD`/`git ls-remote origin refs/heads/integration/manus-unified-v7` اجرا کنید؛ reset/force-push نکنید.
 
 ## فایل‌های Astra
 

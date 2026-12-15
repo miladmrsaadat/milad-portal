@@ -12,7 +12,7 @@ GPT-6.3 Astra Audio Intelligence به Music Studio موجود در `milad-portal
 - شاخه: `integration/manus-unified-v7`
 - HEAD پایهٔ این ادامه: `05bea2d33b741fc6ffea8f5a5a9bdee082368ff7`؛ fetch نهایی نشان داد remote در همان SHA است.
 - checkpoint پیشین `c43166e30997c8b6f02c7083499e0ba40f0c69d6` در تاریخچه حفظ شده است.
-- commit نهایی این تغییر در همین شاخه push می‌شود؛ SHA دقیق در تحویل کار ثبت می‌شود.
+- commit پیاده‌سازی `9608ae97a4dff9a61a1738a3f0fdeeed72ac17c2` به همین شاخه push شد؛ fetch پس از push برابر بودن SHA محلی و remote را تأیید کرد.
 - reset، force-push، merge به `main` و انتشار عمومی انجام نشدند.
 
 ## پیاده‌سازی
