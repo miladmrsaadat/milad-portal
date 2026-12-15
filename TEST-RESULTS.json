@@ -83,11 +83,10 @@
         }
       ],
       "screenshots": "/tmp/v7-shots/",
-      "limitations": "فقط بارگذاری و اندازهٔ سند؛ تعامل فرم، تقویم، keyboard/touch و تطبیق با مرجع‌ها اجرا نشد."
+      "limitations": "در این ورودی فقط بارگذاری و اندازهٔ سند؛ E2E create/sync تقویم و Quick Capture در آزمون جداگانه PASS شد. keyboard/touch و تطبیق با مرجع‌ها اجرا نشد."
     }
   ],
   "not_run": [
-    "authenticated second-client synchronization",
     "post-create edits and revision merge semantics",
     "private registry import and rollback",
     "safe binary attachment upload and private server storage",

@@ -4,14 +4,14 @@
 
 ## نتیجه
 
-در این ادامه اصلاحات task registry و alias پروژه تکمیل شد، ۱۴ رگرسیون backend موفق شدند و Dashboard در پنج viewport با Chromium بار شد. scope کامل V7 یا visual lock پذیرفته‌شده نیست: smoke تعاملی مرورگر اجرا نشد، compositionهای چهار مرجع پیاده نشده‌اند و ماژول‌های متکی به منبع/دسترسی/دستگاه بیرونی مسدود یا اجرا‌نشده‌اند.
+در این ادامه اصلاحات task registry و alias پروژه تکمیل شد، ۱۵ check backend موفق شدند و Calendar و Quick Capture در E2E مرورگری با server synthetic آزموده شدند. scope کامل V7 یا visual lock پذیرفته‌شده نیست: compositionهای چهار مرجع پیاده نشده‌اند و ماژول‌های متکی به منبع/دسترسی/دستگاه بیرونی مسدود یا اجرا‌نشده‌اند.
 
 ## مخزن و checkpoint
 
 - مخزن: `miladmrsaadat/milad-portal`
 - شاخه: `integration/manus-unified-v7`
 - checkpoint ورودی: `c43166e30997c8b6f02c7083499e0ba40f0c69d6`
-- commit پیاده‌سازی کد: `3f24ed63b2cb28e3e4b063ea2fbbe2fde9de01b2`؛ commit اسناد پس از push تکمیل می‌شود.
+- commit پیاده‌سازی کد: `3f24ed63b2cb28e3e4b063ea2fbbe2fde9de01b2`؛ commit گزارش اولیه: `3fa4df0ff2361fd787058abebb5cde05f4273a67`.
 - هیچ merge به `main`، deployment عمومی یا provider پولی انجام نشده است.
 
 ## تغییرهای انجام‌شده
@@ -28,7 +28,7 @@
 
 **PASS:** `node --check server/index.js`, `node --check v6/assets/js/app.js`, `node --check server/test-quality-gate.js`, `git diff --check`.
 
-**PASS:** `node server/test-quality-gate.js` → `QUALITY_GATE_PASS`. چهارده check شامل negative/scoped auth، schema، concurrent write، payload-bound idempotency، stable task ID، project reconciliation، calendar-unassigned، persistence/recovery و security gateهای محلی.
+**PASS:** `node server/test-quality-gate.js` → `QUALITY_GATE_PASS`. پانزده check شامل negative/scoped auth، schema، concurrent write، payload-bound idempotency، stable task ID، project reconciliation، calendar-unassigned، persistence/recovery و security gateهای محلی.
 
 **PASS — browser E2E synthetic:** Calendar و Quick Capture در Chromium با پروفایل و runtime جداگانه task ساختند؛ هر دو رکورد در API سرور با همان ID، موعد درست و مسئول `null` دیده شدند و outbox خالی ماند. این آزمون دو ورودی خالی نامعتبر را پیدا کرد؛ client اکنون `responsibleAgent` و `notes` را به‌صورت `null` می‌فرستد. هیچ رکورد این آزمون وارد Git نشد.
 
@@ -55,7 +55,7 @@ Screenshotها در `/tmp/v7-shots/` sandbox نگهداری می‌شوند و �
 
 ## ریسک‌ها و اقدامات بعدی
 
-۱. اجرای browser E2E با profile synthetic تمیز برای create/sync/retry/reload، conflict، outbox، alias و تقویم.
+۱. تکمیل browser E2E برای retry/offline/reload/restart، revision conflict، project alias و دو client؛ create/sync پایهٔ Calendar و Quick Capture موفق شد.
 ۲. اثبات حفظ و همگام‌سازی ویرایش task پس از ایجاد؛ merge فعلی آزمون browser چندنویسنده‌ای ندارد.
 ۳. پیاده‌سازی storage خصوصی باینری با authorization، signature validation، hash، retention و rollback.
 ۴. ساخت چهار composition از مرجع‌ها؛ screenshot فعلی همچنان ساختار قدیمی دارد و بصری پذیرفته نیست.
