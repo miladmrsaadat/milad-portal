@@ -1,24 +1,45 @@
-# Handoff — ادامهٔ V7 در Portal
+# Handoff — ادامهٔ V7 و ادغام Astra
 
-ادامه روی `integration/manus-unified-v7` از checkpoint ورودی `c43166e30997c8b6f02c7083499e0ba40f0c69d6` انجام شد. commit نهایی ادامه را پس از push ثبت کنید. commitهای پیشین را حفظ کنید؛ reset و force-push نکنید.
+کار در مخزن `miladmrsaadat/milad-portal` و شاخهٔ `integration/manus-unified-v7` ادامه یافته است. پایهٔ محلی و remote در fetch نهایی `05bea2d33b741fc6ffea8f5a5a9bdee082368ff7` بودند. پس از push، SHA نهایی را با `git rev-parse HEAD` و `git ls-remote origin refs/heads/integration/manus-unified-v7` بررسی کنید. reset/force-push نکنید.
 
-## کد و تست
+## فایل‌های Astra
 
-- فایل‌های تغییرکرده: `server/index.js`, `server/test-quality-gate.js`, `v6/assets/js/app.js`, `v6/assets/css/portal.css`.
-- اصلاح‌ها: stable task ID و idempotency مقید به payload، explicit project aliases/source ID، TaskCreate schema کامل، calendar default unassigned، outbox/retry snapshot، اصلاح syntax تقویم و حذف assignment تکراری operation ID.
-- آخرین quality gate: `node server/test-quality-gate.js` → `QUALITY_GATE_PASS` با ۱۵ check. Browser E2E در runtime جداگانه synthetic، Calendar و Quick Capture را تا ثبت و خواندن server-side تأیید کرد؛ موعد حفظ شد، مسئول null بود و outbox پاک شد.
-- syntax و whitespace: `node --check server/index.js`, `node --check v6/assets/js/app.js`, `node --check server/test-quality-gate.js`, `git diff --check` موفق.
-- screenshotهای محلی در `/tmp/v7-shots/` هستند؛ آن‌ها را commit نکنید چون صفحه ممکن است متن پروژه را نشان دهد.
+- `server/audio-intelligence.js`: limits، تشخیص container، segment offsets، estimate، native payload، schema/binding و Smart Cover plan.
+- `server/openai-astra-audio.js`: Files/Responses adapter؛ فقط mock شده. DELETE ناموفق یا upload receipt نامعتبر به‌صورت fail-closed و بدون retry خودکار ثبت می‌شود.
+- `server/index.js`: audio scope، storage رضایت‌محور، asset خصوصی immutable، SHA-256، audit/history، idempotency، consent binding، Responses request accounting و OpenAPI.
+- `server/test-audio-intelligence.js`: synthetic/mock contract، consent mismatch، invalid/stale timestamps، cleanup ناموفق، malformed output/upload receipt و usage accounting.
+- `server/test-audio-responsive.js`: Chromium/CDP پنج viewport و consent lifecycle؛ screenshotها اختیاری و خارج Git هستند.
+- `v6/assets/js/app.js` و `v6/assets/css/portal.css`: پنل داخل Music Studio موجود و استایل با tokenهای V7.
+- `v6/docs/AUDIO-ASTRA-INTEGRATION.md` و گزارش‌های ریشه قرارداد، نتایج و blockers را توضیح می‌دهند.
 
-## شرط‌های پیش از ادعای تکمیل
+## آزمون نهایی
 
-- Browser E2E برای retry/offline/reload، revision conflict، project alias و دو client؛ مسیر ثبت پایهٔ Calendar/Quick Capture اکنون PASS است.
-- تکمیل و تطبیق بصری چهار مرجع؛ وضعیت فعلی NOT ACCEPTED.
-- آزمون Music handoff/real audio evidence، Mission Builder، Sara، Tool Center، Prompt Hub، Film و Command فقط با source/access مجاز.
-- پیوست binary هنوز backend امن ندارد؛ قابلیت ارسال آن فعال نشده است.
+```bash
+node --check server/index.js
+node --check server/openai-astra-audio.js
+node --check server/audio-intelligence.js
+node --check server/test-audio-intelligence.js
+node --check server/test-audio-responsive.js
+node --check v6/assets/js/app.js
+node server/test-audio-intelligence.js
+node server/test-quality-gate.js
+PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=/home/ubuntu/screenshots node server/test-audio-responsive.js
+git diff --check
+```
 
-## حریم خصوصی و انتشار
+نتایج: `AUDIO_INTELLIGENCE_TEST_PASS`، `QUALITY_GATE_PASS` با ۱۵ regression و `ASTRA_RESPONSIVE_PASS` در `1920×1080`، `1440×900`، `1080×1920`، `390×844` و `360×800`. regression مرورگر تعویض فایل را پس از consent storage انجام داد و رد provider consent بدون asset را بررسی کرد.
 
-- snapshot خصوصی یا دادهٔ واقعی را وارد Git نکنید.
-- provider پولی، deployment عمومی، merge به `main` یا تغییر permission انجام ندهید.
-- پس از آزمون مجدد، commit کوچک بسازید و فقط شاخهٔ integration را push کنید؛ local و remote SHA را مقایسه کنید.
+## محدودیت‌ها
+
+- هیچ درخواست زندهٔ Astra، انتقال صوت خصوصی، پرداخت یا Suno generation انجام ندهید.
+- multi-segment dispatch، Work/Codex result import و Suno MCP runtime schema موجود نیستند.
+- `unknown_after_upload` نیازمند privacy review است؛ فایل ممکن است remote مانده باشد. خودکار retry نکنید.
+- WAV آزمون سکوت مصنوعی است؛ quality/Persian/DSP را اثبات نمی‌کند.
+- visual lock کل V7، reference comparison، accessibility/device QA و sign-off مالک همچنان `NOT ACCEPTED` هستند.
+- production auth/storage/TLS، retention و cross-device access تأیید نشده‌اند.
+
+## Preview و rollback
+
+برای responsive preview از development-only synthetic mode، token تصادفی و runtime مسیر موقت استفاده کنید. پس از اجرا preview را متوقف و runtime را پاک کنید. Screenshotها در `/home/ubuntu/screenshots/` محلی‌اند؛ به Git اضافه نکنید.
+
+برای بازگشت فقط commit این ادامه را در `integration/manus-unified-v7` revert کنید. شاخه را reset یا force-push نکنید و registry خصوصی را بدون دستور مالک restore نکنید.

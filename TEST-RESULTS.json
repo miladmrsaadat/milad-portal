@@ -1,14 +1,14 @@
 {
-  "date": "2026-12-15",
+  "date": "2026-12-16",
   "language": "fa",
   "repository": "miladmrsaadat/milad-portal",
   "branch": "integration/manus-unified-v7",
-  "checkpoint": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
+  "reviewedBaseCommit": "05bea2d33b741fc6ffea8f5a5a9bdee082368ff7",
   "environment": {
     "runtime": "Node.js standard-library server",
-    "browser": "Chromium headless with CDP",
-    "server": "local development synthetic mode",
-    "testData": "synthetic/local fixture; no private registry import"
+    "browser": "Headless Chromium 156 over CDP; temporary local synthetic preview",
+    "testData": "1-second synthetic silent WAV; no private music fixture",
+    "providerNetwork": "No live provider request; Astra adapter uses mocked fetch"
   },
   "passed": [
     {
@@ -16,10 +16,14 @@
       "status": "PASS",
       "commands": [
         "node --check server/index.js",
+        "node --check server/openai-astra-audio.js",
+        "node --check server/audio-intelligence.js",
+        "node --check server/test-audio-intelligence.js",
+        "node --check server/test-audio-responsive.js",
         "node --check v6/assets/js/app.js",
-        "node --check server/test-quality-gate.js",
         "git diff --check"
-      ]
+      ],
+      "result": "NODE_SYNTAX_PASS; DIFF_CHECK_PASS"
     },
     {
       "name": "backend-quality-gate",
@@ -27,93 +31,141 @@
       "command": "node server/test-quality-gate.js",
       "result": "QUALITY_GATE_PASS",
       "checks": [
-        "negative-auth",
-        "scope-auth",
-        "schema-validation",
-        "concurrent-writes",
-        "payload-bound-idempotency",
-        "stable-task-id",
-        "task-openapi-contract",
-        "explicit-project-reconciliation",
-        "unassigned-calendar-task",
-        "task-restart-persistence",
-        "restart-persistence",
-        "backup-recovery",
-        "corruption-fail-closed",
-        "emergency-stop",
+        "negative-auth", "scope-auth", "schema-validation", "concurrent-writes",
+        "payload-bound-idempotency", "stable-task-id", "task-openapi-contract",
+        "explicit-project-reconciliation", "unassigned-calendar-task", "task-restart-persistence",
+        "restart-persistence", "backup-recovery", "corruption-fail-closed", "emergency-stop",
         "synthetic-auth-production-disabled"
       ]
     },
     {
-      "name": "browser-task-creation-e2e",
+      "name": "astra-audio-contract-and-gateway",
       "status": "PASS",
-      "runner": "Chromium CDP + isolated development runtime and synthetic session",
-      "result": "Calendar و Quick Capture هرکدام یک task ساختند؛ هر دو در GET /api/v1/tasks با همان ID دیده شدند؛ موعد حفظ شد؛ مسئول هر دو null بود؛ outbox پاک شد.",
-      "createdRecords": 2,
-      "sideEffects": "فقط /tmp runtime و پروفایل مرورگر موقت؛ هیچ داده‌ای در مخزن ثبت نشد."
+      "command": "node server/test-audio-intelligence.js",
+      "result": "AUDIO_INTELLIGENCE_TEST_PASS",
+      "checks": [
+        "synthetic WAV creation and signature/MIME/extension checks",
+        "unsupported model, empty audio, malformed format and file-size limits",
+        "native Responses payload contains input_audio and file_id",
+        "15-minute segment plan preserves offsets 0 and 900 seconds within decoded-byte limit",
+        "analysis schema version and project/version/asset/SHA binding",
+        "analysis JSON round trip preserves evidence and timestamps",
+        "Persian lyric/style/workflow fields survive Smart Cover JSON round trip",
+        "OpenAPI route and analysis mode enum",
+        "private file mode 0600, checksum, read-back and upload idempotency",
+        "storage consent freshness and binding to project/version/filename/size",
+        "missing consent, changed size, unsupported format and missing audio are rejected",
+        "mock receipt explicitly marks nativeListening false and findings empty",
+        "analysis idempotent replay and no automatic final approval",
+        "Smart Cover budget one, usage zero and finalVersionSelected false",
+        "provider consent rejects invalid/stale timestamps and mismatched asset checksum or budget",
+        "Responses request accounting treats received/ambiguous responses as used and upload-only ambiguity as not used",
+        "malformed Responses output retains outcome and prohibits retry",
+        "provider file deletion failure cannot produce verified analysis and routes to manual review",
+        "malformed upload receipt is unknown_after_upload, cleanup unknown, retry prohibited"
+      ],
+      "adapter": {
+        "mockedRequests": 3,
+        "requests": ["Files upload", "Responses create with input_audio", "Files delete"],
+        "cleanupCompleteOnSuccessFixture": true,
+        "cleanupFailureFailsClosed": true,
+        "liveProviderCalls": 0
+      },
+      "gateway": {
+        "syntheticFixture": true,
+        "analysisStatus": "mock",
+        "nativeListening": false,
+        "generationRequestsUsed": 0,
+        "providerCalls": 0
+      }
     },
     {
-      "name": "browser-viewport-smoke",
+      "name": "music-studio-audio-browser-smoke",
       "status": "LOCAL TESTED LIMITED",
-      "viewports": [
-        {
-          "size": "1920x1080",
-          "horizontalOverflow": false,
-          "documentHeight": 1649
-        },
-        {
-          "size": "1440x900",
-          "horizontalOverflow": false,
-          "documentHeight": 1730
-        },
-        {
-          "size": "1080x1920",
-          "horizontalOverflow": false,
-          "documentHeight": 1920
-        },
-        {
-          "size": "390x844",
-          "horizontalOverflow": false,
-          "documentHeight": 2091
-        },
-        {
-          "size": "360x800",
-          "horizontalOverflow": false,
-          "documentHeight": 3063
-        }
+      "checks": [
+        "Astra panel rendered inside existing #/music route",
+        "synthetic storage consent and temporary private fixture flow exercised",
+        "mock analysis notice truthfully states that no listening occurred",
+        "ASTRA SMART COVER saved with dispatch blocked/manual_required",
+        "A/B player alignment and JSON/Markdown report bindings smoke-tested",
+        "storage consent is cleared after source file changes",
+        "provider consent cannot be set without an asset",
+        "no live provider request, real music transfer or generation"
       ],
-      "screenshots": "/tmp/v7-shots/",
-      "limitations": "در این ورودی فقط بارگذاری و اندازهٔ سند؛ E2E create/sync تقویم و Quick Capture در آزمون جداگانه PASS شد. keyboard/touch و تطبیق با مرجع‌ها اجرا نشد."
+      "sideEffects": "Temporary preview runtime and synthetic fixture removed; screenshots are local and untracked."
+    },
+    {
+      "name": "astra-responsive-browser-regression",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=/home/ubuntu/screenshots node server/test-audio-responsive.js",
+      "result": "ASTRA_RESPONSIVE_PASS",
+      "browser": "Headless Chromium 156 over CDP; local synthetic preview only",
+      "checks": [
+        "1920x1080: panel within viewport; no document or panel horizontal overflow",
+        "1440x900: panel within viewport; no document or panel horizontal overflow",
+        "1080x1920: panel within viewport; no document or panel horizontal overflow",
+        "390x844: panel within viewport; no document or panel horizontal overflow",
+        "360x800: panel within viewport; no document or panel horizontal overflow",
+        "storage consent initially accepts a selected local fixture and clears on file change",
+        "provider consent without selected asset is rejected"
+      ],
+      "screenshots": {
+        "storedInGit": false,
+        "localDirectory": "/home/ubuntu/screenshots",
+        "files": [
+          "ASTRA-panel-1920x1080.png",
+          "ASTRA-panel-1440x900.png",
+          "ASTRA-panel-1080x1920.png",
+          "ASTRA-panel-390x844.png",
+          "ASTRA-panel-360x800.png"
+        ],
+        "scope": "Local-only preview screenshots; no audio bytes or private music fixture are embedded."
+      }
+    },
+    {
+      "name": "browser-task-creation-e2e-prior-checkpoint",
+      "status": "PASS — PRIOR V7 CHECKPOINT",
+      "result": "Calendar and Quick Capture created synthetic tasks persisted by server with stable IDs, due date and no default assignee.",
+      "rerunThisContinuation": false
     }
   ],
-  "not_run": [
-    "post-create edits and revision merge semantics",
-    "private registry import and rollback",
-    "safe binary attachment upload and private server storage",
-    "music real-audio playback and independently verified provenance",
-    "SUNO PRODUCTION HANDOFF v1.0 export/import round-trip",
-    "Sara live microphone/provider and native device QA",
-    "Mission Builder result import and external dispatch",
-    "Prompt Hub official ingestion",
-    "Tool Center per-host inventory and Paperclip receipt",
-    "Film Studio/OpenMontage real render",
-    "Command native Windows/Android bridge QA",
-    "reduced-motion, keyboard, touch and full-page reference comparison",
-    "production auth/TLS/deployment",
-    "browser retry/offline/reload/restart and authenticated second-client synchronization"
+  "mock": [
+    "OpenAI Files/Responses adapter exercised only with mocked fetch",
+    "Gateway mock analysis has no audible findings and is not native listening",
+    "UI mock/history and Smart Cover use synthetic silent fixture only"
   ],
   "blocked": [
-    "server-side private attachment transfer is not implemented",
-    "live providers, paid calls and external dispatch were not authorized or executed",
-    "external module source/access and physical devices were not validated",
-    "visual compositions remain incomplete and are not owner-approved"
+    "Long-audio segment plan exists, but live multi-segment slicing/dispatch and timestamp rebasing are not implemented.",
+    "Direct Astra requires dedicated server credential and explicit live policy; neither was used.",
+    "Suno MCP schema, account entitlement and generation dispatcher unavailable; no request sent.",
+    "Work/Codex result import is not implemented; manual package is reference-only and does not attach audio bytes.",
+    "Production identity, TLS and durable private storage were not validated by this local run.",
+    "A provider upload with an unreadable receipt requires manual privacy review; remote deletion cannot be confirmed."
+  ],
+  "manual_required": [
+    "Owner must explicitly select any final audio version; this test selected none.",
+    "Provider transfer, paid inference or corrective generation requires separate authorization and current server capability.",
+    "Review unknown provider upload outcome before any further operation; do not auto-retry."
+  ],
+  "not_run": [
+    "Astra live inference, real audio quality and Persian pronunciation/meter/rhyme analysis",
+    "live multi-segment dispatch and provider timestamp validation across boundaries",
+    "Suno MCP, v6.1 entitlement, Max Mode, paid generation and candidate comparison",
+    "SUNO PRODUCTION HANDOFF v1.0 full eight-section export/import round trip",
+    "Work/Codex result import and independent DSP measurements",
+    "keyboard, touch, screen reader, reduced motion, full visual reference comparison and owner sign-off",
+    "restart/reload and cross-client sync for the new audio feature",
+    "Sara, Mission Builder, Prompt Hub, Tool Center, Film Studio, OpenMontage and native Command regression suites"
   ],
   "safety": {
     "paid_provider_calls": false,
+    "suno_generation_requests": 0,
     "public_deployment": false,
     "main_merge": false,
+    "private_music_uploaded": false,
     "private_data_committed": false,
-    "synthetic_auth_outside_explicit_development": false
-  },
-  "notes": "Screenshotها ممکن است متن پروژه‌ها را نشان دهند؛ در Git قرار نگرفته‌اند. Browser E2E در حالت development synthetic مسیر ثبت task و ماندگاری در registry را تأیید کرد."
+    "external_audio_transfer": false,
+    "automatic_retry_after_ambiguous_provider_outcome": false,
+    "screenshots_committed": false
+  }
 }

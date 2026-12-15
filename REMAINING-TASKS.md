@@ -1,32 +1,30 @@
-# باقیمانده‌ها و blockers — V7
+# کارهای باقی‌مانده و blockers — V7 و Astra
 
-## اولویت ۱: task sync و پیوست
+## Astra Audio Intelligence
 
-- UI browser برای ایجاد task از Calendar/Quick Capture و ارسال آن به backend با synthetic auth آزموده شد؛ موعد و شناسه حفظ شدند و task تقویم بدون مسئول بود. retry، reload، restart و دو client معتبر هنوز آزموده نشده‌اند. دو ورودی خالی ناسازگار با validator اصلاح شدند.
-- mutation تست برای ویرایش task پس از sync، تعارض چندنویسنده‌ای و merge غیراتلافی لازم است.
-- سرور asset store خصوصی ندارد؛ metadata به‌تنهایی باینری را منتقل نمی‌کند. `manual_required_attachments` تا زمان قرارداد امن MIME/signature، size، auth، hash، retention و rollback باقی بماند.
+- Adapter چندقطعه‌ای وجود ندارد. سرور فقط segment/offset را طرح می‌کند؛ slicing، dispatch، جمع‌بندی timestampها و offset rebasing باید با mock و fixture طولانی آزموده شوند.
+- Direct Astra به credential اختصاصی server، policy مجاز، owner scope، رضایت تازهٔ transfer/payment و بودجهٔ کافی نیاز دارد. هیچ کلید عمومی محیط را fallback نکنید.
+- اگر provider فایل را پذیرفته باشد اما receipt قابل‌خواندن ندهد، نتیجه `unknown_after_upload` است. فایل دوردست قابل شناسایی/پاک‌کردن نیست؛ privacy review دستی لازم است و retry خودکار ممنوع است.
+- اگر حذف Files API شکست بخورد، analysis verified نمی‌شود. پیش از هر سیاست retry دستی، حذف/وضعیت remote باید بررسی شود.
+- Suno MCP runtime schema، dispatcher و entitlement واقعی موجود نیست. v6.1 فقط preference است؛ Max Mode، Wild و sliderها تا قابلیت runtime تأییدنشده، فعال نشوند.
+- Work/Codex فقط manual export/reference دارد. result import، انتقال مجاز فایل و mapping نتیجه به project/version/checksum پیاده نشده‌اند.
+- full round-trip قالب `SUNO PRODUCTION HANDOFF v1.0` شامل lyrics/settings/reference در این ادامه اجرا نشد. workflowهای `production_only` و `full_songcraft` باید حفظ شوند.
+- آزمون player با WAV سکوت مصنوعی بود. تحلیل واقعی، pronunciation، DSP، candidate comparison و selection انجام نشده‌اند.
+- هویت production، storage پایدار/رمزشده، retention، backup/restore و cross-device access تأیید نشده‌اند.
 
-## اولویت ۲: Music Studio
+## V7 و پذیرش بصری
 
-- بازیابی نسخهٔ v2.2 و legacy intake از منبع مجاز ثابت نشده است.
-- completion/approval به فایل صوتی واقعی، checksum، منشأ، lyrics، artwork، تنظیمات دقیق و نسخهٔ منتخب با مدرک مستقل نیاز دارد.
-- کنترل progress دستی باید از شواهد completion جدا بماند.
-- قالب هشت‌بخشی رسمی `SUNO PRODUCTION HANDOFF v1.0` و round-trip آن آزموده نشده است.
+- آزمون‌های task/calendar/Quick Capture از checkpoint قبلی حفظ شدند؛ در این ادامه E2E آن مسیرها، offline/restart دو client یا attachment binary دوباره اجرا نشد.
+- پنل Astra در پنج viewport responsive smoke شد. مقایسهٔ چهار PNG مرجع، کلیهٔ صفحه‌های V7، accessibility، reduced-motion و performance measurement باقی‌اند.
+- Sara، Mission Builder، Prompt Hub، Tool Center/Paperclip، Film/OpenMontage، native Command QA و import snapshot خصوصی ۱۵۲ رکورد خارج از این تغییرند.
 
-## اولویت ۳: visual lock و usability
+## اقدام‌های بعدی
 
-- چهار composition مرجع پیاده نشده‌اند؛ screenshot واقعی نشان داد لایه‌های قدیمی همچنان بنفش‌محورند.
-- پنج viewport فقط از نظر بارشدن و عدم overflow افقی بررسی شدند؛ full-page comparison، keyboard، focus، touch، reduced motion و screenreader اجرا نشدند.
-- sign-off بصری مالک لازم است.
+1. تکمیل multi-segment adapter و offset tests پیش از هر live use.
+2. ساخت Work/Codex result import و round-trip مستقل handoff.
+3. اتصال Suno فقط پس از کشف schema رسمی، capability و مجوز حساب.
+4. production identity/storage/security review پیش از انتقال هر فایل واقعی.
+5. اجرای visual comparison، accessibility/device QA و sign-off مالک.
+6. اجرای suiteهای V7 و native که به منابع و دستگاه‌های مجاز وابسته‌اند.
 
-## اولویت ۴: ماژول‌ها و دسترسی
-
-- Sara: provider/voice live و تست میکروفون/دستگاه انجام نشده.
-- Mission Builder: package/receipt slice و import نتیجهٔ واقعی در این مرحله اثبات نشده؛ dispatch بیرونی تا وجود adapter مجاز با رسید واقعی `manual_required` بماند.
-- Tool Center/Paperclip، Prompt Hub رسمی، Film/OpenMontage و Command native QA به source/host/نسخه/مجوز قابل‌تأیید نیاز دارند.
-- snapshot خصوصی ۱۵۲ رکورد وارد نشده؛ import بعدی فقط با backup مجاز، dry-run، بررسی duplicate/conflict و rollback انجام شود.
-
-## ممنوع/غیرفعال در این scope
-
-- provider پولی، انتشار عمومی، merge به `main`، استخراج دادهٔ خصوصی یا تغییر دسترسی انجام نشود.
-- mock receipt به‌عنوان dispatch واقعی یا گزارش تاریخی به‌عنوان تست زنده معرفی نشود.
+هیچ provider زنده، پرداخت، تولید Suno، انتشار عمومی، merge به `main`، تغییر مجوز یا انتقال موسیقی خصوصی انجام نشد.

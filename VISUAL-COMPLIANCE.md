@@ -1,28 +1,27 @@
-# انطباق بصری V7 — وضعیت ۱۵ دسامبر ۲۰۲۶
+# انطباق بصری V7 — وضعیت ۱۶ دسامبر ۲۰۲۶
 
 ## نتیجه
 
-**وضعیت: NOT ACCEPTED / جزئی.** پنج viewport با Chromium رندر شدند و عرض سند از viewport فراتر نرفت. این نتیجه فقط سلامت ابتدایی responsive width را نشان می‌دهد؛ انطباق با چهار composition تأییدشده یا sign-off مالک را ثابت نمی‌کند.
+**وضعیت کلی: NOT ACCEPTED.** پنل Astra در Music Studio موجود و با tokenهای V7 پیاده شده است. مرورگر در پنج viewport مصوب آن را آزمود؛ این کار جایگزین بررسی compositionهای کامل V7 یا sign-off مالک نیست.
 
-## انجام‌شده
+## شواهد
 
-- چند token پایه به deep navy، blue، emerald، muted violet و gold مرجع اصلاح شد.
-- صفحات در `1920×1080`، `1440×900`، `1080×1920`، `390×844` و `360×800` بار شدند.
-- screenshotها در `/tmp/v7-shots/` نگهداری می‌شوند.
-- سنجش CDP هیچ horizontal overflow گزارش نکرد.
+- مسیر `#/music` در preview محلی رندر شد.
+- پنل اصل/candidate player، waveform، marker، consent، mode، budget، checklist، Smart Cover، history و export دارد.
+- `server/test-audio-responsive.js` با Chromium 156 در `1920×1080`، `1440×900`، `1080×1920`، `390×844` و `360×800` گذشت.
+- در این viewportها عرض سند و پنل overflow نداشتند. regression UI همچنین consent ذخیره را پس از تعویض فایل باطل کرد و provider consent را بدون asset رد کرد.
+- screenshotها در `/home/ubuntu/screenshots/` و خارج Git ماندند؛ fixture فقط فایل WAV سکوت مصنوعی بود.
 
-## عدم انطباق‌های مشاهده‌شده
+## پذیرش visual lock
 
-- Dashboard روی لایه‌ای قدیمی و بنفش/سرمه‌ای رندر می‌شود؛ تغییر token به‌تنهایی هویت navy/blue/emerald مرجع را اعمال نکرده است.
-- compositionهای مصوب Dashboard و Music Studio کامل پیاده نشده‌اند؛ صفحهٔ mobile هنوز ناوبری و پنل‌های متراکم دارد.
-- کارت‌های music، artwork/audio معتبر و library recent 10/20 مبتنی بر شواهد واقعی حاضر نیستند.
-- screenshotهای side-by-side با چهار PNG مرجع، full-page comparison، فوکوس/کیبورد، touch، reduced-motion، drawerهای باز و performance measurement اجرا نشدند.
-- screenshotها به Git افزوده نمی‌شوند تا متن بالقوهٔ پروژه‌ها یا اطلاعات حساس منتشر نشود.
+- پالت و layout پنل از طراحی موجود پیروی می‌کند؛ clipping افقی فقط برای پس‌زمینهٔ تزئینی ریشه اعمال شد.
+- keyboard، focus، touch، screen reader، reduced-motion و performance measurement در این اجرا آزموده نشدند.
+- چهار composition مصوب Home، Dashboard landscape/portrait و Music Library با رابط فعلی مقایسه نشدند.
+- screenshot پنل، انطباق کلی Portal یا تأیید مالک را ثابت نمی‌کند.
 
-## باقیمانده
+## اقدام باقی‌مانده
 
-1. پیاده‌سازی چهار composition با حفظ لوگو، هویت شخصیت‌ها و رسانه‌های تأییدشده.
-2. بررسی token و gradientهای hard-coded در کل CSS و سنجش توازن رنگ.
-3. بهبود mobile navigation/header و اندازهٔ تقویم/پنل‌ها.
-4. گرفتن screenshot پاک‌سازی‌شده و side-by-side؛ اجرای focus، keyboard، touch و reduced-motion.
-5. اندازه‌گیری بارگذاری و animation واقعی و ارائه برای sign-off مالک.
+1. مقایسهٔ چهار PNG مرجع با صفحات واقعی و تهیهٔ screenshot تمام‌صفحه.
+2. آزمون keyboard/focus/touch/screen reader/reduced-motion و playerهای A/B روی دستگاه مجاز.
+3. سنجش performance و خوانایی فارسی در همهٔ صفحه‌ها.
+4. ثبت sign-off بصری مالک؛ تا آن زمان `NOT ACCEPTED` باقی بماند.

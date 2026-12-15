@@ -1,40 +1,72 @@
 {
   "repository": "miladmrsaadat/milad-portal",
   "branch": "integration/manus-unified-v7",
-  "inputCheckpoint": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
-  "date": "2026-12-15",
+  "reviewedBaseCommit": "05bea2d33b741fc6ffea8f5a5a9bdee082368ff7",
+  "originalV7CheckpointInHistory": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
+  "date": "2026-12-16",
+  "scope": "Astra Audio Intelligence integration into existing V7 Music Studio; no rebuild or separate app",
   "codeFiles": [
-    {
-      "path": "server/index.js",
-      "scope": "task ID, alias reconciliation, OpenAPI TaskCreate"
-    },
-    {
-      "path": "server/test-quality-gate.js",
-      "scope": "synthetic regression coverage"
-    },
-    {
-      "path": "v6/assets/js/app.js",
-      "scope": "task sync, quick capture/calendar, Music Studio existing slice"
-    },
-    {
-      "path": "v6/assets/css/portal.css",
-      "scope": "palette tokens and existing layout styles"
-    }
+    { "path": "server/audio-intelligence.js", "scope": "audio limits, container validation, segment planning/offset metadata, native input_audio payload, analysis schema/binding, estimates and Smart Cover plan", "source": "new integration code; no code copied from milad-audio-portal" },
+    { "path": "server/openai-astra-audio.js", "scope": "server-side Files/Responses adapter; verified cleanup required; unknown upload receipts are manual-review outcomes; fetch injectable for mock tests", "source": "new integration code; never exercised against live API" },
+    { "path": "server/index.js", "scope": "scoped audio Gateway routes, consent-bound private asset storage, immutable checksum, audit/history/idempotency, Responses request accounting, OpenAPI and prepare-only Smart Cover" },
+    { "path": "server/test-audio-intelligence.js", "scope": "synthetic WAV and mock adapter/Gateway tests for consent, malformed provider outcomes, cleanup, request accounting, format/limit, offsets, schema and no-auto-approval" },
+    { "path": "server/test-audio-responsive.js", "scope": "Chromium/CDP five-viewport regression plus storage-consent invalidation and provider-consent rejection without asset; screenshots saved outside Git" },
+    { "path": "v6/assets/js/app.js", "scope": "Astra panel embedded in current Music Studio route, card actions, local A/B, bound consent lifecycle, Smart Cover, history and report exports" },
+    { "path": "v6/assets/css/portal.css", "scope": "Astra panel styling with existing V7 tokens and root horizontal clipping for decorative transformed backgrounds" }
   ],
-  "reports": [
-    "INTEGRATION-REPORT-FA.md",
+  "documentationFiles": [
+    "v6/docs/AUDIO-ASTRA-INTEGRATION.md",
     "IMPLEMENTATION-STATUS.md",
     "TEST-RESULTS.json",
     "VISUAL-COMPLIANCE.md",
     "REMAINING-TASKS.md",
-    "NEXT-AGENT-HANDOFF.md"
+    "NEXT-AGENT-HANDOFF.md",
+    "INTEGRATION-REPORT-FA.md"
   ],
+  "externalReferencesReviewed": [
+    "https://openai.com/index/introducing-gpt-6-3-astra/",
+    "https://developers.openai.com/api/docs/guides/audio-understanding",
+    "https://developers.openai.com/api/reference/resources/responses/methods/create",
+    "https://developers.openai.com/api/docs/models/gpt-6-3-astra",
+    "https://help.suno.com/en/articles/14551361",
+    "https://help.suno.com/en/articles/15140993",
+    "https://help.suno.com/en/articles/6141377"
+  ],
+  "testFixture": {
+    "type": "1-second synthetic silent WAV, generated in test/browser scratch paths",
+    "committed": false,
+    "uploadedToProvider": false,
+    "privateAudioData": false,
+    "temporaryFilesRemoved": true
+  },
+  "responsiveBrowserTest": {
+    "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=/home/ubuntu/screenshots node server/test-audio-responsive.js",
+    "result": "ASTRA_RESPONSIVE_PASS",
+    "viewports": ["1920x1080", "1440x900", "1080x1920", "390x844", "360x800"],
+    "horizontalScroll": false,
+    "consentLifecycle": ["storage consent cleared after local file change", "provider consent rejected when no asset is selected"],
+    "browser": "Headless Chromium 156 over CDP"
+  },
   "screenshots": {
     "storedInGit": false,
-    "localPath": "/tmp/v7-shots/",
-    "reason": "صفحه‌ها ممکن است متن پروژه را نشان دهند."
+    "storage": "local-only in /home/ubuntu/screenshots",
+    "files": [
+      "ASTRA-panel-1920x1080.png",
+      "ASTRA-panel-1440x900.png",
+      "ASTRA-panel-1080x1920.png",
+      "ASTRA-panel-390x844.png",
+      "ASTRA-panel-360x800.png"
+    ],
+    "contentNote": "Preview UI may show project/version labels; no private audio bytes or real music fixture is embedded.",
+    "publicArtifact": false
   },
-  "privateDataImported": false,
-  "externalProviderCalls": false,
-  "codeCommit": "3f24ed63b2cb28e3e4b063ea2fbbe2fde9de01b2"
+  "providerCalls": { "openaiLive": 0, "sunoGeneration": 0, "workCodexDispatch": 0 },
+  "remainingBlockers": [
+    "live multi-segment adapter and absolute-offset rebasing",
+    "authorized live provider credentials and policy",
+    "Suno runtime schema/entitlement and dispatch",
+    "Work/Codex result import",
+    "production auth and durable private storage validation",
+    "V7 visual comparison/sign-off and non-Astra module/device acceptance"
+  ]
 }

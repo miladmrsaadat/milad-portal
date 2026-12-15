@@ -1,34 +1,51 @@
-# وضعیت پیاده‌سازی V7 — ۱۵ دسامبر ۲۰۲۶
+# وضعیت پیاده‌سازی ادامهٔ V7 — ۱۶ دسامبر ۲۰۲۶
 
-## شاخه و checkpoint
+## مخزن و checkpoint
 
 - مخزن: `miladmrsaadat/milad-portal`
 - شاخه: `integration/manus-unified-v7`
-- checkpoint ورودی تأییدشده: `c43166e30997c8b6f02c7083499e0ba40f0c69d6`
-- commit کد: `3f24ed63b2cb28e3e4b063ea2fbbe2fde9de01b2`؛ نوشتار نهایی در commit اسناد ثبت می‌شود.
-- این گزارش مجوز merge به `main`، انتشار عمومی یا اجرای provider پولی نیست.
+- HEAD بررسی‌شده در آغاز این ادامه: `05bea2d33b741fc6ffea8f5a5a9bdee082368ff7`. پس از fetch نهایی نیز `origin/integration/manus-unified-v7` به همین SHA اشاره می‌کرد.
+- checkpoint قدیمی V7 (`c43166e30997c8b6f02c7083499e0ba40f0c69d6`) در تاریخچه حفظ شده است.
+- تغییرهای این ادامه پس از آزمون commit/push می‌شوند؛ SHA تحویل در پیام نهایی گزارش خواهد شد.
+- reset، force-push، merge به `main` و deployment انجام نشده‌اند.
 
-## پیاده‌سازی و شواهد
+## Astra Audio Intelligence
 
-**آزمون خودکار محلی — PASS:** `server/index.js` و OpenAPI اکنون شناسهٔ پایدار task، حفظ شناسهٔ پروژهٔ مبدأ، تطبیق صریح alias پروژه و schema گسترش‌یافتهٔ TaskCreate را دارند. `server/test-quality-gate.js` پانزده کنترل را با `QUALITY_GATE_PASS` گذراند؛ شامل auth، schema، هم‌زمانی، idempotency مقید به payload، task ID پایدار، reconciliation پروژه، task تقویم بدون مسئول پیش‌فرض، persistence/restart، بازیابی backup، fail-closed در فساد، emergency stop و غیرفعال‌بودن synthetic auth بیرون حالت توسعه.
+پنل در Music Studio موجود Portal V7 قرار دارد. اصل و candidate، پخش A/B، waveform و marker، رضایت‌ها، mode، estimate/budget، checklist هویت، Smart Cover، history و export در همان workspace هستند.
 
-**کد موجود با آزمون محدود محلی:** کلاینت `app.js` outbox آفلاین، retry با operation ID ثابت، payload ثابت برای retry، مدیریت revision conflict، حفظ رکورد دارای پروژهٔ نامنطبق و Quick Capture با تاریخ/مسئول/پیوست محلی دارد. پیوست باینری به سرور منتقل نمی‌شود و چنین taskهایی `manual_required_attachments` می‌گیرند. Browser E2E با runtime و پروفایل موقت synthetic مسیر Calendar و Quick Capture را تا ثبت server-side آزمود؛ دو شناسهٔ یکسان برگشتند، موعد حفظ شد، مسئول null بود و outbox خالی شد. اجرای reload/restart، offline reconnect و دو client احراز‌شده انجام نشده است. این تست یک ناسازگاری فیلد خالی (`responsibleAgent` و `notes`) را پیدا کرد؛ کلاینت اکنون null می‌فرستد و مسیر دوباره موفق شد.
+**WORKING VERIFIED در قرارداد و آزمون محلی:** Gateway نسخهٔ صوت را به شناسهٔ پایدار پروژه و نسخه bind می‌کند، SHA-256 می‌سازد و asset را در runtime خصوصی immutable نگه می‌دارد. signature/MIME، اندازه، metadata با `ffprobe`، scope، revision، idempotency و رضایت ذخیره‌سازی بررسی می‌شوند. OpenAPI نسخهٔ ۲.۱ routeهای audio را دارد.
 
-**پیش‌نمایش Chromium — LOCAL TESTED:** Dashboard در ابعاد 1920×1080، 1440×900، 1080×1920، 390×844 و 360×800 گرفته شد. سنجش DOM برای همین پنج viewport horizontal overflow گزارش نکرد. این smoke ورودی تعاملی، ارسال فرم، keyboard، touch، reduced-motion، خطای console مستقل یا نمایش کامل صفحات موسیقی/سارا را پوشش نداد. فایل screenshotهای محلی در `/tmp/v7-shots/` هستند و عمداً وارد Git نشده‌اند.
+**WORKING VERIFIED در adapter mock:** Responses payload دارای `input_audio` و `file_id` است. پس از پاسخ، فایل موقت provider باید حذف شود. شکست حذف، پاسخ upload نامعتبر و outcome مبهم به‌صورت fail-closed ثبت می‌شوند؛ نتیجه در حالت cleanup نامطمئن verified نمی‌شود و retry خودکار ندارد. مصرف درخواست Responses برای پاسخ دریافت‌شده یا outcome نامعلوم ثبت می‌شود.
 
-**تغییر بصری محدود:** توکن‌های رنگ پایه به navy/blue/emerald اصلاح شدند. screenshot واقعی نشان می‌دهد چند لایهٔ قدیمی همچنان بنفش‌محورند و ترکیب‌بندی Dashboard/Music/Sara با چهار مرجع مصوب منطبق نیست. visual lock تکمیل یا تأیید نشده است.
+**CONSENT:** رضایت ذخیره‌سازی کمتر از پنج دقیقه و مقید به پروژه، نسخه، نام و اندازهٔ فایل است. رضایت انتقال و هزینه جداگانه، تازه و مقید به asset/checksum/budget است. تغییر فایل یا بودجه رضایت قبلی را باطل می‌کند و پس از هر تلاش provider مصرف می‌شود.
+
+**ASTRA SMART COVER:** plan مرحله‌ای، کوچک‌ترین روش اصلاح، حفظ متن فارسی/تنظیمات و workflow mode را ثبت می‌کند. بودجه پیش‌فرض حداکثر یک generation است؛ در این runtime مصرف صفر است. Suno dispatch مسدود و انتخاب نسخهٔ نهایی صریح است.
+
+**MOCK:** فایل WAV سکوت مصنوعی و fetchهای provider فقط در آزمون استفاده شدند. mock به‌صراحت `nativeListening=false`، صفر finding و صفر generation دارد.
+
+**BLOCKED:** direct live به credential اختصاصی و policy مجاز نیاز دارد. upload provider نامعلوم نیازمند بررسی دستی حریم خصوصی است. dispatch چندقطعه‌ای، Work/Codex import، Suno runtime schema/dispatcher، DSP مستقل و قابلیت‌های Max Mode/slider تأیید نشده‌اند. API زنده یا موسیقی واقعی ارسال نشد.
+
+## آزمون‌ها
+
+- `node server/test-audio-intelligence.js` → `AUDIO_INTELLIGENCE_TEST_PASS`؛ synthetic/mock شامل cleanup ناموفق، malformed output، upload receipt نامعلوم، ثبت مصرف Responses، consent نامعتبر/منقضی، عدم تطابق checksum/budget، idempotency و منع auto-approval.
+- `node server/test-quality-gate.js` → `QUALITY_GATE_PASS`؛ ۱۵ regression V7.
+- `server/test-audio-responsive.js` → `ASTRA_RESPONSIVE_PASS`؛ Chromium 156 در پنج viewport و regression lifecycle رضایت.
+- Syntax checks و `git diff --check` گذشتند.
+- جزئیات machine-readable در `TEST-RESULTS.json` است. این ادامه suite کامل task/calendar یا device QA را دوباره اجرا نکرد.
 
 ## وضعیت محدوده‌ها
 
-| محدوده | وضعیت | توضیح |
+| محدوده | وضعیت | شواهد/محدودیت |
 |---|---|---|
-| Task registry و OpenAPI | LOCAL TESTED | رگرسیون‌های backend موفق؛ اتصال کامل چندکلاینتی و ویرایش task پس از ایجاد اثبات نشده است. |
-| Calendar و Quick Capture | PARTIAL / NOT_RUN | کد موجود؛ آزمون تعاملی ثبت task از مرورگر تا سرور اجرا نشد. تقویم task را بدون مسئول می‌سازد. |
-| پیوست‌ها | BLOCKED | فایل‌ها در IndexedDB مرورگر می‌مانند؛ انتقال سروری امن پیاده نشده است. |
-| Music Studio | PARTIAL / BLOCKED | انتخاب نسخه و پیشرفت دستی موجود است؛ پخش/منشأ معتبر و معیار ۷۵٪ با مدرک سروری اثبات نشده است. تولید و dispatch بیرونی غیرفعال است. |
-| Dashboard/visual references | NOT ACCEPTED | پنج اندازه snapshot شده‌اند، اما ترکیب‌بندی مرجع‌ها، بررسی تطبیقی و sign-off مالک انجام نشده است. |
-| Mission Builder / Sara / Tool Center / Prompt Hub / Film / Command | BLOCKED یا NOT_RUN | آزمون جامع این ماژول‌ها و اتصال‌ها در این ادامه اجرا نشد. منابع مستقل، auth، host، provider یا دستگاه لازم تأیید نشده‌اند. |
-| دادهٔ خصوصی رجیستری | NOT_RUN | snapshot خصوصی ۱۵۲ رکورد وارد نشده و دادهٔ خصوصی به Git افزوده نشده است. |
-| پرداخت/انتشار/merge | DISABLED | provider پولی، deployment عمومی، merge به `main` و تغییر مجوزها انجام نشد. |
+| Astra payload و Gateway | LOCAL TESTED / MOCK | synthetic file و fetch mock؛ بدون API یا فایل واقعی. |
+| Music Studio panel | LOCAL TESTED محدود | route موجود، consent lifecycle و پنج viewport؛ نه device QA و نه تأیید تجربهٔ کامل. |
+| Direct Astra زنده | BLOCKED | credential/policy واقعی نصب یا فعال نشد. |
+| Multi-segment live dispatch | BLOCKED | فقط طرح segment/offset؛ slicing و timestamp rebasing نداریم. |
+| Work/Codex و Suno | MANUAL REQUIRED / BLOCKED | handoff دستی ارجاعی است؛ result import/schema/dispatcher در دسترس نیست. |
+| انتخاب نهایی و قانون ۷۵٪ | MANUAL REQUIRED | candidate واقعی وجود ندارد؛ هیچ نسخه‌ای تأیید نشد. |
+| Visual lock کل V7 | NOT ACCEPTED | پنل پنج viewport را گذراند؛ compositionهای مرجع و sign-off مالک انجام نشدند. |
+| Task/calendar regressionهای قبلی | PRIOR CHECKPOINT PASS | quality gate فعلی گذشت؛ E2E این ادامه دوباره اجرا نشد. |
+| Sara، Mission Builder، Prompt Hub، Tool Center، Film، Command و دادهٔ خصوصی | NOT_RUN / BLOCKED | خارج از تغییر فعلی. |
+| پرداخت، انتشار و merge | DISABLED | هیچ‌یک انجام نشدند. |
 
-جزئیات در `TEST-RESULTS.json`، `VISUAL-COMPLIANCE.md`، `REMAINING-TASKS.md` و `NEXT-AGENT-HANDOFF.md` ثبت شده‌اند.
+موانع عملیاتی در `REMAINING-TASKS.md` و دستور ادامه در `NEXT-AGENT-HANDOFF.md` آمده‌اند.
