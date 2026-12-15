@@ -301,6 +301,33 @@
   }
 
   /* ------------------------------ quick capture ----------------------------- */
+  const ATTACHMENT_DB = 'milad-v7-private-attachments';
+  async function storeLocalAttachments(files) {
+    if (!files || !files.length) return [];
+    if (!window.indexedDB) throw new Error('ذخیرهٔ خصوصی فایل در این مرورگر پشتیبانی نمی‌شود.');
+    const prepared=[];
+    for (const file of files) {
+      if (file.size>10*1024*1024) throw new Error('حداکثر اندازهٔ هر فایل ۱۰ مگابایت است.');
+      if (/(javascript|x-msdownload|x-sh|x-executable)/i.test(file.type)) throw new Error('این نوع فایل پذیرفته نمی‌شود.');
+      const bytes=await file.arrayBuffer();
+      const digest=window.crypto?.subtle?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join(''):null;
+      const id=crypto.randomUUID();
+      prepared.push({id,name:file.name,type:file.type||'application/octet-stream',size:file.size,sha256:digest,blob:file,createdAt:new Date().toISOString()});
+    }
+    return new Promise((resolve,reject)=>{
+      const open=indexedDB.open(ATTACHMENT_DB,1);
+      open.onupgradeneeded=()=>{if(!open.result.objectStoreNames.contains('files'))open.result.createObjectStore('files',{keyPath:'id'});};
+      open.onerror=()=>reject(new Error('پایگاه فایل محلی باز نشد.'));
+      open.onsuccess=()=>{const db=open.result;let tx;try{tx=db.transaction('files','readwrite');for(const item of prepared)tx.objectStore('files').put(item);}catch(e){db.close();reject(new Error('ذخیرهٔ فایل محلی ناموفق بود.'));return;}
+        tx.oncomplete=()=>{db.close();resolve(prepared.map(({id,name,type,size,sha256})=>({id,name,type,size,sha256,storage:'browser-private'})));};
+        tx.onerror=()=>{db.close();reject(new Error('ذخیرهٔ فایل محلی ناموفق بود.'));};
+        tx.onabort=()=>{db.close();reject(new Error('ذخیرهٔ فایل محلی لغو شد.'));};
+      };
+    });
+  }
+
+  function openLocalAttachment(id) { const req=indexedDB.open(ATTACHMENT_DB,1); req.onsuccess=()=>{const db=req.result, q=db.transaction('files','readonly').objectStore('files').get(id);q.onsuccess=()=>{const item=q.result;if(!item)return toast('فایل محلی پیدا نشد.','warn');const url=URL.createObjectURL(item.blob);const a=document.createElement('a');a.href=url;a.download=item.name;a.rel='noopener';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);db.close();};};req.onerror=()=>toast('مخزن فایل محلی در دسترس نیست.','warn'); }
+
   const quick = { title: '', ai: '', priority: 'normal', spec: '', project: '', category: 'general' };
   const dashboardCal = { offset: 0, selected: null };
   function enDigits(v) { return String(v).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }
@@ -310,7 +337,7 @@
   function calendarEditorHTML() { if (!dashboardCal.selected) return '<p class="dash-cal__hint">یک روز را انتخاب کن تا فرم ثبت task، note یا event باز شود.</p>'; const projects = visibleProjects().filter(p => !p.sample); return `<form class="dash-entry" id="calendarEntry"><b>ثبت برای ${esc(dashboardCal.selected)}</b><div class="dash-entry__row"><select class="select" name="entryType"><option value="task">Task</option><option value="note">Note</option><option value="event">Event</option></select><input class="input" name="title" required maxlength="300" placeholder="عنوان…"></div><div class="dash-entry__row"><select class="select" name="projectId"><option value="">بدون پروژه</option>${projects.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('')}</select><input class="input" name="category" maxlength="80" value="general" placeholder="دسته‌بندی…"></div><button class="btn btn--solid" type="submit">ثبت در task registry</button></form>`; }
   function dashboardCalendarHTML() { const m = persianMonth(dashboardCal.offset); const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'long' }).format(m.first); const start = new Date(m.first); start.setDate(start.getDate()-((start.getDay()+1)%7)); const days = []; for (let i=0; i<42; i++) { const d = new Date(start); d.setDate(start.getDate()+i); const key = localDateKey(d), part = pParts(d), inMonth = part.year === m.year && part.month === m.month, items = (S.tasks || []).filter(t => t.calendarDate === key || t.dueDate === key); days.push(`<button type="button" class="dash-cal__day ${inMonth?'':'is-muted'} ${dashboardCal.selected===key?'is-selected':''}" data-cal-date="${key}"><b>${fa(part.day)}</b>${items.length ? `<i title="${fa(items.length)} مورد">${fa(items.length)}</i>` : ''}</button>`); } return `<div class="dash-cal__head"><button type="button" class="btn btn--small btn--ghost" data-cal-nav="-1">ماه قبل</button><strong>${esc(monthName)} ${fa(m.year)}</strong><button type="button" class="btn btn--small btn--ghost" data-cal-nav="1">ماه بعد</button></div><div class="dash-cal__week">${['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(x => `<span>${x}</span>`).join('')}</div><div class="dash-cal__grid">${days.join('')}</div><div id="calendarEditor">${calendarEditorHTML()}</div>`; }
   function dashboardToolsHTML() { return `<section class="dashboard-tools" aria-label="ابزارهای روزانه"><article class="dash-clock"><span class="dash-kicker">MILAD COMMAND DASHBOARD</span><strong id="dashClock">--:--:--</strong><small id="dashDate">در حال بارگذاری تاریخ…</small><a class="btn btn--small btn--solid" href="#/sara">Sara Live</a></article><article class="dash-calendar"><div id="dashCalendar">${dashboardCalendarHTML()}</div></article></section>`; }
-  function bindDashboardTools() { const tick = () => { const now = new Date(), c = $('#dashClock'), d = $('#dashDate'); if (c) c.textContent = new Intl.DateTimeFormat('fa-IR', { hour:'2-digit', minute:'2-digit', second:'2-digit' }).format(now); if (d) d.textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle:'full' }).format(now); }; tick(); clearInterval(window.__dashClock); window.__dashClock = setInterval(tick, 1000); const box = $('#dashCalendar'); if (!box) return; box.addEventListener('click', e => { const nav = e.target.closest('[data-cal-nav]'); if (nav) { dashboardCal.offset += Number(nav.dataset.calNav); box.innerHTML = dashboardCalendarHTML(); return; } const day = e.target.closest('[data-cal-date]'); if (day) { dashboardCal.selected = day.dataset.calDate; box.innerHTML = dashboardCalendarHTML(); } }); box.addEventListener('submit', e => { if (e.target.id !== 'calendarEntry') return; e.preventDefault(); const f = new FormData(e.target), title = String(f.get('title')).trim(); if (!title) return; const at = new Date().toISOString(), t = { id:D.uid('tsk'), title, entryType:f.get('entryType'), calendarDate:dashboardCal.selected, dueDate:dashboardCal.selected, projectId:f.get('projectId')||null, category:String(f.get('category')||'general').trim(), assigneeId:null, specialtyId:null, priority:'normal', status:'draft', createdAt:at, updatedAt:at, completedAt:null, referredAt:null, sample:false, source:'calendar dashboard', history:[{at,ev:'created',to:'draft'}] }; S.tasks.unshift(t); S.calendar[dashboardCal.selected] = S.calendar[dashboardCal.selected] || []; S.calendar[dashboardCal.selected].push(t.id); save(); createSharedTask({title, projectId:t.projectId, category:t.category, priority:'normal', assigneeId:null, source:'calendar', dueDate:dashboardCal.selected}, t).then(remote => toast(remote ? 'مورد در task registry سرور ثبت شد؛ بدون مسئول.' : 'مورد محلی ثبت شد؛ backend در دسترس نبود.', remote ? 'ok' : 'warn')); box.innerHTML = dashboardCalendarHTML(); refreshQuick(); refreshCharts(); refreshLower(); }); }
+  function bindDashboardTools() { const tick = () => { const now = new Date(), c = $('#dashClock'), d = $('#dashDate'); if (c) c.textContent = new Intl.DateTimeFormat('fa-IR', { hour:'2-digit', minute:'2-digit', second:'2-digit' }).format(now); if (d) d.textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle:'full' }).format(now); }; tick(); clearInterval(window.__dashClock); window.__dashClock = setInterval(tick, 1000); const box = $('#dashCalendar'); if (!box) return; box.addEventListener('click', e => { const nav = e.target.closest('[data-cal-nav]'); if (nav) { dashboardCal.offset += Number(nav.dataset.calNav); box.innerHTML = dashboardCalendarHTML(); return; } const day = e.target.closest('[data-cal-date]'); if (day) { dashboardCal.selected = day.dataset.calDate; box.innerHTML = dashboardCalendarHTML(); } }); box.addEventListener('submit', e => { if (e.target.id !== 'calendarEntry') return; e.preventDefault(); const f = new FormData(e.target), title = String(f.get('title')).trim(); if (!title) return; const at = new Date().toISOString(), t = { id:D.uid('tsk'), title, kind:f.get('entryType')||'task', entryType:f.get('entryType'), calendarDate:dashboardCal.selected, dueDate:dashboardCal.selected, projectId:f.get('projectId')||null, category:String(f.get('category')||'general').trim(), assigneeId:null, specialtyId:null, priority:'normal', status:'draft', createdAt:at, updatedAt:at, completedAt:null, referredAt:null, sample:false, source:'calendar dashboard', syncState:'pending', syncOperationId:crypto.randomUUID(), history:[{at,ev:'created',to:'draft'}] }; S.tasks.unshift(t); S.calendar[dashboardCal.selected] = S.calendar[dashboardCal.selected] || []; S.calendar[dashboardCal.selected].push(t.id); persistTaskOutbox(t); save(); createSharedTask({title, projectId:t.projectId, category:t.category, priority:'normal', assigneeId:null, source:'calendar', dueDate:dashboardCal.selected,kind:t.kind}, t).then(remote => toast(remote ? 'مورد در task registry سرور ثبت شد؛ بدون مسئول.' : t.syncState==='needs-project-reconciliation' ? 'مورد حفظ شد؛ شناسهٔ پروژه نیازمند تطبیق صریح است.' : 'مورد در outbox محلی ماند و با اتصال بعدی دوباره تلاش می‌شود.', remote ? 'ok' : 'warn')); box.innerHTML = dashboardCalendarHTML(); refreshQuick(); refreshCharts(); refreshLower(); }); }
 
   function quickHTML() {
     const recent = visibleTasks().slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
@@ -345,6 +372,8 @@
               ${Object.entries(PRIORITY).map(([k, v]) => `<button type="button" data-p="${k}" aria-pressed="${quick.priority === k}" style="color:${v.color}"><i></i>${esc(v.name)}</button>`).join('')}
             </div>
           </div>
+          <div class="field"><label for="qDueDate">موعد (اختیاری)</label><input class="input" id="qDueDate" name="dueDate" type="date"></div>
+          <div class="field"><label for="qAttachments">پیوست‌های خصوصی (اختیاری)</label><input class="input" id="qAttachments" name="attachments" type="file" multiple><small>فایل فقط در مخزن خصوصی همین مرورگر می‌ماند؛ همگام‌سازی سرور تا پشتیبانی انتقال امن مسدود است.</small></div>
           <button class="btn btn--solid" type="submit">ذخیره</button>
         </form>
         <div class="assignees" id="qAssignees" role="group" aria-label="مسئول اختیاری">
@@ -360,8 +389,10 @@
       const a = aiOf(t.assigneeId);
       const referred = !!t.referredAt;
       const label = t.status === 'referred' ? 'در صف سارا ✓' : referred ? 'ارجاع‌شده ✓' : 'ارجاع به سارا';
-      return `<div class="qtask" data-task="${t.id}">
-        <span class="qtask__title">${esc(t.title)} <small>${relTime(t.createdAt)}${t.sample ? ' · نمایشی' : ''}</small></span>
+      const sync = t.syncState && t.syncState !== 'synced' ? `<small class="task-sync-state">${esc(t.syncState==='needs-project-reconciliation'?'نیازمند تطبیق شناسهٔ پروژه':t.syncState==='manual_required_attachments'?'پیوست محلی؛ انتقال سرور غیرفعال':t.syncState==='sync_error'?'در صف آفلاین':'در صف همگام‌سازی')} · ${esc(t.syncMessage||'')}</small>` : '';
+      const files = (t.attachments||[]).map(a=>a.id?`<button type="button" class="qtask__file" data-local-attachment="${esc(a.id)}">${esc(a.name)}</button>`:`<small>${esc(a.name||'پیوست')}</small>`).join(' ');
+      return `<div class="qtask" data-task="${esc(t.id)}">
+        <span class="qtask__title">${esc(t.title)} <small>${relTime(t.createdAt)}${t.dueDate ? ' · موعد '+esc(t.dueDate) : ''}${t.sample ? ' · نمایشی' : ''}</small>${sync}${files}</span>
         <span class="qtask__assignee">${a ? `<i style="background:${a.color}">${esc(a.mark)}</i>${esc(a.short)}` : '—'}</span>
         ${priorityChip(t.priority)}
         ${statusChip(t.status)}
@@ -376,6 +407,7 @@
   }
   function bindQuickList() {
     $$('[data-refer]').forEach((b) => b.addEventListener('click', () => referTask(b.dataset.refer)));
+    $$('[data-local-attachment]').forEach(b=>b.addEventListener('click',()=>openLocalAttachment(b.dataset.localAttachment)));
   }
   function referTask(id) {
     const t = taskById(id);
@@ -391,47 +423,105 @@
     save(); refreshQuick(); refreshCharts(); refreshLower();
     toast('تسک به صف بازبینی سارا اضافه شد. ارجاع، اجرای بیرونی را تضمین نمی‌کند.', 'ok');
   }
-  const remoteTasks = { revision: 0, projectIds: new Set(), ready: false };
+  const remoteTasks = { revision: 0, projectIds: new Set(), projectMap: {}, projects: [], ready: false, syncing: false };
   function normalizeServerTask(t) {
     const at = t.createdAt || new Date().toISOString();
     const agent = ASSIGNEES.find(a => a.id === t.responsibleAgent);
-    return { id:t.id, title:t.title, assigneeId:agent ? agent.id : null, projectId:t.projectId || null, category:t.category || 'general', specialtyId:null, priority:t.priority || 'normal', status:t.status || 'draft', createdAt:at, updatedAt:t.updatedAt || at, completedAt:null, referredAt:null, calendarDate:null, dueDate:t.dueDate || null, sample:false, remote:true, source:t.source === 'calendar' ? 'calendar' : 'quick_capture', history:[{at,ev:'server_sync',to:t.status || 'draft'}] };
+    return { id:t.id, title:t.title, assigneeId:agent ? agent.id : null, projectId:t.sourceProjectId || t.projectId || null, canonicalProjectId:t.projectId || null, category:t.category || 'general', specialtyId:null, priority:t.priority || 'normal', status:t.status || 'draft', kind:t.kind || 'task', createdAt:at, updatedAt:t.updatedAt || at, completedAt:null, referredAt:null, calendarDate:null, dueDate:t.dueDate || null, attachments:t.attachments || [], sample:false, remote:true, syncState:'synced', serverRevision:t.revision || 0, source:t.source === 'calendar' ? 'calendar' : 'quick_capture', history:Array.isArray(t.history) ? t.history : [{at,ev:'server_sync',to:t.status || 'draft'}] };
+  }
+  function persistTaskOutbox(task) {
+    S.taskOutbox = Array.isArray(S.taskOutbox) ? S.taskOutbox : [];
+    if (!S.taskOutbox.includes(task.id)) S.taskOutbox.push(task.id);
+    task.syncState = task.syncState || 'pending';
+    save();
+  }
+  function removeTaskOutbox(id) {
+    S.taskOutbox = (Array.isArray(S.taskOutbox) ? S.taskOutbox : []).filter(x => x !== id);
+    const task = taskById(id); if (task) task.syncState = 'synced';
+    save();
   }
   async function syncServerTasks() {
+    if (remoteTasks.syncing) return;
+    remoteTasks.syncing = true;
     try {
       const [tasks, projects] = await Promise.all([v7Api('/api/v1/tasks'), v7Api('/api/v1/projects')]);
-      remoteTasks.revision = tasks.revision || 0; remoteTasks.projectIds = new Set((projects.projects || []).map(p => p.id)); remoteTasks.ready = true;
-      const remote = (tasks.tasks || []).map(normalizeServerTask); const local = S.tasks.filter(t => !t.remote); S.tasks = [...remote, ...local]; save();
-      refreshQuick(); refreshCharts(); refreshLower();
+      remoteTasks.revision = Math.max(tasks.revision || 0, projects.revision || 0);
+      remoteTasks.projects = projects.projects || [];
+      remoteTasks.projectIds = new Set(remoteTasks.projects.map(p => p.id));
+      remoteTasks.projectMap = projects.projectAliases || {}; remoteTasks.ready = true;
+      const previous = new Map(S.tasks.map(t => [t.id, t]));
+      const remote = (tasks.tasks || []).map(raw => {
+        const serverTask = normalizeServerTask(raw); const old = previous.get(serverTask.id); previous.delete(serverTask.id);
+        if (!old) return serverTask;
+        const serverNewer = Date.parse(serverTask.updatedAt || 0) > Date.parse(old.updatedAt || 0);
+        const merged = serverNewer ? { ...old, ...serverTask } : { ...serverTask, ...old };
+        merged.remote = true; merged.syncState = 'synced'; merged.serverRevision = serverTask.serverRevision;
+        merged.canonicalProjectId = serverTask.canonicalProjectId; merged.serverReceipt = old.serverReceipt || serverTask.serverReceipt || null;
+        merged.history = [...new Map([...(serverTask.history || []), ...(old.history || [])].map(x => [`${x.at}:${x.ev}`, x])).values()];
+        return merged;
+      });
+      S.tasks = [...remote, ...previous.values()];
+      S.taskOutbox = Array.isArray(S.taskOutbox) ? S.taskOutbox : [];
+      // A task found on the server after an ambiguous timeout is reconciled by its stable ID.
+      const ids = new Set((tasks.tasks || []).map(t => t.id));
+      S.taskOutbox = S.taskOutbox.filter(id => { if (ids.has(id)) { const t = taskById(id); if (t) { t.remote = true; t.syncState = 'synced'; delete t.syncPayload; } return false; } return true; });
+      save(); refreshQuick(); refreshCharts(); refreshLower();
+      for (const id of [...S.taskOutbox]) { const t = taskById(id); if (t && ['pending','sync_error'].includes(t.syncState)) await createSharedTask(t, t, 0); }
     } catch (_) { remoteTasks.ready = false; }
+    finally { remoteTasks.syncing = false; }
   }
-  async function createSharedTask(input, localTask) {
-    if (!remoteTasks.ready) return false;
-    const payload = { title:input.title, projectId:input.projectId && remoteTasks.projectIds.has(input.projectId) ? input.projectId : null, category:input.category || 'general', priority:input.priority || 'normal', responsibleAgent:input.assigneeId || '', source:input.source, dueDate:input.dueDate || null, notes:input.notes || '', expectedRevision:remoteTasks.revision };
+  function reconcileTaskProject(localProjectId) {
+    if (!remoteTasks.ready || !localProjectId) return;
+    const localProject = projectById(localProjectId);
+    const choices = remoteTasks.projects.filter(p => p.id !== localProjectId);
+    if (!choices.length) { toast(`شناسهٔ پروژهٔ «${localProject?.title || localProjectId}» هنوز در رجیستری سرور نیست؛ تسک محلی حفظ شد. ابتدا پروژه را در همان رجیستری ثبت کنید.`, 'warn'); return; }
+    openModal(modalHead('تطبیق صریح شناسهٔ پروژه') + `<p>پروژهٔ محلی «${esc(localProject?.title || localProjectId)}» با شناسهٔ <code>${esc(localProjectId)}</code> در سرور پیدا نشد. یک رکورد canonical را صریحاً انتخاب کنید؛ تطبیق خودکار بر اساس عنوان انجام نمی‌شود.</p><form id="projectReconcileForm"><label class="field"><span>پروژهٔ canonical موجود</span><select class="select" name="projectId" required>${choices.map(p=>`<option value="${esc(p.id)}">${esc(p.title)} · ${esc(p.id)}</option>`).join('')}</select></label><div class="modal__actions"><button class="btn btn--solid" type="submit">ثبت تطبیق</button><button class="btn btn--ghost" type="button" data-close>فعلاً نه</button></div></form>`);
+    $('#projectReconcileForm').addEventListener('submit', async e => { e.preventDefault(); const projectId = new FormData(e.target).get('projectId'); const body = { localProjectId, projectId, expectedRevision:remoteTasks.revision }; try { const data = await v7Api('/api/v1/project-aliases', {method:'POST',headers:{'Idempotency-Key':'project-alias-'+crypto.randomUUID()},body:JSON.stringify(body)}); remoteTasks.revision = data.revision || remoteTasks.revision; remoteTasks.projectMap[localProjectId] = projectId; closeModal(); S.taskOutbox.forEach(id=>{const t=taskById(id);if(t&&t.projectId===localProjectId)t.syncState='pending';}); save(); await syncServerTasks(); toast('تطبیق شناسهٔ پروژه روی سرور ثبت شد.','ok'); } catch(err) { if (err.data?.error === 'stale_revision') { closeModal(); await syncServerTasks(); reconcileTaskProject(localProjectId); } else toast('تطبیق ثبت نشد؛ دادهٔ محلی دست‌نخورده ماند.','warn'); } });
+  }
+  async function createSharedTask(input, localTask, retry = 0) {
+    if (!remoteTasks.ready) { persistTaskOutbox(localTask); return false; }
+    if ((input.attachments || []).length) { localTask.syncState='manual_required_attachments'; localTask.syncMessage='فایل‌ها در فضای خصوصی همین مرورگر نگه داشته شده‌اند؛ API سرور هنوز انتقال امن باینری را پشتیبانی نمی‌کند.'; S.taskOutbox=(S.taskOutbox||[]).filter(x=>x!==localTask.id); save(); return false; }
+    const localProjectId = input.projectId || null;
+    const canonicalProjectId = !localProjectId ? null : (remoteTasks.projectIds.has(localProjectId) ? localProjectId : remoteTasks.projectMap[localProjectId]);
+    if (localProjectId && !canonicalProjectId) { localTask.syncState='needs-project-reconciliation'; localTask.syncMessage='شناسهٔ پروژه در رجیستری سرور تطبیق نشده است؛ هیچ رابطه‌ای حذف یا null نشده.'; persistTaskOutbox(localTask); reconcileTaskProject(localProjectId); return false; }
+    localTask.syncOperationId = localTask.syncOperationId || crypto.randomUUID();
+    localTask.syncPayload = localTask.syncPayload || { id:localTask.id, title:input.title, projectId:canonicalProjectId, sourceProjectId:localProjectId && localProjectId!==canonicalProjectId ? localProjectId : null, kind:input.kind || 'task', category:input.category || 'general', priority:input.priority || 'normal', responsibleAgent:input.assigneeId || null, source:input.source, dueDate:input.dueDate || null, notes:input.notes || null, status:input.status || localTask.status || 'draft', attachments:[], expectedRevision:remoteTasks.revision };
+    persistTaskOutbox(localTask);
     try {
-      const data = await v7Api('/api/v1/tasks', { method:'POST', headers:{'Idempotency-Key':'task-'+crypto.randomUUID()}, body:JSON.stringify(payload) });
-      remoteTasks.revision = data.revision || remoteTasks.revision; localTask.remote = true; localTask.id = data.task.id; localTask.projectId = data.task.projectId || localTask.projectId; localTask.source = input.source; localTask.serverReceipt = data.receipt?.id || null; save();
-      return true;
-    } catch (_) { return false; }
+      const data = await v7Api('/api/v1/tasks', { method:'POST', headers:{'Idempotency-Key':'task-'+localTask.syncOperationId}, body:JSON.stringify(localTask.syncPayload) });
+      remoteTasks.revision = data.revision || remoteTasks.revision; localTask.remote = true; localTask.canonicalProjectId = data.task.projectId || null; localTask.serverReceipt = data.receipt?.id || null; localTask.serverRevision = data.task.revision || remoteTasks.revision; localTask.syncState='synced'; delete localTask.syncPayload; S.taskOutbox=(S.taskOutbox||[]).filter(x=>x!==localTask.id); save(); refreshQuick(); return true;
+    } catch (err) {
+      if (err.data?.error === 'stale_revision' && retry < 1) {
+        try { const [ts, ps] = await Promise.all([v7Api('/api/v1/tasks'), v7Api('/api/v1/projects')]); remoteTasks.revision=Math.max(ts.revision||0,ps.revision||0); remoteTasks.projects=ps.projects||[]; remoteTasks.projectIds=new Set(remoteTasks.projects.map(p=>p.id)); remoteTasks.projectMap=ps.projectAliases||{};
+          const existing=(ts.tasks||[]).find(x=>x.id===localTask.id); if(existing){ localTask.remote=true; localTask.syncState='synced'; localTask.canonicalProjectId=existing.projectId||null; localTask.serverRevision=existing.revision||ts.revision; localTask.serverReceipt=localTask.serverReceipt||null; S.taskOutbox=(S.taskOutbox||[]).filter(x=>x!==localTask.id); save(); return true; }
+          localTask.syncOperationId=crypto.randomUUID(); delete localTask.syncPayload; localTask.syncState='pending'; save(); return createSharedTask(input,localTask,retry+1);
+        } catch (_) {}
+      }
+      localTask.syncState = err.data?.error === 'project_reconciliation_required' ? 'needs-project-reconciliation' : 'sync_error'; localTask.syncMessage=err.data?.error || 'server_unavailable';
+      if(localTask.syncState==='needs-project-reconciliation'&&localProjectId) reconcileTaskProject(localProjectId);
+      save(); return false;
+    }
   }
 
   function bindQuickForm() {
     const form = $('#quickForm');
     if (!form) return;
     const title = $('#qTitle');
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const val = title.value.trim();
       if (!val) { title.focus(); return; }
+      const files = [...($('#qAttachments')?.files || [])];
+      let attachments=[]; try { attachments=await storeLocalAttachments(files); } catch(err) { toast(err.message,'warn'); return; }
       const at = new Date().toISOString();
       const t = {
         id: D.uid('tsk'), title: val, assigneeId: quick.ai || null, projectId: $('#qProject').value || null, category: $('#qCategory').value.trim() || 'general', specialtyId: $('#qSpec').value || null,
-        priority: quick.priority, status: 'draft', createdAt: at, updatedAt: at, completedAt: null,
-        referredAt: null, sample: false, source: 'ثبت دستی در پورتال', history: [{ at, ev: 'created', to: 'draft' }]
+        priority: quick.priority, status: 'draft', createdAt: at, updatedAt: at, completedAt: null, dueDate:$('#qDueDate').value||null, attachments, kind:'task',
+        referredAt: null, sample: false, source: 'ثبت دستی در پورتال', syncState:'pending', syncOperationId:crypto.randomUUID(), history: [{ at, ev: 'created', to: 'draft' }]
       };
-      S.tasks.unshift(t); save();
-      createSharedTask({title:val, projectId:t.projectId, category:t.category, priority:t.priority, assigneeId:t.assigneeId, source:'quick_capture'}, t).then(remote => toast(remote ? 'تسک در task registry سرور ثبت شد.' : 'تسک محلی ذخیره شد؛ همگام‌سازی سرور در دسترس نبود.', remote ? 'ok' : 'warn'));
-      title.value = ''; $('#qSpec').value = ''; quick.spec = '';
+      S.tasks.unshift(t); if(attachments.length)t.syncState='manual_required_attachments'; else persistTaskOutbox(t); save();
+      createSharedTask({title:val, projectId:t.projectId, category:t.category, priority:t.priority, assigneeId:t.assigneeId, source:'quick_capture', dueDate:t.dueDate, attachments}, t).then(remote => toast(remote ? 'تسک در task registry سرور ثبت شد.' : attachments.length ? 'تسک و فایل‌ها در مرورگر حفظ شدند؛ ارسال امن فایل هنوز در دسترس نیست.' : t.syncState==='needs-project-reconciliation' ? 'تسک حفظ شد؛ شناسهٔ پروژه برای همگام‌سازی نیازمند تطبیق صریح است.' : 'تسک در outbox محلی ماند و با اتصال بعدی دوباره تلاش می‌شود.', remote ? 'ok' : 'warn'));
+      title.value = ''; $('#qSpec').value = ''; quick.spec = ''; $('#qDueDate').value=''; $('#qAttachments').value='';
       refreshQuick(); refreshCharts(); refreshLower();
       title.focus();
     });
@@ -1488,15 +1578,25 @@ function renderRegistry(selectedAgent = '') {
   }
   function renderV7Sara() { const s=v7State(); v7Shell('میز سارا','SARA · PHASE 1','هستهٔ متنی و صف بازبینی آماده است. میکروفون و provider زنده عمداً غیرفعال و جدا از mock state نگه داشته شده‌اند.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>جلسهٔ متنی</h3><div class="v7-row"><span><b>وضعیت جلسه</b><br><small id="v7SaraState">${esc(s.sara)}</small></span><span class="v7-chip">MOCK EVENTS</span></div><div class="v7-actions"><button class="btn btn--small btn--solid" id="v7SaraStart">شروع mock session</button><button class="btn btn--small btn--ghost" id="v7SaraEnd">پایان جلسه</button></div><div class="v7-form"><input class="input" id="v7SaraText" placeholder="پیام متنی برای صف سارا…"><button class="btn btn--solid" id="v7SaraSend">ثبت</button></div></section>${v7Card('مرزهای Phase 1','<ul><li>متن: قابل ثبت در local queue</li><li>میکروفون: نیازمند permission و adapter واقعی</li><li>اتصال provider: BLOCKED تا backend/auth</li><li>اجرای متخصصان دیگر: فعال نشده</li></ul>','v7-blocked')}</div>`, 'sara', 'MOCK / NO LIVE PROVIDER'); const state=$('#v7SaraState'); $('#v7SaraStart').onclick=()=>{const x=v7State();x.sara='CONNECTING → THINKING';saveV7(x);state.textContent=x.sara;}; $('#v7SaraEnd').onclick=()=>{const x=v7State();x.sara='IDLE';saveV7(x);state.textContent=x.sara;}; $('#v7SaraSend').onclick=()=>{const i=$('#v7SaraText');if(i.value.trim()){toast('پیام در صف mock سارا ثبت شد؛ پاسخ زنده تولید نشده است.','ok');i.value='';}}; }
   function renderV7Catalog(kind='prompt-hub') { const prompt=kind==='prompt-hub'; const items=prompt?['ایده و تحلیل','مهندسی نرم‌افزار','موسیقی فارسی','تصویر و ویدئو','مدیریت و اتوماسیون']:['FFmpeg · local','OpenMontage · unverified','Remotion / GSAP · candidate','Milad-Suno workflow · review','Sara native bridge · separate repo']; v7Shell(prompt?'کتابخانه Prompt Hub':'مرکز ابزارها و مهارت‌ها',prompt?'PROMPT HUB · READ-ONLY CATALOG':'TOOL CENTER · AUDIT',prompt?'پنج دستهٔ واقعی برای مرور و آماده‌سازی prompt؛ اجرای خودکار و نصب skill انجام نمی‌شود.':'کاتالوگ وضعیت ابزارهاست، نه ادعای نصب یا سلامت. هر مورد باید با host و receipt جداگانه بررسی شود.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>${prompt?'دسته‌های کاتالوگ':'فهرست audit اولیه'}</h3><div class="v7-list">${items.map((x,i)=>`<div class="v7-row"><span><b>${esc(x)}</b><br><small>${prompt?'read-only · revision pending':'status: unverified / manual_required'}</small></span><span class="v7-chip">${prompt?'CAT-'+(i+1):'AUDIT'}</span></div>`).join('')}</div></section>${v7Card('قانون اجرا','<p>محتوای واردشده untrusted است. هیچ script، skill یا plugin بدون review، scope و approval اجرا یا نصب نمی‌شود.</p><div class="v7-actions"><button class="btn btn--small btn--ghost" id="v7CatalogExport">Export catalog receipt</button></div>')}</div>`, prompt?'prompt-hub':'tools', prompt?'READ-ONLY / LOCAL':'AUDIT / UNVERIFIED'); $('#v7CatalogExport').onclick=()=>download('v7-catalog-receipt.json',JSON.stringify({kind,items,generatedAt:new Date().toISOString()},null,2),'application/json'); }
+  function verifiedMusicAudio(version) {
+    const e=version?.audioEvidence;
+    return !!(version && version.id && registrySafeUrl(version.url) && e && e.status==='verified' && /^[a-f0-9]{64}$/i.test(e.sha256||'') && e.verifiedAt && Number.isFinite(Date.parse(e.verifiedAt)) && e.provenance && typeof e.provenance==='string' && e.mimeType && /^audio\//i.test(e.mimeType));
+  }
+  function selectedMusicVersion(project) { const id=project.selectedFinalVersionId||project.approvedVersionId||null; return (project.versions||[]).find(v=>v && v.id===id)||null; }
+  function musicEvidenceGate(project, version) {
+    return !!(version && project.approvedVersionId===version.id && verifiedMusicAudio(version) && project.coverEvidence?.status==='verified' && /^[a-f0-9]{64}$/i.test(project.coverEvidence.sha256||'') && project.lyricsApproval?.status==='approved' && project.lyricsApproval?.sha256 && project.settingsEvidence?.status==='verified' && project.settingsEvidence?.sha256 && project.settings);
+  }
+  function musicVersionOptions(project) { return `<option value="">انتخاب صریح نسخه…</option>${(project.versions||[]).filter(v=>v&&v.id).map(v=>`<option value="${esc(v.id)}" ${(project.selectedFinalVersionId||project.approvedVersionId)===v.id?'selected':''}>${esc(v.title||v.id)} · ${esc(v.id)}</option>`).join('')}`; }
   function renderV7Studio(kind) {
     const music = kind === 'music';
     if (!music) { v7Shell('استودیوی فیلم','FILM STUDIO · PIPELINE','پروژه، موسیقی تأییدشده و storyboard باید با ID انتخاب شوند؛ OpenMontage در این محیط unverified است.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>برنامهٔ تولید و render</h3><div class="v7-form"><input class="input" id="v7StudioTitle" placeholder="عنوان پروژه…"><button class="btn btn--solid" id="v7StudioPrepare">آماده‌سازی بسته</button></div><div id="v7StudioResult" class="v7-empty" style="margin-top:12px">فقط prepare-only؛ نتیجهٔ بیرونی ساخته نمی‌شود.</div></section>${v7Card('وضعیت اتصال','<p><span class="v7-chip">OpenMontage: unverified</span></p><p>منبع‌های مجاز و فایل‌های انتخاب‌شده باید پیش از dispatch بازبینی شوند.</p>','v7-blocked')}</div>`,'film','PREPARE ONLY / BLOCKED'); $('#v7StudioPrepare').onclick=()=>{const t=$('#v7StudioTitle').value.trim()||'untitled';$('#v7StudioResult').textContent=`بستهٔ محلی برای «${t}» آماده شد؛ dispatch واقعی انجام نشده است.`;}; return; }
     const projects = visibleProjects().filter(p => p.specialtyId === 'music' && p.kind === 'music' && !p.sample).sort(byUpdated).slice(0,20);
-    const projectCards = projects.length ? projects.map(p => { const manual = Number.isFinite(p.manualProgress) ? p.manualProgress : (Number.isFinite(p.progress) ? p.progress : 0); const verified = Number.isFinite(p.verifiedProductionCompletion) ? p.verifiedProductionCompletion : null; const latest = (p.versions || []).slice(-1)[0]; const cover = registrySafeUrl(p.coverUrl || latest?.coverUrl); const audio = registrySafeUrl(p.approvedFinalAudio || p.latestAudio || latest?.url); return `<article class="music-card" data-music-card="${esc(p.id)}"><div class="music-card__art">${cover ? `<img src="${esc(cover)}" alt="کاور ${esc(p.title)}" loading="lazy">` : '<span>NO<br>ARTWORK</span>'}</div><div class="music-card__body"><div class="music-card__head"><div><h3>${esc(p.title)}</h3><small>${fa((p.versions || []).length)} نسخه · ${p.workflow === 'production_only' ? 'production-only' : 'full-songcraft'}</small></div><span class="v7-chip">${p.approved ? 'APPROVED' : 'REVIEW'}</span></div><div class="music-progress"><label>پیشرفت دستی <output data-progress-output="${esc(p.id)}">${fa(manual)}٪</output></label><input type="range" min="0" max="100" value="${manual}" data-manual-progress="${esc(p.id)}"><div class="music-progress__track"><i style="width:${manual}%"></i></div></div><div class="music-card__meta"><span>تکمیل تولید تأییدشده: <b>${verified == null ? 'نامشخص' : fa(verified)+'٪'}</b></span><span>قانون شاهد ۷۵٪: <b>${verified != null && verified >= 75 ? 'احراز شده' : 'شاهد کافی نیست'}</b></span></div><div class="music-card__actions">${audio ? `<a class="btn btn--small btn--solid" href="${esc(audio)}" target="_blank" rel="noopener">پخش نسخهٔ تأییدشده</a>` : '<span class="v7-chip">نسخهٔ صوتی تأییدشده ثبت نشده</span>'}<button class="btn btn--small btn--ghost" type="button" data-approve-music="${esc(p.id)}">${p.approved ? 'لغو تأیید' : 'تأیید نهایی'}</button></div></div></article>`; }).join('') : '<div class="v7-empty">هنوز پروژهٔ موسیقی واقعی ثبت نشده؛ داده‌های نمایشی عمداً در این کتابخانه نمایش داده نمی‌شوند.</div>';
+    const projectCards = projects.length ? projects.map(p => { const manual = Number.isFinite(p.manualProgress) ? p.manualProgress : 0; const version=selectedMusicVersion(p); const cover = registrySafeUrl(p.coverUrl || version?.coverUrl); const audioOK=verifiedMusicAudio(version); const evidenceGate=musicEvidenceGate(p,version); const verified=evidenceGate?75:null; const canApprove=audioOK&&!!p.selectedFinalVersionId; const approved=!!(p.approvedVersionId&&version&&p.approvedVersionId===version.id); return `<article class="music-card" data-music-card="${esc(p.id)}"><div class="music-card__art">${cover ? `<img src="${esc(cover)}" alt="کاور ${esc(p.title)}" loading="lazy">` : '<span>بدون کاور تأییدشده</span>'}</div><div class="music-card__body"><div class="music-card__head"><div><h3>${esc(p.title)}</h3><small>${fa((p.versions || []).length)} نسخه · ${p.workflow === 'production_only' ? 'production_only' : 'full_songcraft'}</small></div><span class="v7-chip">${approved ? 'نسخهٔ انتخابی تأییدشده' : 'نیازمند بازبینی'}</span></div><label class="music-version-label" for="musicVersion-${esc(p.id)}">نسخهٔ نهایی (انتخاب دستی، بدون انتخاب خودکار تازه‌ترین)</label><select class="select" id="musicVersion-${esc(p.id)}" data-select-music-version="${esc(p.id)}">${musicVersionOptions(p)}</select><div class="music-card__meta"><span>نسخهٔ انتخابی: <b>${version?esc(version.id):'انتخاب نشده'}</b></span><span>شاهد صوتی: <b>${audioOK?'checksum / provenance تأیید شده':'تأیید نشده'}</b></span></div><div class="music-progress"><label>پیشرفت دستی <output data-progress-output="${esc(p.id)}">${fa(manual)}٪</output></label><div class="music-progress__rail"><input class="music-progress__range" type="range" min="0" max="100" value="${manual}" data-manual-progress="${esc(p.id)}" aria-label="پیشرفت دستی ${esc(p.title)}" aria-orientation="vertical"><div class="music-progress__track" aria-hidden="true"><i style="height:${manual}%"></i></div><output class="music-progress__number">${fa(manual)}٪</output></div></div><div class="music-card__meta"><span>تکمیل تولید دارای شواهد: <b>${verified==null?'نامشخص':fa(verified)+'٪'}</b></span><span>قاعدهٔ ۷۵٪: <b>${evidenceGate?'احراز شده':'شاهد کامل/نسخهٔ تأییدشده موجود نیست'}</b></span></div><div class="music-card__actions">${audioOK?`<audio controls preload="none" src="${esc(registrySafeUrl(version.url))}" aria-label="پخش نسخه ${esc(version.id)}"></audio>`:'<span class="v7-chip">فایل صوتی قابل‌اعتبارسنجی برای این نسخه موجود نیست</span>'}<button class="btn btn--small btn--ghost" type="button" data-approve-music="${esc(p.id)}" ${!approved&&!canApprove?'disabled title="ابتدا نسخه‌ای با audio evidence، checksum و provenance انتخاب کنید"':''}>${approved?'لغو تأیید نسخه':'تأیید نسخهٔ انتخابی'}</button></div></div></article>`; }).join('') : '<div class="v7-empty">هنوز پروژهٔ موسیقی واقعی ثبت نشده؛ داده‌های نمایشی عمداً در این کتابخانه نمایش داده نمی‌شوند.</div>';
     v7Shell('استودیوی موسیقی','MUSIC STUDIO · LIBRARY','کتابخانهٔ واقعی آثار؛ artwork، audio و approval فقط وقتی نمایش داده می‌شوند که در registry وجود داشته باشند. درصد دستی با تکمیل تولید تأییدشده یکی نیست.',`<div class="music-studio"><section class="v7-card music-intake"><h3>New Music Project</h3><form id="musicProjectForm" class="v7-form"><input class="input" name="title" required maxlength="200" placeholder="عنوان اثر…"><select class="select" name="workflow"><option value="production_only">production-only</option><option value="full_songcraft">full-songcraft</option></select><button class="btn btn--solid" type="submit">ساخت intake</button></form><p class="v7-empty" id="musicIntakeResult">تولید Suno، provider و dispatch بیرونی در این صفحه فعال نیست.</p></section><section class="music-library"><div class="music-library__head"><h3>آخرین ${fa(projects.length)} پروژه</h3><span class="v7-chip">75% EVIDENCE RULE</span></div>${projectCards}</section></div>`,'music','LOCAL REGISTRY / PROVIDER BLOCKED');
     $('#musicProjectForm').addEventListener('submit', e => { e.preventDefault(); const f=new FormData(e.target), title=String(f.get('title')).trim(), at=new Date().toISOString(); const p={id:D.uid('prj'),slug:'',title,kind:'music',specialtyId:'music',assigneeId:'suno',status:'idea',priority:'normal',progress:0,manualProgress:0,verifiedProductionCompletion:null,workflow:f.get('workflow'),versions:[],sample:false,registryRecord:true,createdAt:at,updatedAt:at,source:'Music Studio intake',notes:'Evidence required before verified completion.'}; S.projects.unshift(p); save(); $('#musicIntakeResult').textContent=`intake محلی برای «${title}» ثبت شد؛ تولید بیرونی انجام نشده است.`; renderV7Studio('music'); toast('پروژهٔ موسیقی در registry محلی ثبت شد.','ok'); });
-    $$('[data-manual-progress]').forEach(input => input.addEventListener('input', () => { const p=projectById(input.dataset.manualProgress); if(!p)return; p.manualProgress=Number(input.value); p.updatedAt=new Date().toISOString(); const o=$(`[data-progress-output="${input.dataset.manualProgress}"]`), bar=input.parentElement.querySelector('.music-progress__track i'); if(o)o.textContent=fa(p.manualProgress)+'٪'; if(bar)bar.style.width=p.manualProgress+'%'; save(); }));
-    $$('[data-approve-music]').forEach(b => b.addEventListener('click', () => { const p=projectById(b.dataset.approveMusic); if(!p)return; p.approved=!p.approved; p.updatedAt=new Date().toISOString(); save(); renderV7Studio('music'); toast(p.approved?'تأیید نهایی محلی ثبت شد.':'تأیید نهایی لغو شد.','ok'); }));
+    $$('[data-select-music-version]').forEach(select=>select.addEventListener('change',()=>{const p=projectById(select.dataset.selectMusicVersion);if(!p)return;p.selectedFinalVersionId=select.value||null;p.updatedAt=new Date().toISOString();save();renderV7Studio('music');}));
+    $$('[data-manual-progress]').forEach(input => { input.addEventListener('input', () => { const p=projectById(input.dataset.manualProgress); if(!p)return; p.manualProgress=Number(input.value); const o=$(`[data-progress-output="${input.dataset.manualProgress}"]`), bar=input.parentElement.querySelector('.music-progress__track i'); if(o)o.textContent=fa(p.manualProgress)+'٪'; if(bar)bar.style.height=p.manualProgress+'%'; const n=input.parentElement.querySelector('.music-progress__number'); if(n)n.textContent=fa(p.manualProgress)+'٪'; save(); }); input.addEventListener('change',()=>{const p=projectById(input.dataset.manualProgress);if(!p)return;p.updatedAt=new Date().toISOString();p.manualProgressHistory=Array.isArray(p.manualProgressHistory)?p.manualProgressHistory:[];p.manualProgressHistory.push({value:p.manualProgress,at:new Date().toISOString(),source:'manual'});save();}); });
+    $$('[data-approve-music]').forEach(b => b.addEventListener('click', () => { const p=projectById(b.dataset.approveMusic); if(!p)return; if(p.approvedVersionId){p.approvedVersionId=null;p.approved=false;} else { const v=selectedMusicVersion(p); if(!v||!p.selectedFinalVersionId||!verifiedMusicAudio(v)){toast('تأیید مسدود شد؛ ابتدا یک نسخهٔ مشخص با فایل صوتی واقعی و شواهد checksum/provenance انتخاب کنید.','warn');return;} p.approvedVersionId=v.id;p.approved=true;p.approvalEvidence={versionId:v.id,source:'explicit-user-selection',approvedAt:new Date().toISOString(),audioSha256:v.audioEvidence.sha256}; } p.updatedAt=new Date().toISOString(); save(); renderV7Studio('music'); toast(p.approved?'همین نسخهٔ انتخابی تأیید شد؛ تولید بیرونی انجام نشد.':'تأیید نسخه لغو شد.','ok'); }));
   }
   function renderV7Connections() { v7Shell('اتصالات و کنترل','CONTROL GATEWAY · CONNECTIONS','نمایش صادقانهٔ boundaryها، emergency stop و اتصالاتی که هنوز health receipt معتبر ندارند.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>Capability matrix</h3><div class="v7-list">${[['Portal local state','ready_verified'],['Shared backend/auth','blocked'],['Suno external action','manual_required'],['Native Sara','separate repo / not live'],['Command bridge','separate client / receipt required']].map(x=>`<div class="v7-row"><b>${x[0]}</b><span class="v7-chip">${x[1]}</span></div>`).join('')}</div></section>${v7Card('Emergency stop','<p>توقف محلی برای صف candidate فعال است. توقف server-side تا زمان وجود backend قابل ادعا نیست.</p><button class="btn btn--small btn--ghost" id="v7ConnStop">فعال‌سازی توقف محلی</button>')}</div>`, 'connections', 'LOCAL POLICY / SERVER BLOCKED'); $('#v7ConnStop').onclick=()=>{const s=v7State();s.stop=true;saveV7(s);toast('توقف محلی فعال شد.','ok');}; }
 
@@ -1567,6 +1667,7 @@ function renderRegistry(selectedAgent = '') {
     render();
     initWeather();
     window.addEventListener('hashchange', render);
+    window.addEventListener('online', () => { if (location.hash.includes('dashboard')) syncServerTasks(); });
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {

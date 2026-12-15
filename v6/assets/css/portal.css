@@ -17,26 +17,26 @@
 }
 
 :root {
-  --bg: #05040b;
-  --bg-2: #0a0718;
-  --ink: #f4f0ff;
-  --muted: #a79fc4;
-  --muted-2: #7c7499;
-  --violet: #8b5cf6;
-  --violet-2: #c4b5fd;
-  --cyan: #22d3ee;
+  --bg: #040b15;
+  --bg-2: #071523;
+  --ink: #edf5ff;
+  --muted: #9eb4c8;
+  --muted-2: #718ba1;
+  --violet: #8776bf;
+  --violet-2: #b9ade5;
+  --cyan: #83c8ff;
   --pink: #e879f9;
-  --gold: #e8b867;
-  --gold-2: #ffe3a3;
-  --green: #34d399;
+  --gold: #d9b76a;
+  --gold-2: #f3d992;
+  --green: #13b88d;
   --red: #fb7185;
   --amber: #fbbf24;
-  --blue: #60a5fa;
+  --blue: #368fe0;
 
-  --panel: rgba(14, 11, 30, 0.66);
-  --panel-2: rgba(9, 7, 20, 0.82);
-  --line: rgba(178, 156, 255, 0.16);
-  --line-2: rgba(178, 156, 255, 0.28);
+  --panel: rgba(16, 38, 56, 0.78);
+  --panel-2: rgba(7, 21, 35, 0.9);
+  --line: rgba(131, 200, 255, 0.16);
+  --line-2: rgba(131, 200, 255, 0.28);
   --glass-top: rgba(255, 255, 255, 0.075);
 
   --radius: 20px;
@@ -1272,4 +1272,13 @@ body.route-home, body.route-dashboard { background:radial-gradient(circle at 50%
 .music-progress__track i { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,var(--blue),var(--green),var(--gold)); box-shadow:0 0 12px var(--green); transition:width .2s var(--ease); }
 .music-card__meta { display:flex; flex-wrap:wrap; gap:8px 18px; color:var(--muted); font-size:11px; } .music-card__meta b { color:var(--ink); }
 .music-card__actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.music-version-label { color:var(--muted); font-size:11px; }
+.music-progress__rail { position:relative; width:38px; height:142px; margin-inline-start:auto; }
+.music-progress__range { position:absolute; inset:0; z-index:2; width:38px !important; height:142px; margin:0; opacity:.86; accent-color:var(--green); cursor:ns-resize; writing-mode:vertical-lr; direction:rtl; touch-action:pan-x; }
+.music-progress__track { position:absolute; inset-block:4px; left:50%; width:8px; height:auto; overflow:hidden; transform:translateX(-50%); border:1px solid rgba(96,165,250,.28); background:linear-gradient(180deg,rgba(52,211,153,.14),rgba(96,165,250,.2)); box-shadow:inset 0 1px 5px rgba(0,0,0,.75),0 0 12px rgba(52,211,153,.12); }
+.music-progress__track i { position:absolute; inset-inline:0; bottom:0; width:100%; height:0; border-radius:99px; background:linear-gradient(0deg,var(--blue),var(--green),var(--gold)); box-shadow:0 0 12px var(--green); transition:height .2s var(--ease); }
+.music-progress__number { position:absolute; top:50%; right:calc(100% + 8px); transform:translateY(-50%); white-space:nowrap; }
+.task-sync-state { display:block; color:var(--amber) !important; white-space:normal; }
+.qtask__file { margin-inline-start:6px; padding:1px 5px; border:1px solid var(--line); border-radius:5px; background:rgba(96,165,250,.08); color:var(--blue); font-size:9px; }
+@media (max-width:600px) { .music-progress__rail { margin-inline-start:0; } .music-card__actions audio { width:100%; max-width:100%; } }
 @media (max-width:600px) { .music-card { grid-template-columns:1fr; } .music-card__art { min-height:170px; } .music-card__art img { min-height:170px; } .music-library__head { align-items:flex-start; flex-direction:column; } }
