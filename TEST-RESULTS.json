@@ -74,7 +74,7 @@
   ],
   "notes": "Synthetic test data only. No private data import, paid provider call, production deployment or main merge. The approved visual implementation is additive and the remaining provider/identity integration is explicitly incomplete.",
   "followup": {
-    "commit_pending": true,
+    "commit_pending": false,
     "features": [
       "separate cinematic landing",
       "operational dashboard route",
@@ -93,6 +93,7 @@
       "node --check server/index.js",
       "node server/test-quality-gate.js -> QUALITY_GATE_PASS",
       "git diff --check"
-    ]
+    ],
+    "commit": "6aba76ea414498e1d9e18fda915528503fd7437c"
   }
 }
