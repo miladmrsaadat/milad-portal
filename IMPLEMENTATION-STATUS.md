@@ -1,51 +1,52 @@
-# وضعیت پیاده‌سازی ادامهٔ V7 — ۱۶ دسامبر ۲۰۲۶
+# وضعیت پیاده‌سازی Music Studio V7 — Cover Art Lab و Astra
+
+تاریخ: ۱۶ دسامبر ۲۰۲۶
 
 ## مخزن و checkpoint
 
-- مخزن: `miladmrsaadat/milad-portal`
-- شاخه: `integration/manus-unified-v7`
-- HEAD بررسی‌شده در آغاز این ادامه: `05bea2d33b741fc6ffea8f5a5a9bdee082368ff7`. پس از fetch نهایی نیز `origin/integration/manus-unified-v7` به همین SHA اشاره می‌کرد.
-- checkpoint قدیمی V7 (`c43166e30997c8b6f02c7083499e0ba40f0c69d6`) در تاریخچه حفظ شده است.
-- پیاده‌سازی با commit `9608ae97a4dff9a61a1738a3f0fdeeed72ac17c2` push شد؛ fetch پس از push همان SHA را از remote تأیید کرد.
-- reset، force-push، merge به `main` و deployment انجام نشده‌اند.
+- مخزن: `miladmrsaadat/milad-portal`؛ remote: `origin`.
+- شاخه: `integration/manus-unified-v7`.
+- checkpoint `c43166e30997c8b6f02c7083499e0ba40f0c69d6` در تاریخچه حفظ شده است.
+- HEAD محلی و remote هنگام شروع این ادامه برابر `deae77dec080736b07ab33f37a17912a98a5bb55` بودند.
+- PR #7 باز و Draft است؛ merge به `main` انجام نشده است.
+- در این تغییر reset، force-push، deployment یا فراخوانی provider انجام نشد.
+
+## Cover Art Lab
+
+Cover Art Lab در Music Studio موجود پیاده شده و به مدل مرکزی Gateway متصل است. registryهای `coverAssets`، `coverCandidates` و `coverApplications` به همراه scope `music:covers` و OpenAPI routeها افزوده شده‌اند.
+
+**WORKING VERIFIED با آزمون synthetic:** رضایت فایل و project binding، upload خصوصی، بررسی نوع/امضای تصویر و decode کامل، history مرکزی، idempotency و revision، و چرخهٔ draft/candidate/approve/apply. ویرایش به candidate تازه با parent نیاز دارد. Apply نیازمند approval است و به‌صورت افزایشی pointer می‌سازد؛ `coverUrl` و رکورد/سابقهٔ قبلی overwrite نمی‌شوند. Replacement صریح است.
+
+**LOCAL TESTED:** prompt قابل ویرایش، helper محلی، Fast/Standard/Max، نسبت‌های 1:1/9:16/16:9، چهار reference دارای role، consent، گالری و entry pointهای Music Studio/song card/audio handoff/registry در پنج viewport. screenshotها در `reports/cover-art-lab/` هستند.
+
+**MOCK / UNAVAILABLE:** Suno provider وصل نیست؛ تولید/ویرایش واقعی، sync کتابخانه، دریافت اعتبار و اتصال account unavailable است. `providerRequestSent=false` و شمار درخواست زنده صفر باقی ماندند.
+
+**BLOCKED / MANUAL REQUIRED:** اتصال Suno نیازمند connector و schema/runtime واقعی و مجوز حساب است. هویت production، TLS و storage پایدار نیز در این محیط محلی اعتبارسنجی نشدند.
 
 ## Astra Audio Intelligence
 
-پنل در Music Studio موجود Portal V7 قرار دارد. اصل و candidate، پخش A/B، waveform و marker، رضایت‌ها، mode، estimate/budget، checklist هویت، Smart Cover، history و export در همان workspace هستند.
+قابلیت Astra که در commitهای قبلی همین شاخه اضافه شد، در regression `node server/test-audio-intelligence.js` دوباره گذشت. adapter و gateway آن synthetic/mock بودند؛ inference زنده، موسیقی واقعی و Suno dispatch اجرا نشدند. segment slicing/dispatch، Work/Codex result import و storage production همچنان مسدودند؛ جزئیات تاریخی در گزارش‌ها و `TEST-RESULTS.json` حفظ شده‌اند.
 
-**WORKING VERIFIED در قرارداد و آزمون محلی:** Gateway نسخهٔ صوت را به شناسهٔ پایدار پروژه و نسخه bind می‌کند، SHA-256 می‌سازد و asset را در runtime خصوصی immutable نگه می‌دارد. signature/MIME، اندازه، metadata با `ffprobe`، scope، revision، idempotency و رضایت ذخیره‌سازی بررسی می‌شوند. OpenAPI نسخهٔ ۲.۱ routeهای audio را دارد.
+## آزمون‌های اجراشده در این ادامه
 
-**WORKING VERIFIED در adapter mock:** Responses payload دارای `input_audio` و `file_id` است. پس از پاسخ، فایل موقت provider باید حذف شود. شکست حذف، پاسخ upload نامعتبر و outcome مبهم به‌صورت fail-closed ثبت می‌شوند؛ نتیجه در حالت cleanup نامطمئن verified نمی‌شود و retry خودکار ندارد. مصرف درخواست Responses برای پاسخ دریافت‌شده یا outcome نامعلوم ثبت می‌شود.
+- `node server/test-cover-art.js` → PASS؛ workflow، امنیت upload و transitionها؛ provider calls = 0.
+- `COVER_ART_SCREENSHOT_DIR=/home/ubuntu/work/portal-v7-worktree/reports/cover-art-lab node server/test-cover-art-responsive.js` → PASS در پنج viewport و بدون overflow؛ درخواست Suno = 0.
+- `node server/test-audio-intelligence.js` → `AUDIO_INTELLIGENCE_TEST_PASS`.
+- `node server/test-quality-gate.js` → `QUALITY_GATE_PASS` با ۱۵ regression.
+- `node --check` روی فایل‌های سرور و رابط، و `git diff --check` → PASS.
 
-**CONSENT:** رضایت ذخیره‌سازی کمتر از پنج دقیقه و مقید به پروژه، نسخه، نام و اندازهٔ فایل است. رضایت انتقال و هزینه جداگانه، تازه و مقید به asset/checksum/budget است. تغییر فایل یا بودجه رضایت قبلی را باطل می‌کند و پس از هر تلاش provider مصرف می‌شود.
+نتایج دقیق machine-readable در [`TEST-RESULTS.json`](TEST-RESULTS.json) ثبت شده‌اند.
 
-**ASTRA SMART COVER:** plan مرحله‌ای، کوچک‌ترین روش اصلاح، حفظ متن فارسی/تنظیمات و workflow mode را ثبت می‌کند. بودجه پیش‌فرض حداکثر یک generation است؛ در این runtime مصرف صفر است. Suno dispatch مسدود و انتخاب نسخهٔ نهایی صریح است.
+## وضعیت پذیرش
 
-**MOCK:** فایل WAV سکوت مصنوعی و fetchهای provider فقط در آزمون استفاده شدند. mock به‌صراحت `nativeListening=false`، صفر finding و صفر generation دارد.
-
-**BLOCKED:** direct live به credential اختصاصی و policy مجاز نیاز دارد. upload provider نامعلوم نیازمند بررسی دستی حریم خصوصی است. dispatch چندقطعه‌ای، Work/Codex import، Suno runtime schema/dispatcher، DSP مستقل و قابلیت‌های Max Mode/slider تأیید نشده‌اند. API زنده یا موسیقی واقعی ارسال نشد.
-
-## آزمون‌ها
-
-- `node server/test-audio-intelligence.js` → `AUDIO_INTELLIGENCE_TEST_PASS`؛ synthetic/mock شامل cleanup ناموفق، malformed output، upload receipt نامعلوم، ثبت مصرف Responses، consent نامعتبر/منقضی، عدم تطابق checksum/budget، idempotency و منع auto-approval.
-- `node server/test-quality-gate.js` → `QUALITY_GATE_PASS`؛ ۱۵ regression V7.
-- `server/test-audio-responsive.js` → `ASTRA_RESPONSIVE_PASS`؛ Chromium 156 در پنج viewport و regression lifecycle رضایت.
-- Syntax checks و `git diff --check` گذشتند.
-- جزئیات machine-readable در `TEST-RESULTS.json` است. این ادامه suite کامل task/calendar یا device QA را دوباره اجرا نکرد.
-
-## وضعیت محدوده‌ها
-
-| محدوده | وضعیت | شواهد/محدودیت |
+| محدوده | وضعیت | شواهد/مرز |
 |---|---|---|
-| Astra payload و Gateway | LOCAL TESTED / MOCK | synthetic file و fetch mock؛ بدون API یا فایل واقعی. |
-| Music Studio panel | LOCAL TESTED محدود | route موجود، consent lifecycle و پنج viewport؛ نه device QA و نه تأیید تجربهٔ کامل. |
-| Direct Astra زنده | BLOCKED | credential/policy واقعی نصب یا فعال نشد. |
-| Multi-segment live dispatch | BLOCKED | فقط طرح segment/offset؛ slicing و timestamp rebasing نداریم. |
-| Work/Codex و Suno | MANUAL REQUIRED / BLOCKED | handoff دستی ارجاعی است؛ result import/schema/dispatcher در دسترس نیست. |
-| انتخاب نهایی و قانون ۷۵٪ | MANUAL REQUIRED | candidate واقعی وجود ندارد؛ هیچ نسخه‌ای تأیید نشد. |
-| Visual lock کل V7 | NOT ACCEPTED | پنل پنج viewport را گذراند؛ compositionهای مرجع و sign-off مالک انجام نشدند. |
-| Task/calendar regressionهای قبلی | PRIOR CHECKPOINT PASS | quality gate فعلی گذشت؛ E2E این ادامه دوباره اجرا نشد. |
-| Sara، Mission Builder، Prompt Hub، Tool Center، Film، Command و دادهٔ خصوصی | NOT_RUN / BLOCKED | خارج از تغییر فعلی. |
-| پرداخت، انتشار و merge | DISABLED | هیچ‌یک انجام نشدند. |
+| مدل و API مرکزی Cover Art | LOCAL TESTED / SYNTHETIC | suite API؛ داده و فایل ساختگی؛ asset خصوصی. |
+| workflow و UI در Music Studio | LOCAL TESTED | پنج viewport؛ screenshotها در مخزن. |
+| Suno generation/edit/library/credits | UNAVAILABLE / BLOCKED | اتصال وجود ندارد؛ هیچ درخواست یا مصرفی انجام نشده است. |
+| Astra Audio regression | LOCAL TESTED / MOCK | suite گذشت؛ بدون provider call زنده. |
+| Visual Lock کل Portal V7 | NOT ACCEPTED | این screenshotها فقط پنل Cover Art را پوشش می‌دهند؛ comparison/sign-off مالک انجام نشده است. |
+| Production identity/TLS/storage | NOT RUN | خارج از runtime محلی. |
+| Merge، deployment و پرداخت | DISABLED / NOT DONE | هیچ‌کدام انجام نشده‌اند. |
 
-موانع عملیاتی در `REMAINING-TASKS.md` و دستور ادامه در `NEXT-AGENT-HANDOFF.md` آمده‌اند.
+برای blockers و اقدام مالک به [`REMAINING-TASKS.md`](REMAINING-TASKS.md) و برای بررسی بصری به [`VISUAL-COMPLIANCE.md`](VISUAL-COMPLIANCE.md) مراجعه شود.

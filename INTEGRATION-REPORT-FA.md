@@ -1,80 +1,67 @@
-# گزارش یکپارچهٔ ادامهٔ V7 و Astra Audio Intelligence
+# گزارش ادغام Cover Art Lab در Music Studio موجود Portal V7
 
 تاریخ: ۱۶ دسامبر ۲۰۲۶
 
-## نتیجه
+Cover Art Lab به Music Studio موجود Portal V7 اضافه شد و داده‌های کاور را در registry مرکزی پروژه نگه می‌دارد. آزمون API و UI با دادهٔ synthetic/mock گذشت. Suno در این نشست متصل نیست؛ تولید، ویرایش provider، sync کتابخانه و اعتبار واقعی ناموجود یا unavailable باقی مانده‌اند.
 
-GPT-6.3 Astra Audio Intelligence به Music Studio موجود در `milad-portal` افزوده شد. کد Gateway و adapter، payload native `input_audio` را می‌سازند و با synthetic/mock آزموده شده‌اند. هیچ API زنده، انتقال موسیقی واقعی، تولید Suno، deployment یا merge انجام نشد. direct provider زنده، اجرای چندقطعه‌ای، Work/Codex result import، Suno runtime schema و visual acceptance کلی همچنان مسدود یا اجرا‌نشده‌اند.
-
-## مخزن و checkpoint
+## مخزن و شاخه
 
 - مخزن: `miladmrsaadat/milad-portal`
+- remote: `origin` → `https://github.com/miladmrsaadat/milad-portal.git`
 - شاخه: `integration/manus-unified-v7`
-- HEAD پایهٔ این ادامه: `05bea2d33b741fc6ffea8f5a5a9bdee082368ff7`؛ fetch نهایی نشان داد remote در همان SHA است.
-- checkpoint پیشین `c43166e30997c8b6f02c7083499e0ba40f0c69d6` در تاریخچه حفظ شده است.
-- commit پیاده‌سازی `9608ae97a4dff9a61a1738a3f0fdeeed72ac17c2` به همین شاخه push شد؛ fetch پس از push برابر بودن SHA محلی و remote را تأیید کرد.
-- reset، force-push، merge به `main` و انتشار عمومی انجام نشدند.
+- checkpoint مورد درخواست (`c43166e30997c8b6f02c7083499e0ba40f0c69d6`) در تاریخچهٔ شاخه است.
+- پیش از این تغییر، HEAD محلی و remote برابر `deae77dec080736b07ab33f37a17912a98a5bb55` بود.
+- PR موجود [#7](https://github.com/miladmrsaadat/milad-portal/pull/7) باز و Draft است و به `main` اشاره می‌کند. این کار merge نشده است.
+- reset، force-push، deployment و merge به `main` انجام نشد.
 
-## پیاده‌سازی
+## یکپارچگی و مدل داده
 
-`server/audio-intelligence.js` محدودیت فایل، تشخیص container، تخمین هزینه، طرح segment/offset، native payload، schema و binding نتیجه را تعریف می‌کند. `server/openai-astra-audio.js` با Files/Responses API سازگار است و Responses را با `input_audio` و `file_id` می‌سازد؛ شبکهٔ provider فقط mock شده است.
+رابط در Music Studio موجود قرار دارد. دکمهٔ **New Cover** از Music Studio، کارت آهنگ، پنل handoff صوت و registry پروژهٔ موسیقی در دسترس است. گالری داخلی تاریخچهٔ draftها و candidateها را نشان می‌دهد.
 
-Gateway در `server/index.js` scope، storage رضایت‌محور، SHA-256، asset immutable، history، idempotency، revision، audit و OpenAPI نسخهٔ ۲.۱ را پیاده می‌کند. مصرف درخواست Responses در پاسخ دریافت‌شده یا outcome نامعلوم ثبت می‌شود. حذف فایل راه‌دور شرط verified شدن تحلیل است. شکست DELETE یا پاسخ upload نامعلوم به review دستی می‌رود و retry خودکار ممنوع است.
+سرور scope مستقل `music:covers` و مسیرهای API برای capabilities، ثبت asset، draft/candidate، تأیید و apply دارد. `coverAssets`، `coverCandidates` و `coverApplications` در مدل مرکزی نگهداری می‌شوند. metadata وضعیت، prompt اصلی و بهبودیافته، mode، نسبت تصویر، نوع کار، referenceها، timestampها، منبع، وضعیت sync و شناسهٔ آهنگ/کاور را در بر می‌گیرد.
 
-در پنل، consent ذخیره‌سازی برای project/version/name/size و consentهای انتقال/پرداخت برای project/version/asset/checksum/budget bind شده‌اند. رضایت‌ها کمتر از پنج دقیقه اعتبار دارند. تغییر فایل، نسخه، پروژه یا budget آن‌ها را باطل می‌کند. رضایت provider پس از هر تلاش مصرف می‌شود.
+چرخهٔ `Draft → Candidate → Approved → Applied` با revision و idempotency کنترل می‌شود. ویرایش، candidate تازه با parent می‌سازد و اصل را overwrite نمی‌کند. Apply فقط پس از تأیید انجام می‌شود؛ تغییر آهنگ یک pointer افزایشی می‌سازد و `coverUrl` و سابقهٔ قبلی را دست‌نخورده می‌گذارد. جایگزینی کاور جاری نیازمند شناسهٔ صریح همان کاور است.
 
-ASTRA SMART COVER در مراحل A–G plan می‌سازد. روش اصلاح کمینه و حفظ هویت/متن مصوب در plan ثبت می‌شود. سقف پیش‌فرض یک generation است؛ مصرف صفر است و مرحلهٔ Suno در `blocked/manual_required` می‌ماند. candidate یا نسخه‌ای خودکار تأیید نمی‌شود.
+رابط prompt قابل ویرایش و helper محلی دارد. انتخاب‌ها شامل Fast، Standard و Max، نسبت‌های 1:1، 9:16 و 16:9 و حداکثر چهار reference دارای role هستند. upload فقط پس از رضایت ذخیره‌سازی و اتصال به پروژهٔ canonical پذیرفته می‌شود. آزمون، MIME/signature و extension را بررسی کرد، تصویر را با `ffprobe`/`ffmpeg` decode کرد و asset خصوصی را با مجوز `0600` نگه داشت.
 
-## پذیرش و شواهد
+## وضعیت اتصال Suno
 
-| وضعیت | محدوده و شواهد |
+رابط connection، provider/MCP، وضعیت sync و زمان آخرین sync را نشان می‌دهد. شمار اعتبار واقعی در دسترس نیست و با `null`/«ناموجود» نمایش داده می‌شود. تولید، ویرایش provider و library sync روی `not_connected` / `unavailable` باقی می‌مانند. دادهٔ واردشده به‌صورت دستی نیز ادعای تأیید Suno ندارد. هیچ درخواست Suno، انتقال فایل خصوصی یا مصرف اعتباری انجام نشد.
+
+کنترل‌های mode، نسبت تصویر، تعداد referenceها، prompt helper و edit غیرمخرب با قابلیت‌های مستندشدهٔ Suno Visuals هم‌راستا هستند [1] [2]. اتصال MCP نیازمند اتصال و تأیید حساب کاربر در یک assistant پشتیبانی‌شده است [3]. جزئیات و مراجع در [یادداشت بررسی قابلیت Suno](v6/docs/SUNO-VISUALS-CAPABILITY-VERIFICATION.md) آمده است.
+
+## آزمون و شواهد
+
+| آزمون | نتیجه |
 |---|---|
-| **WORKING VERIFIED** | قرارداد payload `input_audio`; binding project/version/asset/SHA/schema؛ محدودیت‌ها؛ routes و schema در OpenAPI؛ storage و idempotency در Gateway محلی. |
-| **LOCAL TESTED** | syntax، `git diff --check`، synthetic audio suite، quality gate پانزده‌تایی و مرورگر Chromium پنج viewport با consent regression. |
-| **MOCK** | سه درخواست Files/Responses/Delete و پاسخ mock با `nativeListening=false`؛ provider call زنده صفر. |
-| **BLOCKED** | direct provider، dispatch multi-segment، Suno schema/entitlement، Work/Codex result import، production auth/storage/TLS. |
-| **MANUAL REQUIRED** | بازبینی حریم خصوصی برای upload نامعلوم؛ انتخاب نهایی audio؛ انتقال دستی بدون پیوست صوتی؛ generation تنها پس از مجوز مستقل و capability واقعی. |
-| **NOT_RUN** | تحلیل صوت واقعی، تلفظ/وزن فارسی، DSP مستقل، Suno generation و مقایسه candidate، round-trip handoff هشت‌بخشی، visual comparison/sign-off، accessibility/device QA. |
+| `node server/test-cover-art.js` | PASS؛ scope/auth، رضایت، decode تصویر، binding پروژه، چهار role مرجع، mode/ratio، revision/idempotency، وضعیت‌ها، apply و replacement، حفظ سابقه، مجوز asset `0600` و صفر provider call. |
+| `COVER_ART_SCREENSHOT_DIR=reports/cover-art-lab node server/test-cover-art-responsive.js` | PASS در `1920×1080`، `1440×900`، `1080×1920`، `390×844` و `360×800`؛ overflow صفر و درخواست Suno صفر. |
+| `node server/test-audio-intelligence.js` | `AUDIO_INTELLIGENCE_TEST_PASS`؛ regression قابلیت Astra موجود. |
+| `node server/test-quality-gate.js` | `QUALITY_GATE_PASS`؛ ۱۵ کنترل موجود V7. |
+| `node --check` برای فایل‌های Backend و UI، و `git diff --check` | PASS. |
 
-## آزمون‌های اجراشده
+Screenshotها با fixture رابط synthetic ساخته شده‌اند و بخشی از شواهد UI هستند. در این شاخه ثبت می‌شوند:
 
-```bash
-node --check server/index.js
-node --check server/openai-astra-audio.js
-node --check server/audio-intelligence.js
-node --check server/test-audio-intelligence.js
-node --check server/test-audio-responsive.js
-node --check v6/assets/js/app.js
-node server/test-audio-intelligence.js
-node server/test-quality-gate.js
-PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=/home/ubuntu/screenshots node server/test-audio-responsive.js
-git diff --check
-```
+- [1920×1080](reports/cover-art-lab/COVER-ART-LAB-1920x1080.png)
+- [1440×900](reports/cover-art-lab/COVER-ART-LAB-1440x900.png)
+- [1080×1920](reports/cover-art-lab/COVER-ART-LAB-1080x1920.png)
+- [390×844](reports/cover-art-lab/COVER-ART-LAB-390x844.png)
+- [360×800](reports/cover-art-lab/COVER-ART-LAB-360x800.png)
 
-نتیجه‌ها: `AUDIO_INTELLIGENCE_TEST_PASS`، `QUALITY_GATE_PASS` با ۱۵ regression و `ASTRA_RESPONSIVE_PASS` در پنج viewport. مرورگر همچنین نشان داد consent ذخیره‌سازی با تعویض فایل باطل می‌شود و provider consent بدون asset پذیرفته نمی‌شود. backend regressionها timestamp نامعتبر/منقضی، checksum/budget نامنطبق، cleanup ناموفق، پاسخ malformed، upload receipt نامعلوم و ثبت شمار درخواست Responses را پوشش می‌دهند.
+## محدودهٔ پذیرش و blockers
 
-fixture، WAV سکوت یک‌ثانیه‌ای بود. mock listening یا کیفیت موسیقی را نمی‌سنجد. preview/runtime موقت پس از اجرا پاک می‌شود. screenshotها در `/home/ubuntu/screenshots/` خارج Git باقی می‌مانند.
+**LOCAL TESTED:** registry، API و مسیر draft تا apply در runtime محلی synthetic؛ رابط در پنج viewport؛ آزمون‌های بالا.
 
-## محدودیت و ریسک
+**MOCK / UNAVAILABLE:** Suno provider، production connection، تولید و ویرایش واقعی، library sync و balance اعتبار.
 
-- credential اختصاصی و policy live تنظیم نشده‌اند؛ هیچ API زنده فراخوانی نشد.
-- upload موفق بدون receipt خوانا نمی‌تواند از راه دور حذف شود؛ رسید آن `unknown_after_upload` می‌ماند، نیاز به privacy review دارد و retry نمی‌شود.
-- تابع segment فقط برنامه‌ریزی می‌کند؛ slicing و offset rebasing وجود ندارد.
-- estimate هزینه جایگزین صورتحساب واقعی نیست؛ usage token/cost زنده در دسترس نیست.
-- storage preview محلی، هویت production، TLS و cross-device دسترسی را اثبات نمی‌کند.
-- visual کلی V7 همچنان `NOT ACCEPTED` است. پنج viewport فقط overflow پنل Astra را آزموده‌اند.
+**MANUAL REQUIRED:** اتصال حساب مجاز Suno و آزمون زنده فقط پس از فراهم‌شدن connector/runtime واقعی و مجوز مستقل مالک.
 
-## اجرا و بازگشت
+**NOT ACCEPTED در سطح کل V7:** screenshotهای این گزارش فقط پنل Cover Art را نشان می‌دهند. آن‌ها مقایسهٔ چهار composition مصوب، accessibility/device QA، performance کل Portal یا sign-off بصری مالک را ثابت نمی‌کنند. وضعیت کلی Visual Lock همچنان `NOT ACCEPTED` است.
 
-آزمون‌های صوتی و quality gate از ریشهٔ مخزن اجرا می‌شوند. برای responsive، preview development با `NODE_ENV=development`، `MILAD_V7_MODE=synthetic`، `MILAD_SYNTHETIC_TOKEN` تصادفی، `MILAD_RUNTIME_DIR` موقت و پورت آزاد لازم است. synthetic auth بیرون این حالت فعال نیست.
+هویت production، storage پایدار و TLS نیز در این اجرای محلی ارزیابی نشدند. جزئیات اقدام‌های بعدی در [فهرست blockers](REMAINING-TASKS.md) آمده است.
 
-برای بازگشت تغییرهای این ادامه فقط commit آن را در شاخهٔ integration revert کنید. reset یا force-push نکنید. فایل‌های صوتی خصوصی و screenshotها وارد Git نشده‌اند.
+## References
 
-## اقدام بعدی مالک
-
-۱. هویت، storage خصوصی پایدار و retention را پیش از استفاده از فایل واقعی تأیید کند.
-۲. multi-segment slicing/offset rebasing را با mock و fixture طولانی بیازماید.
-۳. Work/Codex result import و handoff هشت‌بخشی را round-trip کند.
-۴. Suno را فقط پس از schema/runtime و مجوز واقعی وصل کند؛ بودجهٔ یک درخواست پیش‌فرض را رعایت کند.
-۵. version نهایی را صریح انتخاب کند؛ قانون ۷۵٪ فقط با شواهد رسمی اعمال شود.
-۶. comparison چهار composition، accessibility/device QA و sign-off بصری را مستقل انجام دهد.
+[1]: https://help.suno.com/en/articles/14661313 "Suno image creation, settings, prompts, references, and editing"
+[2]: https://help.suno.com/en/articles/14661121 "Suno Visuals overview and library"
+[3]: https://help.suno.com/en/articles/14551425 "Suno MCP setup"

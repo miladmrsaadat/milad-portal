@@ -1532,6 +1532,7 @@ function renderRegistry(selectedAgent = '') {
     list.sort(sort==='created'?(a,b)=>ts(b)-ts(a):sort==='progress'?(a,b)=>(b.progress??-1)-(a.progress??-1):byUpdated);
     $('#rgcount').textContent=fa(list.length)+' مورد';
     $('#rgcards').innerHTML=list.length?list.map(registryCard).join(''):'<p class="empty">موردی پیدا نشد.</p>';
+    $$('#rgcards .registry-card').forEach((card,index)=>{const project=list[index];if(project?.specialtyId!=='music'||project?.kind!=='music')return;const actions=card.lastElementChild;if(!actions)return;const button=document.createElement('button');button.type='button';button.className='btn btn--small btn--solid';button.textContent='New Cover';button.addEventListener('click',()=>window.PortalCoverArtLab?.open(project.id));actions.prepend(button);});
     list.filter(p=>p.screenshot).forEach(p=>loadShot(p.id));
     $('[data-registry-cover]').forEach(btn=>btn.addEventListener('click',()=>{const url=registrySafeUrl(btn.dataset.registryCover);if(!url)return;const img=document.createElement('img');img.alt='کاور ثبت‌شده';img.referrerPolicy='no-referrer';img.style.cssText='width:100%;height:90px;object-fit:contain;background:#10121b;border-radius:8px';img.src=url;btn.replaceWith(img);},{once:true}));
   };
@@ -1571,9 +1572,17 @@ function renderRegistry(selectedAgent = '') {
       const projects = visibleProjects().filter(p => p.specialtyId === 'music' && p.kind === 'music' && !p.sample).sort(byUpdated).slice(0,20);
       const host = $('.v7-surface'); const container = document.createElement('div'); container.innerHTML = audioIntelMarkup(projects);
       const panel = container.firstElementChild; if (panel) host.append(panel);
+      const audioHeader = $('.audio-intel__head', host);
+      if (audioHeader && projects.length) { const coverEntry = document.createElement('button'); coverEntry.type = 'button'; coverEntry.className = 'btn btn--small btn--solid'; coverEntry.dataset.coverOpen = musicAudioIntel.projectId || projects[0].id; coverEntry.textContent = 'New Cover'; audioHeader.append(coverEntry); }
+      if (window.PortalCoverArtLab) {
+        const coverContainer = document.createElement('div'); coverContainer.innerHTML = window.PortalCoverArtLab.render(projects);
+        const coverPanel = coverContainer.firstElementChild; if (coverPanel) host.append(coverPanel);
+        window.PortalCoverArtLab.bind(projects, { v7Api, v7Fetch, ensureCanonicalMusicProject, download, renderMusic: () => renderV7Studio('music') });
+      }
       $$('.music-card').forEach(card => {
         const project = projectById(card.dataset.musicCard); if (!project) return;
         const actions = document.createElement('div'); actions.className = 'music-card__actions audio-intel__card-actions';
+        const coverButton = document.createElement('button'); coverButton.type = 'button'; coverButton.className = 'btn btn--small btn--solid'; coverButton.dataset.coverOpen = project.id; coverButton.textContent = 'New Cover'; actions.append(coverButton);
         const versions = (project.versions || []).filter(v => v && v.id);
         (versions.length ? versions : [{ id: '', title: 'انتخاب فایل صوتی' }]).forEach(version => {
           const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn--small btn--ghost';
@@ -1587,6 +1596,7 @@ function renderRegistry(selectedAgent = '') {
         musicAudioIntel.asset = null; musicAudioIntel.analysis = null; musicAudioIntel.historyLoadedFor = '';
         renderV7Studio('music'); $('#astraAudioPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }));
+      $$('[data-cover-open]', host).forEach(button => button.addEventListener('click', () => window.PortalCoverArtLab?.open(button.dataset.coverOpen)));
       wireAudioIntel(projects);
     }
   }

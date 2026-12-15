@@ -2,171 +2,151 @@
   "date": "2026-12-16",
   "language": "fa",
   "repository": "miladmrsaadat/milad-portal",
+  "remote": "origin=https://github.com/miladmrsaadat/milad-portal.git",
   "branch": "integration/manus-unified-v7",
-  "reviewedBaseCommit": "05bea2d33b741fc6ffea8f5a5a9bdee082368ff7",
-  "testedImplementationCommit": "9608ae97a4dff9a61a1738a3f0fdeeed72ac17c2",
+  "verifiedCheckpoint": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
+  "testedBaseCommit": "deae77dec080736b07ab33f37a17912a98a5bb55",
+  "pullRequest": {
+    "number": 7,
+    "url": "https://github.com/miladmrsaadat/milad-portal/pull/7",
+    "state": "OPEN",
+    "draft": true,
+    "base": "main",
+    "merged": false
+  },
   "environment": {
-    "runtime": "Node.js standard-library server",
-    "browser": "Headless Chromium 156 over CDP; temporary local synthetic preview",
-    "testData": "1-second synthetic silent WAV; no private music fixture",
-    "providerNetwork": "No live provider request; Astra adapter uses mocked fetch"
+    "runtime": "Node.js local synthetic Gateway",
+    "browser": "Headless Chromium over CDP",
+    "testData": "Synthetic projects and generated PNG fixtures; no private music or image data",
+    "providerNetwork": "No live Suno, Astra, or other provider request",
+    "providerCalls": 0
   },
   "passed": [
     {
-      "name": "syntax-and-whitespace",
+      "name": "cover-art-api-and-workflow",
       "status": "PASS",
-      "commands": [
-        "node --check server/index.js",
-        "node --check server/openai-astra-audio.js",
-        "node --check server/audio-intelligence.js",
-        "node --check server/test-audio-intelligence.js",
-        "node --check server/test-audio-responsive.js",
-        "node --check v6/assets/js/app.js",
-        "git diff --check"
-      ],
-      "result": "NODE_SYNTAX_PASS; DIFF_CHECK_PASS"
-    },
-    {
-      "name": "backend-quality-gate",
-      "status": "PASS",
-      "command": "node server/test-quality-gate.js",
-      "result": "QUALITY_GATE_PASS",
+      "command": "node server/test-cover-art.js",
       "checks": [
-        "negative-auth", "scope-auth", "schema-validation", "concurrent-writes",
-        "payload-bound-idempotency", "stable-task-id", "task-openapi-contract",
-        "explicit-project-reconciliation", "unassigned-calendar-task", "task-restart-persistence",
-        "restart-persistence", "backup-recovery", "corruption-fail-closed", "emergency-stop",
-        "synthetic-auth-production-disabled"
-      ]
-    },
-    {
-      "name": "astra-audio-contract-and-gateway",
-      "status": "PASS",
-      "command": "node server/test-audio-intelligence.js",
-      "result": "AUDIO_INTELLIGENCE_TEST_PASS",
-      "checks": [
-        "synthetic WAV creation and signature/MIME/extension checks",
-        "unsupported model, empty audio, malformed format and file-size limits",
-        "native Responses payload contains input_audio and file_id",
-        "15-minute segment plan preserves offsets 0 and 900 seconds within decoded-byte limit",
-        "analysis schema version and project/version/asset/SHA binding",
-        "analysis JSON round trip preserves evidence and timestamps",
-        "Persian lyric/style/workflow fields survive Smart Cover JSON round trip",
-        "OpenAPI route and analysis mode enum",
-        "private file mode 0600, checksum, read-back and upload idempotency",
-        "storage consent freshness and binding to project/version/filename/size",
-        "missing consent, changed size, unsupported format and missing audio are rejected",
-        "mock receipt explicitly marks nativeListening false and findings empty",
-        "analysis idempotent replay and no automatic final approval",
-        "Smart Cover budget one, usage zero and finalVersionSelected false",
-        "provider consent rejects invalid/stale timestamps and mismatched asset checksum or budget",
-        "Responses request accounting treats received/ambiguous responses as used and upload-only ambiguity as not used",
-        "malformed Responses output retains outcome and prohibits retry",
-        "provider file deletion failure cannot produce verified analysis and routes to manual review",
-        "malformed upload receipt is unknown_after_upload, cleanup unknown, retry prohibited"
+        "authentication and music:covers service scope",
+        "central OpenAPI routes and provider capability state",
+        "explicit storage consent, project binding and private asset mode 0600",
+        "MIME, signature, extension, dimensions and full image decode; truncated PNG rejected",
+        "Fast/Standard/Max modes; 1:1, 9:16 and 16:9 ratios",
+        "maximum four references with roles",
+        "draft/candidate/approved/applied transitions and edit parent requirement",
+        "revision conflict and payload-bound idempotency",
+        "apply requires approval; additive song pointer preserves prior cover and history",
+        "replacement requires explicit current-cover ID",
+        "live provider request count remains zero"
       ],
-      "adapter": {
-        "mockedRequests": 3,
-        "requests": ["Files upload", "Responses create with input_audio", "Files delete"],
-        "cleanupCompleteOnSuccessFixture": true,
-        "cleanupFailureFailsClosed": true,
-        "liveProviderCalls": 0
-      },
-      "gateway": {
-        "syntheticFixture": true,
-        "analysisStatus": "mock",
-        "nativeListening": false,
-        "generationRequestsUsed": 0,
+      "result": {
+        "status": "PASS",
+        "candidateStatuses": ["draft", "applied", "applied"],
+        "references": 4,
+        "applications": 2,
+        "privateAssetMode": "0600",
         "providerCalls": 0
       }
     },
     {
-      "name": "music-studio-audio-browser-smoke",
-      "status": "LOCAL TESTED LIMITED",
-      "checks": [
-        "Astra panel rendered inside existing #/music route",
-        "synthetic storage consent and temporary private fixture flow exercised",
-        "mock analysis notice truthfully states that no listening occurred",
-        "ASTRA SMART COVER saved with dispatch blocked/manual_required",
-        "A/B player alignment and JSON/Markdown report bindings smoke-tested",
-        "storage consent is cleared after source file changes",
-        "provider consent cannot be set without an asset",
-        "no live provider request, real music transfer or generation"
-      ],
-      "sideEffects": "Temporary preview runtime and synthetic fixture removed; screenshots are local and untracked."
-    },
-    {
-      "name": "astra-responsive-browser-regression",
+      "name": "cover-art-ui-responsive",
       "status": "PASS",
-      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=/home/ubuntu/screenshots node server/test-audio-responsive.js",
-      "result": "ASTRA_RESPONSIVE_PASS",
-      "browser": "Headless Chromium 156 over CDP; local synthetic preview only",
+      "command": "COVER_ART_SCREENSHOT_DIR=/home/ubuntu/work/portal-v7-worktree/reports/cover-art-lab node server/test-cover-art-responsive.js",
       "checks": [
-        "1920x1080: panel within viewport; no document or panel horizontal overflow",
-        "1440x900: panel within viewport; no document or panel horizontal overflow",
-        "1080x1920: panel within viewport; no document or panel horizontal overflow",
-        "390x844: panel within viewport; no document or panel horizontal overflow",
-        "360x800: panel within viewport; no document or panel horizontal overflow",
-        "storage consent initially accepts a selected local fixture and clears on file change",
-        "provider consent without selected asset is rejected"
+        "Music Studio and Cover Art Lab render in the existing Portal route",
+        "local prompt helper includes edited prompt fields",
+        "song-card and audio-handoff New Cover entry points exist",
+        "clicking song-card New Cover selects the canonical synthetic project",
+        "clicking audio-handoff New Cover selects the canonical synthetic project",
+        "no document/panel horizontal overflow",
+        "provider badge explicitly says offline/not connected",
+        "zero Suno network requests"
       ],
-      "screenshots": {
-        "storedInGit": false,
-        "localDirectory": "/home/ubuntu/screenshots",
-        "files": [
-          "ASTRA-panel-1920x1080.png",
-          "ASTRA-panel-1440x900.png",
-          "ASTRA-panel-1080x1920.png",
-          "ASTRA-panel-390x844.png",
-          "ASTRA-panel-360x800.png"
-        ],
-        "scope": "Local-only preview screenshots; no audio bytes or private music fixture are embedded."
-      }
+      "viewports": [
+        {"size": "1920x1080", "status": "PASS", "panelWidth": 1048, "horizontalOverflow": false, "sunoRequests": 0, "screenshot": "reports/cover-art-lab/COVER-ART-LAB-1920x1080.png"},
+        {"size": "1440x900", "status": "PASS", "panelWidth": 1048, "horizontalOverflow": false, "sunoRequests": 0, "screenshot": "reports/cover-art-lab/COVER-ART-LAB-1440x900.png"},
+        {"size": "1080x1920", "status": "PASS", "panelWidth": 786, "horizontalOverflow": false, "sunoRequests": 0, "screenshot": "reports/cover-art-lab/COVER-ART-LAB-1080x1920.png"},
+        {"size": "390x844", "status": "PASS", "panelWidth": 346, "horizontalOverflow": false, "sunoRequests": 0, "screenshot": "reports/cover-art-lab/COVER-ART-LAB-390x844.png"},
+        {"size": "360x800", "status": "PASS", "panelWidth": 316, "horizontalOverflow": false, "sunoRequests": 0, "screenshot": "reports/cover-art-lab/COVER-ART-LAB-360x800.png"}
+      ],
+      "screenshotsInGit": true
     },
     {
-      "name": "browser-task-creation-e2e-prior-checkpoint",
-      "status": "PASS — PRIOR V7 CHECKPOINT",
-      "result": "Calendar and Quick Capture created synthetic tasks persisted by server with stable IDs, due date and no default assignee.",
-      "rerunThisContinuation": false
+      "name": "astra-audio-regression",
+      "status": "PASS",
+      "command": "node server/test-audio-intelligence.js",
+      "result": "AUDIO_INTELLIGENCE_TEST_PASS",
+      "checks": [
+        "native input_audio contract in mocked adapter",
+        "synthetic audio upload, scope, consent and idempotency",
+        "cleanup and malformed response fail-closed behavior",
+        "zero live provider calls and zero generation requests"
+      ]
+    },
+    {
+      "name": "v7-quality-gate",
+      "status": "PASS",
+      "command": "node server/test-quality-gate.js",
+      "result": "QUALITY_GATE_PASS",
+      "checks": [
+        "negative-auth",
+        "scope-auth",
+        "schema-validation",
+        "concurrent-writes",
+        "payload-bound-idempotency",
+        "stable-task-id",
+        "task-openapi-contract",
+        "explicit-project-reconciliation",
+        "unassigned-calendar-task",
+        "task-restart-persistence",
+        "restart-persistence",
+        "backup-recovery",
+        "corruption-fail-closed",
+        "emergency-stop",
+        "synthetic-auth-production-disabled"
+      ]
+    },
+    {
+      "name": "syntax-and-diff-check",
+      "status": "PASS",
+      "commands": [
+        "node --check server/index.js",
+        "node --check server/cover-art.js",
+        "node --check server/cover-art-api.js",
+        "node --check server/test-cover-art.js",
+        "node --check server/test-cover-art-responsive.js",
+        "node --check v6/assets/js/app.js",
+        "node --check v6/assets/js/cover-art-lab.js",
+        "git diff --check"
+      ]
     }
   ],
-  "mock": [
-    "OpenAI Files/Responses adapter exercised only with mocked fetch",
-    "Gateway mock analysis has no audible findings and is not native listening",
-    "UI mock/history and Smart Cover use synthetic silent fixture only"
-  ],
   "blocked": [
-    "Long-audio segment plan exists, but live multi-segment slicing/dispatch and timestamp rebasing are not implemented.",
-    "Direct Astra requires dedicated server credential and explicit live policy; neither was used.",
-    "Suno MCP schema, account entitlement and generation dispatcher unavailable; no request sent.",
-    "Work/Codex result import is not implemented; manual package is reference-only and does not attach audio bytes.",
-    "Production identity, TLS and durable private storage were not validated by this local run.",
-    "A provider upload with an unreadable receipt requires manual privacy review; remote deletion cannot be confirmed."
+    "Suno MCP/provider is not connected; live image generation/edit, Visuals library sync, and real credit balances are unavailable.",
+    "Production identity, TLS, durable private storage, retention and cross-device access were not validated in this local synthetic run.",
+    "Global V7 visual lock and owner sign-off remain not accepted; this run covers only the Cover Art Lab panel."
   ],
   "manual_required": [
-    "Owner must explicitly select any final audio version; this test selected none.",
-    "Provider transfer, paid inference or corrective generation requires separate authorization and current server capability.",
-    "Review unknown provider upload outcome before any further operation; do not auto-retry."
+    "Connect an authorized Suno account and approve a live provider operation only when the connector/runtime and explicit authorization are available.",
+    "Complete owner visual sign-off and accessibility/device QA for the complete Portal V7, separate from this panel smoke."
   ],
   "not_run": [
-    "Astra live inference, real audio quality and Persian pronunciation/meter/rhyme analysis",
-    "live multi-segment dispatch and provider timestamp validation across boundaries",
-    "Suno MCP, v6.1 entitlement, Max Mode, paid generation and candidate comparison",
-    "SUNO PRODUCTION HANDOFF v1.0 full eight-section export/import round trip",
-    "Work/Codex result import and independent DSP measurements",
-    "keyboard, touch, screen reader, reduced motion, full visual reference comparison and owner sign-off",
-    "restart/reload and cross-client sync for the new audio feature",
-    "Sara, Mission Builder, Prompt Hub, Tool Center, Film Studio, OpenMontage and native Command regression suites"
+    "Live Suno generation/edit/library sync, credit balance lookup, paid calls, or private-file transfer",
+    "Production identity/TLS/storage validation and cross-client synchronization",
+    "Full Portal V7 composition comparison, global accessibility/device QA and owner sign-off",
+    "Audio live inference, real music analysis and Persian pronunciation/DSP evaluation",
+    "Task/calendar two-client offline recovery and native Sara/Film/Command suites not required by this Cover Art change"
   ],
   "safety": {
     "paid_provider_calls": false,
     "suno_generation_requests": 0,
+    "provider_calls": 0,
     "public_deployment": false,
     "main_merge": false,
     "private_music_uploaded": false,
     "private_data_committed": false,
-    "external_audio_transfer": false,
-    "automatic_retry_after_ambiguous_provider_outcome": false,
-    "screenshots_committed": false
+    "external_media_transfer": false,
+    "force_push": false,
+    "screenshots_in_git": true
   }
 }

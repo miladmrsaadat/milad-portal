@@ -7,6 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const Audio = require('./audio-intelligence');
+const { createCoverArtApi } = require('./cover-art-api');
 const { runAstraAudioAnalysis } = require('./openai-astra-audio');
 
 const PORT = Number(process.env.PORT || 4173);
@@ -18,6 +19,7 @@ const DB_FILE = path.join(RUNTIME, 'v7-db.json');
 const BACKUP_FILE = path.join(RUNTIME, 'v7-db.json.bak');
 const AUDIT_FILE = path.join(RUNTIME, 'audit.jsonl');
 const AUDIO_DIR = path.join(RUNTIME, 'audio-assets');
+const COVER_DIR = path.join(RUNTIME, 'cover-assets');
 const MAX_BODY = 2 * 1024 * 1024;
 const SYNTHETIC_MODE = process.env.MILAD_V7_MODE === 'synthetic' && process.env.NODE_ENV === 'development';
 const SYNTHETIC_TOKEN = process.env.MILAD_SYNTHETIC_TOKEN || '';
@@ -26,14 +28,14 @@ const OWNER_TOKEN = process.env.MILAD_OWNER_TOKEN || '';
 let writeTail = Promise.resolve();
 
 const SCHEMA = 'milad-v7-server/2';
-const SCOPES = Object.freeze({ read: 'registry:read', write: 'registry:write', mission: 'missions:write', stop: 'gateway:stop', audio: 'audio:analyze' });
+const SCOPES = Object.freeze({ read: 'registry:read', write: 'registry:write', mission: 'missions:write', stop: 'gateway:stop', audio: 'audio:analyze', covers: 'music:covers' });
 
 function now() { return new Date().toISOString(); }
 function id(prefix) { return `${prefix}_${crypto.randomUUID()}`; }
 function canonical(value) { return JSON.stringify(value); }
 function sha(value) { return crypto.createHash('sha256').update(typeof value === 'string' ? value : canonical(value)).digest('hex'); }
-function emptyDb() { return { schema: SCHEMA, revision: 0, projects: [], tasks: [], projectAliases: {}, missions: [], receipts: [], audioAssets: [], audioAnalyses: [], audioOperations: [], smartCoverPlans: [], idempotency: {}, emergencyStop: false }; }
-function normalizeDb(db) { if (!Array.isArray(db.tasks)) db.tasks = []; if (!Array.isArray(db.audioAssets)) db.audioAssets = []; if (!Array.isArray(db.audioAnalyses)) db.audioAnalyses = []; if (!Array.isArray(db.audioOperations)) db.audioOperations = []; if (!Array.isArray(db.smartCoverPlans)) db.smartCoverPlans = []; if (!db.projectAliases || typeof db.projectAliases !== 'object' || Array.isArray(db.projectAliases)) db.projectAliases = {}; return db; }
+function emptyDb() { return { schema: SCHEMA, revision: 0, projects: [], tasks: [], projectAliases: {}, missions: [], receipts: [], audioAssets: [], audioAnalyses: [], audioOperations: [], smartCoverPlans: [], coverAssets: [], coverCandidates: [], coverApplications: [], idempotency: {}, emergencyStop: false }; }
+function normalizeDb(db) { if (!Array.isArray(db.tasks)) db.tasks = []; if (!Array.isArray(db.audioAssets)) db.audioAssets = []; if (!Array.isArray(db.audioAnalyses)) db.audioAnalyses = []; if (!Array.isArray(db.audioOperations)) db.audioOperations = []; if (!Array.isArray(db.smartCoverPlans)) db.smartCoverPlans = []; if (!Array.isArray(db.coverAssets)) db.coverAssets = []; if (!Array.isArray(db.coverCandidates)) db.coverCandidates = []; if (!Array.isArray(db.coverApplications)) db.coverApplications = []; if (!db.projectAliases || typeof db.projectAliases !== 'object' || Array.isArray(db.projectAliases)) db.projectAliases = {}; return db; }
 function error(code, message, status = 400, details = {}) { const e = new Error(message); e.code = code; e.status = status; e.details = details; return e; }
 function apiError(res, e) { return json(res, e.status || 500, { error: e.code || 'internal_error', message: e.status ? e.message : 'Internal server error', ...(e.details || {}) }); }
 function json(res, status, value, headers = {}) { const body = JSON.stringify(value); res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }); res.end(body); }
@@ -93,8 +95,8 @@ function bearer(req) { const raw = req.headers.authorization || ''; return raw.s
 function authenticate(req, res) {
   if (req.url.startsWith('/api/v1/openapi.json') || req.url.startsWith('/api/v1/health')) return { id: 'anonymous', role: 'anonymous', scopes: [] };
   const token = bearer(req);
-  if (SYNTHETIC_MODE && SYNTHETIC_TOKEN && secureEqual(token, SYNTHETIC_TOKEN)) return { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio], synthetic: true };
-  if (!SYNTHETIC_MODE && OWNER_TOKEN && secureEqual(token, OWNER_TOKEN)) return { id: 'configured-owner', role: 'owner', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio], synthetic: false };
+  if (SYNTHETIC_MODE && SYNTHETIC_TOKEN && secureEqual(token, SYNTHETIC_TOKEN)) return { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers], synthetic: true };
+  if (!SYNTHETIC_MODE && OWNER_TOKEN && secureEqual(token, OWNER_TOKEN)) return { id: 'configured-owner', role: 'owner', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers], synthetic: false };
   if (!SYNTHETIC_MODE && REAL_TOKEN && secureEqual(token, REAL_TOKEN)) return { id: 'configured-service', role: 'service', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission], synthetic: false };
   json(res, 401, { error: 'unauthorized', message: 'A configured authorization token is required.' }); return null;
 }
@@ -355,17 +357,20 @@ async function createSmartCoverPlan(req, res, user) {
     const r = receipt(x.db, { id: id('op'), type: 'music.astra-smart-cover.prepare' }, { planId: stored.id, projectId: stored.projectId, audioVersionId: stored.audioVersionId, sourceSha256: stored.sourceSha256, dispatch: 'manual_required', generationRequestsUsed: 0 }, 'prepared');
     const response = { plan: stored, receipt: r, revision: x.db.revision };
     saveIdempotency(x.db, key, input, response); audit('music.astra_smart_cover_prepared', { actor: user.id, planId: stored.id, projectId: stored.projectId, audioVersionId: stored.audioVersionId, sourceSha256: stored.sourceSha256, generationDispatch: 'manual_required' });
-    persistDb(x.db); return { response, status: 201 };
+  persistDb(x.db); return { response, status: 201 };
   });
   return json(res, result.status, result.response);
 }
+
+const coverArtApi = createCoverArtApi({ COVER_DIR, loadDb, withWriteLock, requireScope, SCOPES, requireIdempotency, expectedRevision, idempotent, saveIdempotency, receipt, persistDb, audit, now, id, json, error, safeId, readJsonBody });
 
 async function api(req, res) {
   const url = new URL(req.url, `http://${HOST}:${PORT}`); const p = url.pathname;
   if (p === '/api/v1/openapi.json' && req.method === 'GET') return json(res, 200, openapi);
   if (p === '/api/v1/health' && req.method === 'GET') { try { const x = loadDb(); return json(res, 200, { ok: true, schema: x.db.schema, revision: x.db.revision, emergencyStop: x.db.emergencyStop, storageRecovered: x.recovered, serverTime: now() }); } catch (e) { return apiError(res, e); } }
-  if (p === '/api/v1/auth/session' && req.method === 'POST') { if (!SYNTHETIC_MODE || !SYNTHETIC_TOKEN) throw error('auth_not_configured', 'Synthetic sessions are disabled. Configure explicit development mode for tests.', 503); const input = await readJsonBody(req); if (input.purpose !== 'automated-test' || req.headers['x-milad-synthetic'] !== '1') throw error('synthetic_auth_proof_required', 'Synthetic authentication requires an explicit test proof header and purpose.', 401); return json(res, 200, { token: SYNTHETIC_TOKEN, user: { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio] }, expiresIn: 900, synthetic: true }); }
+  if (p === '/api/v1/auth/session' && req.method === 'POST') { if (!SYNTHETIC_MODE || !SYNTHETIC_TOKEN) throw error('auth_not_configured', 'Synthetic sessions are disabled. Configure explicit development mode for tests.', 503); const input = await readJsonBody(req); if (input.purpose !== 'automated-test' || req.headers['x-milad-synthetic'] !== '1') throw error('synthetic_auth_proof_required', 'Synthetic authentication requires an explicit test proof header and purpose.', 401); return json(res, 200, { token: SYNTHETIC_TOKEN, user: { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers] }, expiresIn: 900, synthetic: true }); }
   const user = authenticate(req, res); if (!user) return;
+  if (p.startsWith('/api/v1/music/covers')) { const handled = await coverArtApi.handle(req, res, user, p, url); if (handled) return; }
   if (p === '/api/v1/music/audio/capabilities' && req.method === 'GET') { requireScope(user, SCOPES.audio); return json(res, 200, audioProviderConfiguration()); }
   if (p === '/api/v1/music/audio/assets' && req.method === 'POST') return createAudioAsset(req, res, user);
   if (p === '/api/v1/music/audio/assets' && req.method === 'GET') { requireScope(user, SCOPES.audio); const x = loadDb(); const projectId = url.searchParams.get('projectId') ? safeId(url.searchParams.get('projectId'), 'projectId') : null; return json(res, 200, { revision: x.db.revision, assets: x.db.audioAssets.filter(a => !projectId || a.projectId === projectId) }); }
@@ -418,8 +423,9 @@ openapi.components.schemas.TaskCreate = { type: 'object', required: ['title', 'e
 openapi.paths['/api/v1/tasks'] = { get: { responses: { '200': { description: 'Persistent shared task registry' }, '401': errorResponses['401'], '403': errorResponses['403'] } }, post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/TaskCreate' } } } }, responses: { '201': { description: 'Task plus receipt' }, ...errorResponses } } };
 openapi.paths['/api/v1/project-aliases'] = { post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['localProjectId','projectId','expectedRevision'], properties: { localProjectId: { type: 'string' }, projectId: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 0 } } } } } }, responses: { '201': { description: 'Explicit project ID reconciliation receipt' }, ...errorResponses } } };
 openapi.paths['/api/v1/gateway/emergency-stop'].post.security = [{ ownerBearer: [] }];
-openapi.info.version = '2.1.0';
+openapi.info.version = '2.2.0';
 openapi.info.description += ' Music audio capabilities, immutable private audio assets, scoped analysis records and prepare-only ASTRA SMART COVER are included; live provider execution remains opt-in and separately authorized.';
+openapi.info.description += ' Cover Art Lab uses the central project registry, private consent-bound image storage, append-only approval/application receipts and an explicitly disconnected Suno Visuals provider; it exposes no generation endpoint.';
 openapi.components.schemas.AudioAnalysisRequest = {
   type: 'object', required: ['projectId', 'audioVersionId', 'assetId', 'mode', 'expectedRevision'],
   properties: {
@@ -466,6 +472,32 @@ openapi.paths['/api/v1/music/audio/smart-cover-plans'] = {
     responses: { '201': { description: 'Prepared workflow and manual_required receipt; no generation sent' }, ...errorResponses },
   },
 };
+
+openapi.components.schemas.CoverCandidate = {
+  type: 'object', required: ['projectId', 'songId', 'prompt', 'mode', 'aspectRatio', 'generationType', 'expectedRevision'],
+  properties: {
+    projectId: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$' }, songId: { type: 'string', description: 'Must equal the canonical music project ID.' }, audioVersionId: { type: 'string', nullable: true }, title: { type: 'string', maxLength: 200 },
+    prompt: { type: 'string', maxLength: 4000 }, refinedPrompt: { type: 'string', maxLength: 4000 }, promptParts: { type: 'object' }, mode: { type: 'string', enum: ['Fast', 'Standard', 'Max'] }, aspectRatio: { type: 'string', enum: ['1:1', '9:16', '16:9'] }, generationType: { type: 'string', enum: ['new', 'edit', 'song-context', 'reference-based'] },
+    references: { type: 'array', maxItems: 4, items: { type: 'object', required: ['assetId', 'role'], properties: { assetId: { type: 'string' }, role: { type: 'string', enum: ['subject', 'style', 'color_lighting', 'composition'] } } } }, coverAssetId: { type: 'string', nullable: true }, parentCoverId: { type: 'string', nullable: true }, importedFrom: { type: 'string', enum: ['suno-visuals'], nullable: true }, notes: { type: 'string', maxLength: 1200 }, expectedRevision: { type: 'integer', minimum: 0 },
+  },
+};
+openapi.components.schemas.CoverAsset = { type: 'object', required: ['id', 'projectId', 'assetKind', 'sourceSha256', 'sizeBytes', 'mimeType', 'immutable'], properties: { id: { type: 'string' }, projectId: { type: 'string' }, assetKind: { type: 'string', enum: ['reference', 'candidate'] }, sourceSha256: { type: 'string', pattern: '^[a-f0-9]{64}$' }, sizeBytes: { type: 'integer', maximum: 15728640 }, mimeType: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/webp'] }, immutable: { type: 'boolean', enum: [true] }, contentPath: { type: 'string' } } };
+openapi.paths['/api/v1/music/covers/capabilities'] = { get: { description: 'Reports local capabilities; does not probe or call Suno. Credit balances remain unavailable until connection.', responses: { '200': { description: 'Disconnected provider, verified image modes/ratios/references and unavailable credit balances' }, '401': errorResponses['401'], '403': errorResponses['403'] } } };
+openapi.paths['/api/v1/music/covers'] = {
+  get: { parameters: [{ in: 'query', name: 'projectId', required: false, schema: { type: 'string' } }], responses: { '200': { description: 'Central cover candidates, assets, and application history' }, '401': errorResponses['401'], '403': errorResponses['403'] } },
+  post: { description: 'Creates a local draft or records an already-uploaded private manual candidate; never generates or dispatches to Suno.', parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/CoverCandidate' } } } }, responses: { '201': { description: 'Central cover record and audit receipt' }, ...errorResponses } },
+};
+openapi.paths['/api/v1/music/covers/assets'] = {
+  get: { parameters: [{ in: 'query', name: 'projectId', required: false, schema: { type: 'string' } }], responses: { '200': { description: 'Private project-bound cover image metadata' }, '401': errorResponses['401'], '403': errorResponses['403'] } },
+  post: { description: 'Consent-bound private Portal storage only; images are not sent to Suno.', parameters: [
+    { in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }, { in: 'header', name: 'X-Cover-Project-ID', required: true, schema: { type: 'string' } }, { in: 'header', name: 'X-Cover-Asset-Kind', required: true, schema: { type: 'string', enum: ['reference', 'candidate'] } },
+    { in: 'header', name: 'X-Expected-Revision', required: true, schema: { type: 'integer', minimum: 0 } }, { in: 'header', name: 'X-Cover-Local-Consent', required: true, schema: { type: 'string', enum: ['yes'] } }, { in: 'header', name: 'X-Cover-Storage-Consent-At', required: true, schema: { type: 'string', format: 'date-time' } }, { in: 'header', name: 'X-Cover-Storage-Consent-Project-ID', required: true, schema: { type: 'string' } }, { in: 'header', name: 'X-Cover-Storage-Consent-Filename', required: true, schema: { type: 'string', maxLength: 180 } }, { in: 'header', name: 'X-Cover-Storage-Consent-Size-Bytes', required: true, schema: { type: 'integer', minimum: 1, maximum: 15728640 } }, { in: 'header', name: 'X-Cover-Filename', required: true, schema: { type: 'string', maxLength: 180 } }, { in: 'header', name: 'X-Cover-Mime-Type', required: true, schema: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/webp'] } },
+  ], requestBody: { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } }, responses: { '201': { description: 'Immutable private image asset and storage receipt' }, '413': { description: '15 MiB limit exceeded' }, ...errorResponses } },
+};
+openapi.paths['/api/v1/music/covers/assets/{assetId}/content'] = { get: { parameters: [{ in: 'path', name: 'assetId', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Private image bytes; requires music:covers scope' }, '401': errorResponses['401'], '403': errorResponses['403'], '404': { description: 'Asset or bytes missing' } } } };
+openapi.paths['/api/v1/music/covers/{coverId}'] = { patch: { description: 'Updates drafts only. Candidate images and approved/applied records are immutable; create an edit child instead.', parameters: [{ in: 'path', name: 'coverId', required: true, schema: { type: 'string' } }, { in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['expectedRevision'], properties: { expectedRevision: { type: 'integer', minimum: 0 }, prompt: { type: 'string', maxLength: 4000 }, refinedPrompt: { type: 'string', maxLength: 4000 }, promptParts: { type: 'object' }, mode: { type: 'string', enum: ['Fast', 'Standard', 'Max'] }, aspectRatio: { type: 'string', enum: ['1:1', '9:16', '16:9'] }, generationType: { type: 'string', enum: ['new', 'edit', 'song-context', 'reference-based'] }, references: { type: 'array', maxItems: 4 } } } } } }, responses: { '200': { description: 'Updated draft and revision receipt' }, ...errorResponses } } };
+openapi.paths['/api/v1/music/covers/{coverId}/approve'] = { post: { description: 'Explicitly approves a candidate with a private imported image.', parameters: [{ in: 'path', name: 'coverId', required: true, schema: { type: 'string' } }, { in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['expectedRevision'], properties: { expectedRevision: { type: 'integer', minimum: 0 } } } } } }, responses: { '200': { description: 'Approved candidate and receipt' }, ...errorResponses } } };
+openapi.paths['/api/v1/music/covers/{coverId}/apply'] = { post: { description: 'Applies only approved candidates to their bound song; an existing cover requires explicit replacement ID and prior application history is retained.', parameters: [{ in: 'path', name: 'coverId', required: true, schema: { type: 'string' } }, { in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['expectedRevision'], properties: { expectedRevision: { type: 'integer', minimum: 0 }, replaceCurrentCoverId: { type: 'string' } } } } } }, responses: { '200': { description: 'Application event and receipt' }, ...errorResponses } } };
 
 
 function start() { const server = http.createServer((req, res) => { if ((req.url || '').startsWith('/api/')) return api(req, res).catch(e => apiError(res, e)); return serveStatic(req, res); }); server.listen(PORT, HOST, () => console.log(`Milad V7 server listening at http://${HOST}:${PORT}`)); return server; }

@@ -1,45 +1,44 @@
-# Handoff — ادامهٔ V7 و ادغام Astra
+# Handoff — Cover Art Lab در Portal V7
 
-کار در مخزن `miladmrsaadat/milad-portal` و شاخهٔ `integration/manus-unified-v7` ادامه یافته است. پایهٔ محلی و remote در fetch نهایی پیش از تغییر `05bea2d33b741fc6ffea8f5a5a9bdee082368ff7` بودند. commit پیاده‌سازی `9608ae97a4dff9a61a1738a3f0fdeeed72ac17c2` به شاخه push شد و fetch پس از push آن را در remote تأیید کرد. برای تغییرهای بعدی پیش از کار `git fetch` و `git rev-parse HEAD`/`git ls-remote origin refs/heads/integration/manus-unified-v7` اجرا کنید؛ reset/force-push نکنید.
+ادغام Cover Art Lab در مخزن `miladmrsaadat/milad-portal` و شاخهٔ `integration/manus-unified-v7` انجام شده است. پیش از تغییر، HEAD محلی و remote برابر `deae77dec080736b07ab33f37a17912a98a5bb55` بود. checkpoint مورد درخواست `c43166e30997c8b6f02c7083499e0ba40f0c69d6` در تاریخچهٔ شاخه حفظ شده است. remote با `origin` تنظیم شده است.
 
-## فایل‌های Astra
+PR موجود [#7](https://github.com/miladmrsaadat/milad-portal/pull/7) باز و Draft است. شاخهٔ مقصد آن `main` است؛ merge نکنید. تاریخچه را reset یا force-push نکنید. برای کار بعدی ابتدا `git fetch origin`، `git status --short --branch` و `git ls-remote origin refs/heads/integration/manus-unified-v7` را بررسی کنید.
 
-- `server/audio-intelligence.js`: limits، تشخیص container، segment offsets، estimate، native payload، schema/binding و Smart Cover plan.
-- `server/openai-astra-audio.js`: Files/Responses adapter؛ فقط mock شده. DELETE ناموفق یا upload receipt نامعتبر به‌صورت fail-closed و بدون retry خودکار ثبت می‌شود.
-- `server/index.js`: audio scope، storage رضایت‌محور، asset خصوصی immutable، SHA-256، audit/history، idempotency، consent binding، Responses request accounting و OpenAPI.
-- `server/test-audio-intelligence.js`: synthetic/mock contract، consent mismatch، invalid/stale timestamps، cleanup ناموفق، malformed output/upload receipt و usage accounting.
-- `server/test-audio-responsive.js`: Chromium/CDP پنج viewport و consent lifecycle؛ screenshotها اختیاری و خارج Git هستند.
-- `v6/assets/js/app.js` و `v6/assets/css/portal.css`: پنل داخل Music Studio موجود و استایل با tokenهای V7.
-- `v6/docs/AUDIO-ASTRA-INTEGRATION.md` و گزارش‌های ریشه قرارداد، نتایج و blockers را توضیح می‌دهند.
+## فایل‌های Cover Art
 
-## آزمون نهایی
+- `server/cover-art.js`: قرارداد داده، modeها، نسبت‌ها، reference roles و اعتبارسنجی تصویر.
+- `server/cover-art-api.js`: capabilities، upload رضایت‌محور، draft/candidate، approval، apply و history.
+- `server/index.js`: scope `music:covers`، routeها، registry مرکزی و OpenAPI.
+- `server/test-cover-art.js`: suite synthetic برای auth، consent، validation، workflow، versioning، idempotency و عدم فراخوانی provider.
+- `server/test-cover-art-responsive.js`: مرورگر headless پنج viewport و screenshot.
+- `v6/assets/js/cover-art-lab.js`: پنل Cover Art، prompt/helper، گالری و کنترل‌های workflow.
+- `v6/assets/js/app.js`, `v6/assets/css/portal.css`, `v6/index.html`: اتصال پنل و entry pointهای Music Studio، song card، audio handoff، registry و ترتیب script.
+- `v6/docs/SUNO-VISUALS-CAPABILITY-VERIFICATION.md`: مرز اتصال Suno و منابع رسمی.
+- screenshotها: `reports/cover-art-lab/COVER-ART-LAB-*.png`.
+
+مدل داده در registry مرکزی شامل `coverAssets`، `coverCandidates` و `coverApplications` است. Apply فقط پس از تأیید انجام می‌شود و pointer افزایشی `coverArtCoverId` می‌سازد. ویرایش candidate تازه می‌سازد و اصل را overwrite نمی‌کند. تصویرهای واردشده پس از رضایت صریح، بررسی decode و اتصال به پروژهٔ canonical ذخیره می‌شوند.
+
+## آزمون‌های موفق
 
 ```bash
-node --check server/index.js
-node --check server/openai-astra-audio.js
-node --check server/audio-intelligence.js
-node --check server/test-audio-intelligence.js
-node --check server/test-audio-responsive.js
-node --check v6/assets/js/app.js
+node server/test-cover-art.js
+COVER_ART_SCREENSHOT_DIR=/home/ubuntu/work/portal-v7-worktree/reports/cover-art-lab node server/test-cover-art-responsive.js
 node server/test-audio-intelligence.js
 node server/test-quality-gate.js
-PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=/home/ubuntu/screenshots node server/test-audio-responsive.js
+node --check server/index.js
+node --check server/cover-art.js
+node --check server/cover-art-api.js
+node --check server/test-cover-art.js
+node --check server/test-cover-art-responsive.js
+node --check v6/assets/js/app.js
+node --check v6/assets/js/cover-art-lab.js
 git diff --check
 ```
 
-نتایج: `AUDIO_INTELLIGENCE_TEST_PASS`، `QUALITY_GATE_PASS` با ۱۵ regression و `ASTRA_RESPONSIVE_PASS` در `1920×1080`، `1440×900`، `1080×1920`، `390×844` و `360×800`. regression مرورگر تعویض فایل را پس از consent storage انجام داد و رد provider consent بدون asset را بررسی کرد.
+خروجی‌ها: `cover-art-lab PASS`، `cover-art-ui-responsive PASS` در `1920×1080`، `1440×900`، `1080×1920`، `390×844` و `360×800`، `AUDIO_INTELLIGENCE_TEST_PASS` و `QUALITY_GATE_PASS`. UI در هر viewport overflow افقی نداشت؛ تعداد درخواست Suno صفر بود.
 
-## محدودیت‌ها
+## محدودیت‌ها و ادامهٔ مجاز
 
-- هیچ درخواست زندهٔ Astra، انتقال صوت خصوصی، پرداخت یا Suno generation انجام ندهید.
-- multi-segment dispatch، Work/Codex result import و Suno MCP runtime schema موجود نیستند.
-- `unknown_after_upload` نیازمند privacy review است؛ فایل ممکن است remote مانده باشد. خودکار retry نکنید.
-- WAV آزمون سکوت مصنوعی است؛ quality/Persian/DSP را اثبات نمی‌کند.
-- visual lock کل V7، reference comparison، accessibility/device QA و sign-off مالک همچنان `NOT ACCEPTED` هستند.
-- production auth/storage/TLS، retention و cross-device access تأیید نشده‌اند.
+Suno MCP/provider به این نشست وصل نیست. generation/edit واقعی، sync کتابخانه و balance اعتبار unavailable هستند. هیچ درخواست provider، پرداخت، انتقال موسیقی خصوصی، deployment یا merge انجام نشده است. اتصال واقعی فقط پس از فراهم‌شدن connector/runtime و مجوز مستقل حساب مجاز است.
 
-## Preview و rollback
-
-برای responsive preview از development-only synthetic mode، token تصادفی و runtime مسیر موقت استفاده کنید. پس از اجرا preview را متوقف و runtime را پاک کنید. Screenshotها در `/home/ubuntu/screenshots/` محلی‌اند؛ به Git اضافه نکنید.
-
-برای بازگشت فقط commit این ادامه را در `integration/manus-unified-v7` revert کنید. شاخه را reset یا force-push نکنید و registry خصوصی را بدون دستور مالک restore نکنید.
+Screenshotهای Cover Art فقط panel UI را پوشش می‌دهند؛ Visual Lock کل V7 همچنان `NOT ACCEPTED` است. Production identity، TLS، storage پایدار، retention و cross-device access در این اجرای محلی بررسی نشدند. جزئیات در `INTEGRATION-REPORT-FA.md`، `IMPLEMENTATION-STATUS.md`، `TEST-RESULTS.json`، `REMAINING-TASKS.md` و `VISUAL-COMPLIANCE.md` است.

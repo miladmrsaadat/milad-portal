@@ -1,0 +1,98 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+const { spawn } = require('node:child_process');
+
+const SERVER = path.join(__dirname, 'index.js');
+const screenshotDir = process.env.COVER_ART_SCREENSHOT_DIR || path.join(__dirname, '..', 'reports', 'cover-art-lab');
+const viewports = [[1920,1080],[1440,900],[1080,1920],[390,844],[360,800]];
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+let server = null;
+let browser = null;
+let cdp = null;
+let tempRoot = null;
+
+async function freePort() {
+  return new Promise((resolve, reject) => {
+    const listener = net.createServer(); listener.once('error', reject);
+    listener.listen(0, '127.0.0.1', () => { const port = listener.address().port; listener.close(error => error ? reject(error) : resolve(port)); });
+  });
+}
+async function getJson(url) { const response = await fetch(url); if (!response.ok) throw new Error(`${response.status} ${url}`); return response.json(); }
+async function waitForCdp(port) {
+  for (let i=0;i<100;i++) { try { return await getJson(`http://127.0.0.1:${port}/json/version`); } catch { await pause(100); } }
+  throw new Error('Chromium CDP did not become ready.');
+}
+function createCdp(webSocketDebuggerUrl) {
+  return new Promise((resolve,reject)=>{
+    const ws=new WebSocket(webSocketDebuggerUrl), pending=new Map(); let nextId=0;
+    ws.onerror=()=>reject(new Error('Chromium CDP WebSocket failed.'));
+    ws.onopen=()=>resolve({call(method,params={}){return new Promise((ok,fail)=>{const id=++nextId;pending.set(id,{ok,fail});ws.send(JSON.stringify({id,method,params}));});},close(){ws.close();}});
+    ws.onmessage=event=>{const message=JSON.parse(event.data);if(!message.id)return;const callbacks=pending.get(message.id);if(!callbacks)return;pending.delete(message.id);if(message.error)callbacks.fail(new Error(JSON.stringify(message.error)));else callbacks.ok(message.result||{});};
+  });
+}
+async function evaluate(expression) {
+  const result=await cdp.call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+  if(result.exceptionDetails)throw new Error(result.exceptionDetails.text||JSON.stringify(result.exceptionDetails));
+  return result.result?.value;
+}
+async function waitFor(expression,label) {
+  for(let i=0;i<120;i++){try{if(await evaluate(expression))return;}catch(_){}await pause(100);}
+  throw new Error(`${label} did not become ready.`);
+}
+async function clean() {
+  if(cdp){try{cdp.close();}catch(_){}cdp=null;}
+  if(browser&&browser.exitCode==null){browser.kill('SIGTERM');await pause(150);if(browser.exitCode==null)browser.kill('SIGKILL');}
+  if(server&&server.exitCode==null){server.kill('SIGTERM');await pause(150);if(server.exitCode==null)server.kill('SIGKILL');}
+  browser=null;server=null;
+  if(tempRoot)fs.rmSync(tempRoot,{recursive:true,force:true});
+}
+async function run() {
+  tempRoot=fs.mkdtempSync(path.join(os.tmpdir(),'portal-cover-responsive-'));
+  fs.mkdirSync(screenshotDir,{recursive:true});
+  const port=await freePort(), cdpPort=await freePort(), runtime=path.join(tempRoot,'runtime'); fs.mkdirSync(runtime,{recursive:true});
+  server=spawn(process.execPath,[SERVER],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',MILAD_RUNTIME_DIR:runtime,NODE_ENV:'development',MILAD_V7_MODE:'synthetic',MILAD_SYNTHETIC_TOKEN:'cover-responsive-token',MILAD_OPENAI_RESPONSES_API_KEY:'',MILAD_AUDIO_LIVE_APPROVED:''},stdio:'ignore'});
+  const base=`http://127.0.0.1:${port}`;
+  for(let i=0;i<100;i++){try{await getJson(`${base}/api/v1/health`);break;}catch(_){if(server.exitCode!=null)throw new Error('Synthetic server exited before ready.');await pause(50);}}
+  browser=spawn('chromium',['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage',`--remote-debugging-port=${cdpPort}`,'--remote-allow-origins=*',`--user-data-dir=${path.join(tempRoot,'chrome')}`,'--no-first-run','about:blank'],{stdio:'ignore'});
+  await waitForCdp(cdpPort);
+  const targets=await getJson(`http://127.0.0.1:${cdpPort}/json/list`),target=targets.find(item=>item.type==='page');
+  if(!target)throw new Error('Chromium page target was not found.');
+  cdp=await createCdp(target.webSocketDebuggerUrl); await cdp.call('Page.enable'); await cdp.call('Runtime.enable');
+  await cdp.call('Page.navigate',{url:`${base}/#/music`});
+  await waitFor('!!window.PORTAL_DATA && !!document.querySelector(".music-studio")','Music Studio');
+  await evaluate(`(() => { const s=window.PORTAL_DATA.seedState(); s.projects=[{id:'music_cover_ui_fixture',slug:'cover-ui-fixture',title:'Synthetic Cover UI Fixture',kind:'music',specialtyId:'music',status:'active',priority:'normal',progress:0,manualProgress:0,workflow:'full_songcraft',versions:[],sample:false,registryRecord:true,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),notes:'synthetic UI-only fixture'}]; localStorage.setItem('msp_v6_state_v1',JSON.stringify(s)); location.reload(); return true; })()`);
+  await waitFor('!!document.querySelector("#coverArtLab")','Cover Art Lab');
+  await waitFor('document.querySelector("#coverProject")?.options.length===1','synthetic project selector');
+  await waitFor('document.querySelector(".cover-lab__provider-badge")?.textContent.includes("PROVIDER OFFLINE")','provider offline badge');
+  await evaluate(`(() => { window.__coverRequests=[]; const original=window.fetch.bind(window); window.fetch=(input,init={})=>{const url=String(input);if(/suno\\.com|api\\.suno/i.test(url))window.__coverRequests.push(url);return original(input,init);}; return true; })()`);
+  await pause(450);
+  const magicCheck=await evaluate(`(() => { const f=document.querySelector('[data-cover-field="mainSubject"]'); f.value='Synthetic cover subject'; f.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('#coverMagic').click(); return document.querySelector('#coverPrompt').value.includes('Synthetic cover subject'); })()`);
+  if(!magicCheck)throw new Error('Local Magic Prompt did not compose the entered field.');
+  const launchButton=await evaluate(`!!document.querySelector('.music-card [data-cover-open]') && !!document.querySelector('.audio-intel__head [data-cover-open]')`);
+  if(!launchButton)throw new Error('Music card or audio handoff New Cover entry point is missing.');
+  const cardLaunch=await evaluate(`(() => { document.querySelector('.music-card [data-cover-open]').click(); return true; })()`);
+  await waitFor(`window.PortalCoverArtLab?.selectedProjectId()==='music_cover_ui_fixture' && document.querySelector('#coverProject')?.value==='music_cover_ui_fixture'`,'song-card New Cover selection');
+  const handoffLaunch=await evaluate(`(() => { document.querySelector('.audio-intel__head [data-cover-open]').click(); return true; })()`);
+  await waitFor(`window.PortalCoverArtLab?.selectedProjectId()==='music_cover_ui_fixture' && document.querySelector('#coverProject')?.value==='music_cover_ui_fixture'`,'audio-handoff New Cover selection');
+
+  const results=[];
+  for(const [width,height] of viewports){
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<=600});
+    await pause(300);
+    const scrolled=await evaluate(`(() => {document.documentElement.style.scrollBehavior='auto';const p=document.querySelector('#coverArtLab');window.scrollTo({top:p.getBoundingClientRect().top+window.scrollY,behavior:'instant'});return true;})()`); void scrolled;
+    await pause(200);
+    const metrics=await evaluate(`(() => {const root=document.documentElement,p=document.querySelector('#coverArtLab'),r=p.getBoundingClientRect();return {innerWidth,innerHeight,clientWidth:root.clientWidth,scrollWidth:root.scrollWidth,panelLeft:Math.round(r.left),panelRight:Math.round(r.right),panelWidth:Math.round(r.width),panelClientWidth:p.clientWidth,panelScrollWidth:p.scrollWidth,providerBadge:document.querySelector('.cover-lab__provider-badge')?.textContent||'',magicPrompt:document.querySelector('#coverPrompt')?.value||'',sunorequests:(window.__coverRequests||[]).length};})()`);
+    const fail=metrics.scrollWidth>metrics.clientWidth+1||metrics.panelLeft< -1||metrics.panelRight>metrics.clientWidth+1||metrics.panelScrollWidth>metrics.panelClientWidth+1;
+    results.push({viewport:`${width}x${height}`,status:fail?'FAIL':'PASS',...metrics});
+    const image=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
+    const output=path.join(screenshotDir,`COVER-ART-LAB-${width}x${height}.png`);fs.writeFileSync(output,Buffer.from(image.data,'base64'));results[results.length-1].screenshot=path.relative(path.join(__dirname,'..'),output);
+  }
+  if(results.some(item=>item.status!=='PASS'))throw new Error(`Responsive layout overflow: ${JSON.stringify(results)}`);
+  if(results.some(item=>item.sunorequests!==0))throw new Error('Unexpected Suno/provider request detected.');
+  process.stdout.write(JSON.stringify({suite:'cover-art-ui-responsive',status:'PASS',viewports:results,checks:{localPromptHelper:magicCheck,musicCardAndAudioHandoffEntryPoints:launchButton,songCardClick:cardLaunch,audioHandoffClick:handoffLaunch,noSunoRequests:true}},null,2)+'\n');
+}
+run().catch(error=>{process.stderr.write(`${error.stack||error}\n`);process.exitCode=1;}).finally(clean);
