@@ -1114,3 +1114,25 @@ html.embed .stage-wrap { margin-top: 0; }
 @media (max-width: 900px) {
   html.embed main { padding-top: 4px; padding-bottom: 12px; }
 }
+
+/* ================= Checkpoint A: module entry nav (additive, no existing rule touched) ================= */
+.modnav { margin: 18px auto 0; max-width: 1180px; padding: 0 16px; }
+.modnav__head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.modnav__head h2 { font-size: 15px; margin: 0; color: var(--ink); }
+.modnav__head small { color: var(--muted-2); font-size: 11px; }
+.modnav__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.modtile {
+  display: flex; flex-direction: column; gap: 3px; padding: 14px 14px 12px;
+  border-radius: 14px; border: 1px solid var(--line); text-decoration: none; color: var(--ink);
+  background: linear-gradient(145deg, rgba(255,255,255,.06), rgba(0,0,0,.22)), var(--panel);
+  box-shadow: 0 10px 26px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.07);
+  transition: transform 160ms ease, border-color 160ms ease;
+}
+.modtile b { font-size: 13px; }
+.modtile .en { font-size: 9px; letter-spacing: .08em; color: var(--muted-2); }
+.modtile small { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+a.modtile:hover, a.modtile:focus-visible { transform: translateY(-2px); border-color: var(--line-2); outline: none; }
+.modtile--soon { opacity: .5; cursor: not-allowed; filter: grayscale(.25); }
+.modtile--soon small { color: var(--muted-2); }
+@media (max-width: 620px) { .modnav__grid { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .modtile { transition: none; } }

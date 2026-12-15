@@ -648,6 +648,33 @@
   }
   function refreshLower() { const el = $('.lower'); if (el) { el.outerHTML = lowerHTML(); } }
 
+  /* ------------------------------ module entry nav --------------------------- */
+  // Honest module map: "ready" routes exist and render real (if mostly local/demo) data;
+  // "soon" tiles are shown per spec ("include all principal module entry routes without
+  // fake connected indicators") but are intentionally inert — no module behind them exists yet.
+  const MODULE_NAV = [
+    { id: 'sara', name: 'میز سارا', en: 'SARA', href: '#/sara', ready: true, note: 'گفتگو و صف بازبینی' },
+    { id: 'atlas', name: 'اطلس پروژه‌ها', en: 'ATLAS', href: '#/registry', ready: true, note: 'مدیریت کل پروژه‌ها و ایده‌ها' },
+    { id: 'tasks', name: 'تسک‌ها', en: 'TASKS', href: '#/tasks', ready: true, note: 'فهرست و پیگیری' },
+    { id: 'music', name: 'موسیقی و صدا', en: 'MUSIC', href: '#/specialty/music', ready: true, note: 'صفحهٔ تخصص (نه استودیوی کامل)' },
+    { id: 'film', name: 'استودیوی فیلم', en: 'FILM', href: null, ready: false, note: 'منبع ماژول هنوز در دسترس نیست' },
+    { id: 'prompts', name: 'Prompt Hub', en: 'PROMPTS', href: null, ready: false, note: 'به‌زودی' },
+    { id: 'tools', name: 'Tool Center', en: 'TOOLS', href: null, ready: false, note: 'به‌زودی' },
+    { id: 'command', name: 'میلاد کامند', en: 'COMMAND', href: null, ready: false, note: 'ویجت دسکتاپ متصل نیست' },
+    { id: 'usage', name: 'مصرف و اتصالات', en: 'USAGE', href: null, ready: false, note: 'به‌زودی' }
+  ];
+  function moduleNavHTML() {
+    return `<section class="modnav" aria-label="ورود به ماژول‌ها">
+      <div class="modnav__head"><h2>ماژول‌ها</h2><small>وضعیت واقعی هر ماژول؛ غیرفعال یعنی هنوز ساخته نشده، نه قطعی.</small></div>
+      <div class="modnav__grid">
+        ${MODULE_NAV.map((m) => m.ready
+          ? `<a class="modtile" href="${m.href}"><b>${esc(m.name)}</b><span class="en">${esc(m.en)}</span><small>${esc(m.note)}</small></a>`
+          : `<div class="modtile modtile--soon" aria-disabled="true" title="${esc(m.note)}"><b>${esc(m.name)}</b><span class="en">${esc(m.en)}</span><small>${esc(m.note)}</small></div>`
+        ).join('')}
+      </div>
+    </section>`;
+  }
+
   /* ---------------------------------- home --------------------------------- */
   function homeHTML() {
     return `
@@ -655,6 +682,7 @@
       <section class="hero" aria-label="صحنهٔ فرماندهی تیم">
         <div class="stage-wrap" id="stageWrap"><div class="stage" id="stage">${stageHTML()}</div></div>
       </section>
+      ${moduleNavHTML()}
       ${quickHTML()}
       ${chartsHTML()}
       ${projectsSectionHTML()}
