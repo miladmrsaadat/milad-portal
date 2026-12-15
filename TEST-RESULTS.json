@@ -1,99 +1,120 @@
 {
   "date": "2026-12-15",
+  "language": "fa",
+  "repository": "miladmrsaadat/milad-portal",
   "branch": "integration/manus-unified-v7",
+  "checkpoint": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
   "environment": {
-    "runtime": "Node 22 standard-library server",
-    "browser": "Chromium headless",
-    "qualityGate": "node server/test-quality-gate.js",
-    "screenshot": "/home/ubuntu/work/milad-v7/artifacts/screenshots/dashboard-main.png"
+    "runtime": "Node.js standard-library server",
+    "browser": "Chromium headless with CDP",
+    "server": "local development synthetic mode",
+    "testData": "synthetic/local fixture; no private registry import"
   },
   "passed": [
     {
-      "name": "node syntax",
-      "result": "PASS",
+      "name": "syntax-and-whitespace",
+      "status": "PASS",
       "commands": [
         "node --check server/index.js",
-        "node --check server/test-quality-gate.js"
+        "node --check v6/assets/js/app.js",
+        "node --check server/test-quality-gate.js",
+        "git diff --check"
       ]
     },
     {
-      "name": "git diff check",
-      "result": "PASS",
-      "command": "git diff --check"
-    },
-    {
-      "name": "backend critical quality gate",
-      "result": "PASS",
+      "name": "backend-quality-gate",
+      "status": "PASS",
       "command": "node server/test-quality-gate.js",
+      "result": "QUALITY_GATE_PASS",
       "checks": [
-        "negative auth",
-        "scoped authorization",
-        "schema validation",
-        "concurrent writes",
-        "idempotency",
-        "restart persistence",
-        "missing-primary backup recovery",
-        "corruption fail-closed",
-        "emergency stop",
-        "synthetic auth disabled outside development",
-        "persistent task registry"
+        "negative-auth",
+        "scope-auth",
+        "schema-validation",
+        "concurrent-writes",
+        "payload-bound-idempotency",
+        "stable-task-id",
+        "task-openapi-contract",
+        "explicit-project-reconciliation",
+        "unassigned-calendar-task",
+        "task-restart-persistence",
+        "restart-persistence",
+        "backup-recovery",
+        "corruption-fail-closed",
+        "emergency-stop",
+        "synthetic-auth-production-disabled"
       ]
     },
     {
-      "name": "real-mode emergency stop",
-      "result": "PASS",
-      "checks": [
-        "configured service token -> 403",
-        "configured owner token -> 200"
-      ]
+      "name": "browser-task-creation-e2e",
+      "status": "PASS",
+      "runner": "Chromium CDP + isolated development runtime and synthetic session",
+      "result": "Calendar و Quick Capture هرکدام یک task ساختند؛ هر دو در GET /api/v1/tasks با همان ID دیده شدند؛ موعد حفظ شد؛ مسئول هر دو null بود؛ outbox پاک شد.",
+      "createdRecords": 2,
+      "sideEffects": "فقط /tmp runtime و پروفایل مرورگر موقت؛ هیچ داده‌ای در مخزن ثبت نشد."
     },
     {
-      "name": "OpenAPI contract",
-      "result": "PASS",
-      "checks": [
-        "/api/v1/tasks",
-        "ownerBearer security for /api/v1/gateway/emergency-stop",
-        "TaskCreate schema"
-      ]
-    },
-    {
-      "name": "dashboard screenshot",
-      "result": "PASS",
-      "path": "/home/ubuntu/work/milad-v7/artifacts/screenshots/dashboard-main.png",
-      "viewport": "1440x1100"
+      "name": "browser-viewport-smoke",
+      "status": "LOCAL TESTED LIMITED",
+      "viewports": [
+        {
+          "size": "1920x1080",
+          "horizontalOverflow": false,
+          "documentHeight": 1649
+        },
+        {
+          "size": "1440x900",
+          "horizontalOverflow": false,
+          "documentHeight": 1730
+        },
+        {
+          "size": "1080x1920",
+          "horizontalOverflow": false,
+          "documentHeight": 1920
+        },
+        {
+          "size": "390x844",
+          "horizontalOverflow": false,
+          "documentHeight": 2091
+        },
+        {
+          "size": "360x800",
+          "horizontalOverflow": false,
+          "documentHeight": 3063
+        }
+      ],
+      "screenshots": "/tmp/v7-shots/",
+      "limitations": "فقط بارگذاری و اندازهٔ سند؛ تعامل فرم، تقویم، keyboard/touch و تطبیق با مرجع‌ها اجرا نشد."
     }
   ],
   "not_run": [
-    "live Sara microphone/provider",
-    "Suno generation",
-    "OpenMontage render",
-    "native Windows companion QA",
-    "private registry import",
-    "external Command dispatch",
-    "production deployment"
+    "authenticated second-client synchronization",
+    "post-create edits and revision merge semantics",
+    "private registry import and rollback",
+    "safe binary attachment upload and private server storage",
+    "music real-audio playback and independently verified provenance",
+    "SUNO PRODUCTION HANDOFF v1.0 export/import round-trip",
+    "Sara live microphone/provider and native device QA",
+    "Mission Builder result import and external dispatch",
+    "Prompt Hub official ingestion",
+    "Tool Center per-host inventory and Paperclip receipt",
+    "Film Studio/OpenMontage real render",
+    "Command native Windows/Android bridge QA",
+    "reduced-motion, keyboard, touch and full-page reference comparison",
+    "production auth/TLS/deployment",
+    "browser retry/offline/reload/restart and authenticated second-client synchronization"
   ],
-  "notes": "Synthetic test data only. No private data import, paid provider call, production deployment or main merge. The approved visual implementation is additive and the remaining provider/identity integration is explicitly incomplete.",
-  "followup": {
-    "commit_pending": false,
-    "features": [
-      "separate cinematic landing",
-      "operational dashboard route",
-      "reversible server task sync",
-      "Music Studio library/intake/progress/approval"
-    ],
-    "screenshots": [
-      "reports/screenshots/-desktop.png",
-      "reports/screenshots/dashboard-desktop.png",
-      "reports/screenshots/music-desktop.png",
-      "reports/screenshots/sara-desktop.png",
-      "reports/screenshots/dashboard-mobile.png"
-    ],
-    "checks": [
-      "node --check v6/assets/js/app.js",
-      "node --check server/index.js",
-      "node server/test-quality-gate.js -> QUALITY_GATE_PASS",
-      "git diff --check"
-    ],
-    "commit": "6aba76ea414498e1d9e18fda915528503fd7437c"
-  }
+  "blocked": [
+    "server-side private attachment transfer is not implemented",
+    "live providers, paid calls and external dispatch were not authorized or executed",
+    "external module source/access and physical devices were not validated",
+    "visual compositions remain incomplete and are not owner-approved"
+  ],
+  "safety": {
+    "paid_provider_calls": false,
+    "public_deployment": false,
+    "main_merge": false,
+    "private_data_committed": false,
+    "synthetic_auth_outside_explicit_development": false
+  },
+  "notes": "Screenshotها ممکن است متن پروژه‌ها را نشان دهند؛ در Git قرار نگرفته‌اند. Browser E2E در حالت development synthetic مسیر ثبت task و ماندگاری در registry را تأیید کرد."
 }

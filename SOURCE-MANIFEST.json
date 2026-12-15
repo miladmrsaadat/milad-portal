@@ -1,0 +1,40 @@
+{
+  "repository": "miladmrsaadat/milad-portal",
+  "branch": "integration/manus-unified-v7",
+  "inputCheckpoint": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
+  "date": "2026-12-15",
+  "codeFiles": [
+    {
+      "path": "server/index.js",
+      "scope": "task ID, alias reconciliation, OpenAPI TaskCreate"
+    },
+    {
+      "path": "server/test-quality-gate.js",
+      "scope": "synthetic regression coverage"
+    },
+    {
+      "path": "v6/assets/js/app.js",
+      "scope": "task sync, quick capture/calendar, Music Studio existing slice"
+    },
+    {
+      "path": "v6/assets/css/portal.css",
+      "scope": "palette tokens and existing layout styles"
+    }
+  ],
+  "reports": [
+    "INTEGRATION-REPORT-FA.md",
+    "IMPLEMENTATION-STATUS.md",
+    "TEST-RESULTS.json",
+    "VISUAL-COMPLIANCE.md",
+    "REMAINING-TASKS.md",
+    "NEXT-AGENT-HANDOFF.md"
+  ],
+  "screenshots": {
+    "storedInGit": false,
+    "localPath": "/tmp/v7-shots/",
+    "reason": "صفحه‌ها ممکن است متن پروژه را نشان دهند."
+  },
+  "privateDataImported": false,
+  "externalProviderCalls": false,
+  "codeCommit": "3f24ed63b2cb28e3e4b063ea2fbbe2fde9de01b2"
+}
