@@ -1,15 +1,28 @@
 # Next-agent handoff
 
-Resume from the latest commit on `integration/manus-unified-v7`. G0 and earlier V7 work remain preserved. Do not restart the portal or expand feature modules before reviewing the backend quality-gate result.
+Resume from the latest commit on `integration/manus-unified-v7`; do not create a new branch or rebuild the portal.
 
-The backend is `server/index.js`. It serves `v6/` and `/api/v1/*` from one origin. Synthetic auth is intentionally fail-closed: use `NODE_ENV=development MILAD_V7_MODE=synthetic MILAD_SYNTHETIC_TOKEN=<random-test-token>` for tests only. The session request must include `X-Milad-Synthetic: 1` and `{"purpose":"automated-test"}`. Outside that exact mode, no synthetic session is issued. Real mode requires an explicit `MILAD_AUTH_TOKEN`; it does not issue owner credentials.
+## Completed milestone
 
-Storage uses an integrity envelope, atomic writes, a backup, and recovery/fail-closed behavior. `.runtime/` is ignored. Mutations require a valid `Idempotency-Key`, integer `expectedRevision`, authorization scope and pass through a write mutex. Project references, IDs, attachment metadata and list fields are validated server-side. OpenAPI is available at `/api/v1/openapi.json`.
+- `server/index.js`: owner token scope, service-vs-owner emergency-stop authorization, missing-primary backup recovery, persistent `tasks` registry, task validation and OpenAPI additions.
+- `server/test-quality-gate.js`: real-mode service `403` / owner `200`, backup recovery preserving previous projects, task registry regression and corruption fail-closed coverage.
+- `v6/assets/js/app.js`: dashboard clock, Persian calendar navigation/selection/editor, shared `S.tasks` creation path, optional Quick Capture project/category/assignee.
+- `v6/assets/css/portal.css`: scoped responsive dashboard tools styling.
 
-Run the complete gate with:
+## Verification
 
 ```bash
+node --check server/index.js
+node --check server/test-quality-gate.js
 node server/test-quality-gate.js
+# QUALITY_GATE_PASS
+git diff --check
 ```
 
-Do not claim production readiness merely from this synthetic gate. Remaining risks include deployment-level secret management, TLS/reverse-proxy policy, multi-process or multi-host locking if the service is horizontally scaled, real identity-provider integration, encrypted private file storage, and provider/native integration tests. No providers, private records, deployment or main merge were activated.
+The dashboard screenshot is at `/home/ubuntu/work/milad-v7/artifacts/screenshots/dashboard-main.png`.
+
+## Important boundaries
+
+The dashboard is the main `#/` entry page; do not create a separate homepage. Keep visual changes reversible until final owner references arrive. Sara Live remains a truthful route/link only: do not claim provider or Windows-companion integration without an authorized runtime test. Do not import private data, call paid providers, deploy production or merge main.
+
+Remaining risks are real identity-provider integration, TLS/secret management, encrypted private storage, multi-process locking, native companion tests and provider availability. Before the next milestone, inspect the current diff, rerun the quality gate, then add only evidence-backed integration work.

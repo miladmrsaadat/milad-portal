@@ -1195,3 +1195,23 @@ a.modtile:hover, a.modtile:focus-visible { transform: translateY(-2px); border-c
   .v7-form .input,.v7-form .select,.v7-form button { width:100%; min-height:44px; }
   .v7-hero { margin-top:10px; }
 }
+
+/* Dashboard milestone: functional clock/calendar surfaces, intentionally scoped. */
+.dashboard-tools { display:grid; grid-template-columns:minmax(210px,.72fr) minmax(0,1.8fr); gap:14px; margin:18px auto; max-width:1120px; direction:rtl; }
+.dash-clock,.dash-calendar { padding:18px; border:1px solid var(--line); border-radius:18px; background:linear-gradient(145deg,rgba(20,30,40,.82),rgba(12,12,25,.88)); box-shadow:0 16px 38px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.07); }
+.dash-clock { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:8px; }
+.dash-kicker { color:var(--cyan); font:10px var(--font-num); letter-spacing:.08em; direction:ltr; }
+.dash-clock strong { color:var(--gold-2); font:700 clamp(28px,4vw,48px) var(--font-num); direction:ltr; }
+.dash-clock small { color:var(--muted); min-height:20px; }
+.dash-calendar__head,.dash-cal__head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+.dash-cal__head strong { color:var(--gold-2); }
+.dash-cal__week,.dash-cal__grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
+.dash-cal__week { color:var(--muted-2); font-size:10px; text-align:center; margin-bottom:5px; }
+.dash-cal__day { position:relative; min-height:40px; border:1px solid rgba(255,255,255,.07); border-radius:9px; color:var(--ink); background:rgba(255,255,255,.035); text-align:center; }
+.dash-cal__day:hover,.dash-cal__day.is-selected { border-color:var(--cyan); background:rgba(34,211,238,.12); }
+.dash-cal__day.is-muted { opacity:.35; }
+.dash-cal__day i { position:absolute; top:3px; left:5px; min-width:15px; padding:1px 3px; border-radius:99px; color:#071016; background:var(--cyan); font-size:9px; font-style:normal; }
+.dash-cal__hint { margin-top:12px; color:var(--muted-2); font-size:11px; }
+.dash-entry { display:grid; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+.dash-entry__row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+@media (max-width:760px) { .dashboard-tools { grid-template-columns:1fr; margin:12px; } .dash-clock { align-items:stretch; } .dash-entry__row { grid-template-columns:1fr; } .dash-cal__day { min-height:36px; } }

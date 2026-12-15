@@ -1,14 +1,9 @@
 # Visual compliance — V7 candidate
 
-The redesign is additive to the existing V6 stack. The approved Sara and nine specialist identities, posters, videos, lighting assets and cable/stage implementation were not replaced or regenerated. The new shell uses an RTL Agentix-inspired rail, deep raised glass panels, restrained shadows, accent borders and responsive horizontal navigation on mobile.
+The redesign remains additive to the existing V6 stack. Sara and the nine specialist identities, posters, videos, lighting assets and cable/stage implementation were not replaced or regenerated. The main dashboard route `#/` now adds a scoped clock/calendar surface using the existing dark glass language and responsive layout. These dashboard changes are intentionally reversible and are not final owner-approved visual references.
 
-Evidence generated with Chromium headless from the local preview:
+A real Chromium headless smoke screenshot for this milestone is available at:
 
-- `/home/ubuntu/work/milad-v7/evidence/viewports/home-1440x900.png`
-- `/home/ubuntu/work/milad-v7/evidence/viewports/home-1920x1080.png`
-- `/home/ubuntu/work/milad-v7/evidence/viewports/home-1080x1920.png`
-- `/home/ubuntu/work/milad-v7/evidence/viewports/home-390x844.png`
-- `/home/ubuntu/work/milad-v7/evidence/viewports/home-360x800.png`
-- Matching Mission Builder screenshots exist with the `missions-` prefix.
+- `/home/ubuntu/work/milad-v7/artifacts/screenshots/dashboard-main.png` (1440×1100)
 
-The five viewport sizes were rendered for both home and Mission Builder. Mobile evidence was visually reviewed at 390×844; the rail becomes a horizontal accessible navigation strip and cards stack vertically. Day/night and motion settings continue to use the existing V6 controls. This is candidate evidence, not final owner acceptance.
+Earlier viewport evidence remains available under `/home/ubuntu/work/milad-v7/evidence/viewports/`, including home and Mission Builder captures at desktop and mobile sizes. Final composition, portrait blending, spacing and material decisions remain pending the owner’s final visual references; no separate homepage was created.

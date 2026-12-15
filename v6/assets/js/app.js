@@ -301,7 +301,16 @@
   }
 
   /* ------------------------------ quick capture ----------------------------- */
-  const quick = { title: '', ai: 'manus', priority: 'normal', spec: '' };
+  const quick = { title: '', ai: '', priority: 'normal', spec: '', project: '', category: 'general' };
+  const dashboardCal = { offset: 0, selected: null };
+  function enDigits(v) { return String(v).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }
+  function pParts(date) { const parts = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(date); const out = {}; parts.forEach(x => { if (x.type !== 'literal') out[x.type] = Number(enDigits(x.value)); }); return out; }
+  function localDateKey(date) { return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
+  function persianMonth(offset) { const anchor = new Date(); anchor.setDate(anchor.getDate() + offset * 30); const wanted = pParts(anchor); const same = d => { const x = pParts(d); return x.year === wanted.year && x.month === wanted.month; }; const first = new Date(anchor); while (true) { const prev = new Date(first); prev.setDate(prev.getDate()-1); if (!same(prev)) break; first.setTime(prev.getTime()); } const last = new Date(first); while (true) { const next = new Date(last); next.setDate(next.getDate()+1); if (!same(next)) break; last.setTime(next.getTime()); } return { first, year: wanted.year, month: wanted.month }; }
+  function calendarEditorHTML() { if (!dashboardCal.selected) return '<p class="dash-cal__hint">یک روز را انتخاب کن تا فرم ثبت task، note یا event باز شود.</p>'; const projects = visibleProjects().filter(p => !p.sample); return `<form class="dash-entry" id="calendarEntry"><b>ثبت برای ${esc(dashboardCal.selected)}</b><div class="dash-entry__row"><select class="select" name="entryType"><option value="task">Task</option><option value="note">Note</option><option value="event">Event</option></select><input class="input" name="title" required maxlength="300" placeholder="عنوان…"></div><div class="dash-entry__row"><select class="select" name="projectId"><option value="">بدون پروژه</option>${projects.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('')}</select><input class="input" name="category" maxlength="80" value="general" placeholder="دسته‌بندی…"></div><button class="btn btn--solid" type="submit">ثبت در task registry</button></form>`; }
+  function dashboardCalendarHTML() { const m = persianMonth(dashboardCal.offset); const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'long' }).format(m.first); const start = new Date(m.first); start.setDate(start.getDate()-((start.getDay()+1)%7)); const days = []; for (let i=0; i<42; i++) { const d = new Date(start); d.setDate(start.getDate()+i); const key = localDateKey(d), part = pParts(d), inMonth = part.year === m.year && part.month === m.month, items = (S.tasks || []).filter(t => t.calendarDate === key || t.dueDate === key); days.push(`<button type="button" class="dash-cal__day ${inMonth?'':'is-muted'} ${dashboardCal.selected===key?'is-selected':''}" data-cal-date="${key}"><b>${fa(part.day)}</b>${items.length ? `<i title="${fa(items.length)} مورد">${fa(items.length)}</i>` : ''}</button>`); } return `<div class="dash-cal__head"><button type="button" class="btn btn--small btn--ghost" data-cal-nav="-1">ماه قبل</button><strong>${esc(monthName)} ${fa(m.year)}</strong><button type="button" class="btn btn--small btn--ghost" data-cal-nav="1">ماه بعد</button></div><div class="dash-cal__week">${['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(x => `<span>${x}</span>`).join('')}</div><div class="dash-cal__grid">${days.join('')}</div><div id="calendarEditor">${calendarEditorHTML()}</div>`; }
+  function dashboardToolsHTML() { return `<section class="dashboard-tools" aria-label="ابزارهای روزانه"><article class="dash-clock"><span class="dash-kicker">MILAD COMMAND DASHBOARD</span><strong id="dashClock">--:--:--</strong><small id="dashDate">در حال بارگذاری تاریخ…</small><a class="btn btn--small btn--solid" href="#/sara">Sara Live</a></article><article class="dash-calendar"><div id="dashCalendar">${dashboardCalendarHTML()}</div></article></section>`; }
+  function bindDashboardTools() { const tick = () => { const now = new Date(), c = $('#dashClock'), d = $('#dashDate'); if (c) c.textContent = new Intl.DateTimeFormat('fa-IR', { hour:'2-digit', minute:'2-digit', second:'2-digit' }).format(now); if (d) d.textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle:'full' }).format(now); }; tick(); clearInterval(window.__dashClock); window.__dashClock = setInterval(tick, 1000); const box = $('#dashCalendar'); if (!box) return; box.addEventListener('click', e => { const nav = e.target.closest('[data-cal-nav]'); if (nav) { dashboardCal.offset += Number(nav.dataset.calNav); box.innerHTML = dashboardCalendarHTML(); return; } const day = e.target.closest('[data-cal-date]'); if (day) { dashboardCal.selected = day.dataset.calDate; box.innerHTML = dashboardCalendarHTML(); } }); box.addEventListener('submit', e => { if (e.target.id !== 'calendarEntry') return; e.preventDefault(); const f = new FormData(e.target), title = String(f.get('title')).trim(); if (!title) return; const at = new Date().toISOString(), t = { id:D.uid('tsk'), title, entryType:f.get('entryType'), calendarDate:dashboardCal.selected, dueDate:dashboardCal.selected, projectId:f.get('projectId')||null, category:String(f.get('category')||'general').trim(), assigneeId:null, specialtyId:null, priority:'normal', status:'draft', createdAt:at, updatedAt:at, completedAt:null, referredAt:null, sample:false, source:'calendar dashboard', history:[{at,ev:'created',to:'draft'}] }; S.tasks.unshift(t); S.calendar[dashboardCal.selected] = S.calendar[dashboardCal.selected] || []; S.calendar[dashboardCal.selected].push(t.id); save(); box.innerHTML = dashboardCalendarHTML(); refreshQuick(); refreshCharts(); refreshLower(); toast('مورد در task registry مشترک ثبت شد؛ مسئول خودکار تعیین نشد.','ok'); }); }
 
   function quickHTML() {
     const recent = visibleTasks().slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
@@ -315,6 +324,13 @@
           <div class="field field--title">
             <label for="qTitle">ایده یا تسک</label>
             <input class="input" id="qTitle" name="title" placeholder="مثلاً: نسخهٔ اول صفحهٔ رزرو نوبت را بساز…" maxlength="180" required>
+          </div>
+          <div class="field">
+            <label for="qProject">پروژه (اختیاری)</label>
+            <select class="select" id="qProject" name="project"><option value="">بدون پروژه</option>${visibleProjects().filter((p) => !p.sample).slice(0,60).map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('')}</select>
+          </div>
+          <div class="field">
+            <label for="qCategory">دسته‌بندی</label><input class="input" id="qCategory" name="category" value="general" maxlength="80" placeholder="مثلاً: content">
           </div>
           <div class="field">
             <label for="qSpec">تخصص (اختیاری)</label>
@@ -331,7 +347,8 @@
           </div>
           <button class="btn btn--solid" type="submit">ذخیره</button>
         </form>
-        <div class="assignees" id="qAssignees" role="group" aria-label="واگذار به">
+        <div class="assignees" id="qAssignees" role="group" aria-label="مسئول اختیاری">
+          <button type="button" class="assignee" data-ai="" aria-pressed="${quick.ai === ''}" style="--brand:#94a3b8"><span class="assignee__mark">—</span>بدون مسئول</button>
           ${ASSIGNEES.map((a) => `<button type="button" class="assignee" data-ai="${a.id}" aria-pressed="${quick.ai === a.id}" style="--brand:${a.color}" title="${esc(a.name)}"><span class="assignee__mark">${esc(a.mark)}</span>${esc(a.short)}</button>`).join('')}
         </div>
         <div class="quick__list" id="quickList">${quickListHTML(recent)}</div>
@@ -384,7 +401,7 @@
       if (!val) { title.focus(); return; }
       const at = new Date().toISOString();
       const t = {
-        id: D.uid('tsk'), title: val, assigneeId: quick.ai, specialtyId: $('#qSpec').value || null,
+        id: D.uid('tsk'), title: val, assigneeId: quick.ai || null, projectId: $('#qProject').value || null, category: $('#qCategory').value.trim() || 'general', specialtyId: $('#qSpec').value || null,
         priority: quick.priority, status: 'draft', createdAt: at, updatedAt: at, completedAt: null,
         referredAt: null, sample: false, source: 'ثبت دستی در پورتال', history: [{ at, ev: 'created', to: 'draft' }]
       };
@@ -679,6 +696,7 @@
   function homeHTML() {
     return `
       ${noticeHTML()}
+      ${dashboardToolsHTML()}
       <section class="hero" aria-label="صحنهٔ فرماندهی تیم">
         <div class="stage-wrap" id="stageWrap"><div class="stage" id="stage">${stageHTML()}</div></div>
       </section>
@@ -698,7 +716,7 @@
     const app = $('#app');
     app.innerHTML = homeHTML();
     document.body.className = 'route-home' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
-    fitStage(); drawCables(); bindVideos(); bindQuickForm(); bindNotes(); bindCharts(); bindRange();
+    fitStage(); drawCables(); bindVideos(); bindDashboardTools(); bindQuickForm(); bindNotes(); bindCharts(); bindRange();
     $$('[data-sample]').forEach((b) => b.addEventListener('click', () => {
       const a = b.dataset.sample;
       if (a === 'hide') { S.settings.showSample = false; save(); renderHome(); toast('دادهٔ نمایشی پنهان شد.', 'ok'); }
