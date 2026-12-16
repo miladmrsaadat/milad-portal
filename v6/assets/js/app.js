@@ -1571,6 +1571,7 @@ function renderRegistry(selectedAgent = '') {
       }));
       $$('[data-cover-open]', host).forEach(button => button.addEventListener('click', () => window.PortalCoverArtLab?.open(button.dataset.coverOpen)));
       wireAudioIntel(projects);
+      window.PortalPimi?.mount(projects, host, { api: v7Api, ensureCanonicalMusicProject, download });
     }
   }
   function v7Card(title, body, cls='') { return `<article class="v7-card ${cls}"><h3>${esc(title)}</h3>${body}</article>`; }
