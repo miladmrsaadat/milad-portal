@@ -6,13 +6,36 @@
   "date": "2026-12-16",
   "scope": "Astra Audio Intelligence integration into existing V7 Music Studio; no rebuild or separate app",
   "codeFiles": [
-    { "path": "server/audio-intelligence.js", "scope": "audio limits, container validation, segment planning/offset metadata, native input_audio payload, analysis schema/binding, estimates and Smart Cover plan", "source": "new integration code; no code copied from milad-audio-portal" },
-    { "path": "server/openai-astra-audio.js", "scope": "server-side Files/Responses adapter; verified cleanup required; unknown upload receipts are manual-review outcomes; fetch injectable for mock tests", "source": "new integration code; never exercised against live API" },
-    { "path": "server/index.js", "scope": "scoped audio Gateway routes, consent-bound private asset storage, immutable checksum, audit/history/idempotency, Responses request accounting, OpenAPI and prepare-only Smart Cover" },
-    { "path": "server/test-audio-intelligence.js", "scope": "synthetic WAV and mock adapter/Gateway tests for consent, malformed provider outcomes, cleanup, request accounting, format/limit, offsets, schema and no-auto-approval" },
-    { "path": "server/test-audio-responsive.js", "scope": "Chromium/CDP five-viewport regression plus storage-consent invalidation and provider-consent rejection without asset; screenshots saved outside Git" },
-    { "path": "v6/assets/js/app.js", "scope": "Astra panel embedded in current Music Studio route, card actions, local A/B, bound consent lifecycle, Smart Cover, history and report exports" },
-    { "path": "v6/assets/css/portal.css", "scope": "Astra panel styling with existing V7 tokens and root horizontal clipping for decorative transformed backgrounds" }
+    {
+      "path": "server/audio-intelligence.js",
+      "scope": "audio limits, container validation, segment planning/offset metadata, native input_audio payload, analysis schema/binding, estimates and Smart Cover plan",
+      "source": "new integration code; no code copied from milad-audio-portal"
+    },
+    {
+      "path": "server/openai-astra-audio.js",
+      "scope": "server-side Files/Responses adapter; verified cleanup required; unknown upload receipts are manual-review outcomes; fetch injectable for mock tests",
+      "source": "new integration code; never exercised against live API"
+    },
+    {
+      "path": "server/index.js",
+      "scope": "scoped audio Gateway routes, consent-bound private asset storage, immutable checksum, audit/history/idempotency, Responses request accounting, OpenAPI and prepare-only Smart Cover"
+    },
+    {
+      "path": "server/test-audio-intelligence.js",
+      "scope": "synthetic WAV and mock adapter/Gateway tests for consent, malformed provider outcomes, cleanup, request accounting, format/limit, offsets, schema and no-auto-approval"
+    },
+    {
+      "path": "server/test-audio-responsive.js",
+      "scope": "Chromium/CDP five-viewport regression plus storage-consent invalidation and provider-consent rejection without asset; screenshots saved outside Git"
+    },
+    {
+      "path": "v6/assets/js/app.js",
+      "scope": "Astra panel embedded in current Music Studio route, card actions, local A/B, bound consent lifecycle, Smart Cover, history and report exports"
+    },
+    {
+      "path": "v6/assets/css/portal.css",
+      "scope": "Astra panel styling with existing V7 tokens and root horizontal clipping for decorative transformed backgrounds"
+    }
   ],
   "documentationFiles": [
     "v6/docs/AUDIO-ASTRA-INTEGRATION.md",
@@ -42,9 +65,18 @@
   "responsiveBrowserTest": {
     "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=/home/ubuntu/screenshots node server/test-audio-responsive.js",
     "result": "ASTRA_RESPONSIVE_PASS",
-    "viewports": ["1920x1080", "1440x900", "1080x1920", "390x844", "360x800"],
+    "viewports": [
+      "1920x1080",
+      "1440x900",
+      "1080x1920",
+      "390x844",
+      "360x800"
+    ],
     "horizontalScroll": false,
-    "consentLifecycle": ["storage consent cleared after local file change", "provider consent rejected when no asset is selected"],
+    "consentLifecycle": [
+      "storage consent cleared after local file change",
+      "provider consent rejected when no asset is selected"
+    ],
     "browser": "Headless Chromium 156 over CDP"
   },
   "screenshots": {
@@ -60,7 +92,11 @@
     "contentNote": "Preview UI may show project/version labels; no private audio bytes or real music fixture is embedded.",
     "publicArtifact": false
   },
-  "providerCalls": { "openaiLive": 0, "sunoGeneration": 0, "workCodexDispatch": 0 },
+  "providerCalls": {
+    "openaiLive": 0,
+    "sunoGeneration": 0,
+    "workCodexDispatch": 0
+  },
   "remainingBlockers": [
     "live multi-segment adapter and absolute-offset rebasing",
     "authorized live provider credentials and policy",
@@ -68,5 +104,174 @@
     "Work/Codex result import",
     "production auth and durable private storage validation",
     "V7 visual comparison/sign-off and non-Astra module/device acceptance"
-  ]
+  ],
+  "providerLifecycleVerification": {
+    "checkedOn": "2026-12-16",
+    "scope": "Public official documentation only; no provider API or account operation was invoked.",
+    "modelLifecycle": [
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "gemini-2.5-pro",
+        "documentedEffectiveModel": "gemini-3.8-flash",
+        "effectiveDate": "2026-12-01",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      },
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "gemini-2.5-flash",
+        "documentedEffectiveModel": "gemini-3.5-flash-lite",
+        "effectiveDate": "2026-12-01",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      },
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "gemini-2.5-flash-lite",
+        "documentedEffectiveModel": "same distinct model; not in the Dec 1 redirect",
+        "effectiveDate": "2026-12-16",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      },
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "gemini-omni-1.1-flash",
+        "documentedEffectiveModel": "gemini-omni-1.2-flash",
+        "effectiveDate": "2026-12-10",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      },
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "gemini-4-argon",
+        "documentedEffectiveModel": "gemini-4-carbon",
+        "effectiveDate": "2026-12-15",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      },
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "lyria-realtime-exp",
+        "documentedEffectiveModel": null,
+        "status": "shut down; no automatic reroute",
+        "effectiveDate": "2026-12-15",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      }
+    ],
+    "pricingAndRetention": [
+      {
+        "provider": "OpenAI",
+        "models": [
+          "gpt-6.3-astra",
+          "chat-latest"
+        ],
+        "asOf": "2026-12-16",
+        "notes": "Official rate-card values are model/tier dependent; chat-latest is a moving alias, and API account entitlement is unverified.",
+        "sources": [
+          "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+          "https://developers.openai.com/api/docs/models/chat-latest",
+          "https://developers.openai.com/api/docs/pricing"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "models": [
+          "gemini-4-carbon",
+          "gemini-4-argon"
+        ],
+        "asOf": "2026-12-16",
+        "notes": "Standard paid rate documented at USD 4/M input and USD 20/M output, including thinking tokens; Carbon is not on Free tier.",
+        "sources": [
+          "https://aistudio.google.com/docs/pricing",
+          "https://aistudio.google.com/docs/changelog"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "scope": "implicit cache",
+        "notes": "Best-effort RAM cache up to 24h and Gemini 4 encrypted durable cache up to 12h; ZDR projects remain RAM-only. store=false does not opt out of implicit cache. Gemini 4 write pricing 1.25x base and default 5-minute minimum TTL are future changes effective 2027-01-12; do not apply before then.",
+        "sources": [
+          "https://aistudio.google.com/docs/caching"
+        ]
+      }
+    ],
+    "optionalCapabilities": [
+      {
+        "provider": "Google AI Studio",
+        "model": "gemini-4-live",
+        "documented": "Stable Live API; text/image/audio/video input, text/audio output; structured output and context caching not listed as supported.",
+        "accountEntitlement": "UNKNOWN",
+        "sources": [
+          "https://aistudio.google.com/docs/models/gemini-4-live"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "model": "gemini-transcribe-live-1",
+        "documented": "Stable streaming transcription; 88 languages including Farsi; max 10-minute session; no word timestamps or diarization.",
+        "accountEntitlement": "UNKNOWN",
+        "sources": [
+          "https://aistudio.google.com/docs/models/gemini-transcribe-live-1"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "model": "gemini-transcribe-1",
+        "documented": "Stable offline transcription up to 8 hours; 93 languages including Farsi; word timestamps require verbatim mode; diarization up to 8 speakers for <=15 minutes.",
+        "accountEntitlement": "UNKNOWN",
+        "sources": [
+          "https://aistudio.google.com/docs/models/gemini-transcribe-1"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "model": "gemini-nano-banana-3",
+        "documented": "Stable paid-tier image model with alpha, 3–6 layer outputs, hard-mask editing, 1K–8K resolution; no live capability is enabled.",
+        "accountEntitlement": "UNKNOWN",
+        "sources": [
+          "https://aistudio.google.com/docs/models/gemini-nano-banana-3"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "scope": "thought signatures",
+        "documented": "Interactions API stateful mode manages signatures; stateless mode returns dedicated thought steps. Preserve native state only within the same provider/session flow.",
+        "sources": [
+          "https://ai.google.dev/gemini-api/docs/thought-signatures"
+        ]
+      }
+    ],
+    "suno": {
+      "documentedEndpoint": "https://api.suno.com/mcp",
+      "connectionState": "NOT_CONNECTED_OR_NOT_VERIFIED",
+      "accountEntitlement": "UNKNOWN",
+      "toolSchema": "NOT_VERIFIED_FROM_RUNTIME",
+      "visualCredits": "null until authorized verified source is connected; public pricing page returned no numerical per-mode price.",
+      "sources": [
+        "https://help.suno.com/en/articles/14551361",
+        "https://help.suno.com/en/articles/14551425",
+        "https://help.suno.com/en/articles/14486145",
+        "https://help.suno.com/en/articles/14661313",
+        "https://help.suno.com/en/articles/14661121",
+        "https://suno.com/mcp",
+        "https://suno.com/pricing/visuals"
+      ],
+      "operationsPerformed": []
+    },
+    "evidenceLabels": {
+      "documented": "official docs only",
+      "configured": "not verified",
+      "runtimeObserved": false,
+      "accountEntitlement": "UNKNOWN",
+      "liveCalls": 0
+    },
+    "safety": {
+      "paidCalls": false,
+      "privateMediaTransfer": false,
+      "accountConnectionOrChanges": false,
+      "publicDeployment": false,
+      "mainMerge": false
+    }
+  }
 }
