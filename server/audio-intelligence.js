@@ -1,9 +1,10 @@
 'use strict';
 
 const crypto = require('crypto');
+const ProviderRegistry = require('./provider-registry');
 
 const MIB = 1024 * 1024;
-const MODEL_ID = 'gpt-6.3-astra';
+const MODEL_ID = ProviderRegistry.ASTRA_MODEL_ID;
 const RESULT_SCHEMA = 'milad-astra-audio/1';
 const LIMITS = Object.freeze({
   uploadBytes: 100 * MIB,
@@ -83,14 +84,62 @@ function planSegments({ durationSec, sampleRate, channels, bytesPerSample = 4, t
   return segments;
 }
 
-function estimateInputTokens(durationSec) {
+function estimateInputTokens(durationSec, segmentCount = 1) {
   if (!Number.isFinite(durationSec) || durationSec <= 0) throw fail('invalid_audio_duration', 'A valid audio duration is required for an estimate.', 422);
-  return Math.ceil((durationSec / 60) * 1200);
+  if (!Number.isInteger(segmentCount) || segmentCount < 1 || segmentCount > LIMITS.maxSegmentsPerAnalysis) throw fail('invalid_segment_count', 'A valid segment count is required for an estimate.', 422);
+  // Published audio-token rates are duration estimates; include a conservative
+  // fixed allowance for the per-segment instruction and binding text.
+  return Math.ceil((durationSec / 60) * 1200) + segmentCount * 512;
 }
 
-function estimateInputCostUsd(durationSec) {
-  const tokens = estimateInputTokens(durationSec);
-  return { inputTokens: tokens, estimatedUsd: Math.round((tokens * 8 / 1_000_000) * 10000) / 10000, rateUsdPerMillionInputTokens: 8, rateSource: 'OpenAI GPT-6.3 Astra announcement, checked 2026-12-16; estimate excludes output tokens and account-specific adjustments.' };
+function estimateTotalCostUsd({ durationSec, inputTokens, outputTokens, segmentCount = 1, rateDate = new Date().toISOString().slice(0, 10) } = {}) {
+  if (!Number.isInteger(outputTokens) || outputTokens < 0) throw fail('invalid_output_token_budget', 'A non-negative output-token budget is required for a total estimate.', 422);
+  const tokens = inputTokens == null ? estimateInputTokens(durationSec, segmentCount) : inputTokens;
+  if (!Number.isInteger(tokens) || tokens < 0) throw fail('invalid_input_token_budget', 'A non-negative input-token estimate is required.', 422);
+  const rateCard = ProviderRegistry.getRateCard('openai', MODEL_ID, rateDate);
+  if (!rateCard) return {
+    provider: 'openai', requestedModelId: MODEL_ID, effectiveModelId: null, effectiveModelSource: null,
+    rateCardRevision: null, rateDate, inputTokens: tokens, outputTokens,
+    estimatedInputCostUsd: null, estimatedOutputCostUsd: null, estimatedTotalCostUsd: null,
+    estimateStatus: 'unknown_rate_card', totalCostStatus: 'unknown_not_zero', currency: 'USD',
+  };
+  const context = tokens > rateCard.rates.longContext.appliesWhenInputTokensExceed ? 'longContext' : 'shortContext';
+  const rates = rateCard.rates[context];
+  const inputRate = rates.inputUsdPerMillionTokens;
+  const outputRate = rates.outputUsdPerMillionTokens;
+  const inputCost = tokens * inputRate / 1_000_000;
+  const outputCost = outputTokens * outputRate / 1_000_000;
+  const total = inputCost + outputCost;
+  const round = value => Math.round(value * 1_000_000) / 1_000_000;
+  return {
+    provider: 'openai',
+    requestedModelId: MODEL_ID,
+    effectiveModelId: null,
+    effectiveModelSource: null,
+    inputTokens: tokens,
+    outputTokens,
+    context,
+    rateDate,
+    rateUsdPerMillionInputTokens: inputRate,
+    rateUsdPerMillionOutputTokens: outputRate,
+    estimatedInputCostUsd: round(inputCost),
+    estimatedOutputCostUsd: round(outputCost),
+    estimatedTotalCostUsd: round(total),
+    estimateStatus: 'estimated',
+    totalCostStatus: 'estimated_model_token_cost; account adjustments or unlisted charges remain unknown',
+    accountAdjustments: 'unknown_not_zero',
+    currency: rateCard.currency,
+    priceUnit: rateCard.priceUnit,
+    rateCardRevision: rateCard.revision,
+    rateEffectiveFrom: rateCard.effectiveFrom,
+    rateSource: `${rateCard.sourceUrl}; public documentation checked ${rateCard.checkedAt}. Standard token-price estimate; actual billing and account-specific adjustments are unknown.`,
+  };
+}
+
+function estimateInputCostUsd(durationSec, { segmentCount = 1, rateDate = new Date().toISOString().slice(0, 10) } = {}) {
+  const inputTokens = estimateInputTokens(durationSec, segmentCount);
+  const estimate = estimateTotalCostUsd({ durationSec, inputTokens, outputTokens: 0, segmentCount, rateDate });
+  return { ...estimate, estimateKind: 'input_only_estimated', includesOutputTokens: false, estimatedUsd: estimate.estimatedInputCostUsd };
 }
 
 function responsesRequestWasUsed(outcome = {}) {
@@ -98,7 +147,7 @@ function responsesRequestWasUsed(outcome = {}) {
 }
 
 function buildNativeResponsesPayload({ fileId, prompt, model = MODEL_ID }) {
-  if (model !== MODEL_ID) throw fail('native_audio_model_unsupported', 'Native audio understanding is configured for GPT-6.3 Astra only.', 422, { supportedModel: MODEL_ID });
+  if (!ProviderRegistry.resolveRequestedModel('openai', model)?.supports.nativeAudioUnderstanding) throw fail('native_audio_model_unsupported', 'Native audio understanding is configured for the exact GPT-6.3 Astra model ID only; aliases and fallbacks are not used.', 422, { supportedModel: MODEL_ID, requestedModelId: model, fallbackUsed: false });
   if (typeof fileId !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(fileId)) throw fail('audio_file_id_required', 'A valid uploaded file ID is required for native input_audio.', 422);
   const instruction = typeof prompt === 'string' && prompt.trim()
     ? prompt.trim()
@@ -113,7 +162,7 @@ function buildNativeResponsesPayload({ fileId, prompt, model = MODEL_ID }) {
   };
 }
 
-function validateStructuredAnalysis(value, binding) {
+function validateStructuredAnalysis(value, binding, modelMetadata = {}) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw fail('analysis_schema_invalid', 'Analysis result must be a JSON object.', 422);
   const requiredBinding = ['projectId', 'audioVersionId', 'assetId', 'sourceSha256', 'modelId'];
   for (const field of requiredBinding) {
@@ -144,13 +193,24 @@ function validateStructuredAnalysis(value, binding) {
     assetId: binding.assetId,
     sourceSha256: binding.sourceSha256,
     modelId: binding.modelId,
+    provider: modelMetadata.provider || 'openai',
+    requestedModelId: binding.modelId,
+    effectiveModelId: typeof modelMetadata.effectiveModelId === 'string' ? modelMetadata.effectiveModelId : null,
+    effectiveModelSource: modelMetadata.effectiveModelSource || null,
+    providerResponseId: modelMetadata.providerResponseId || null,
+    runtimeStatus: modelMetadata.runtimeStatus || 'unknown',
+    registrySchemaId: ProviderRegistry.REGISTRY_SCHEMA_ID,
+    registryRevision: ProviderRegistry.REGISTRY_REVISION,
+    rateCardRevision: ProviderRegistry.getRateCard('openai', binding.modelId)?.revision || null,
     summary: value.summary.trim(),
     measurements: measurements.map(m => ({ name: m.name.trim(), value: m.value, unit: m.unit, method: m.method, evidence: m.evidence || null })),
     findings,
+    usage: modelMetadata.usage && typeof modelMetadata.usage === 'object' ? { inputTokens: Number.isInteger(modelMetadata.usage.inputTokens) ? modelMetadata.usage.inputTokens : null, outputTokens: Number.isInteger(modelMetadata.usage.outputTokens) ? modelMetadata.usage.outputTokens : null } : null,
   };
 }
 
 function buildMockResult(binding) {
+  const requestedModelId = binding?.modelId === MODEL_ID ? binding.modelId : null;
   return {
     schemaVersion: RESULT_SCHEMA,
     projectId: binding.projectId,
@@ -162,6 +222,14 @@ function buildMockResult(binding) {
     measurements: [],
     findings: [],
     provenance: { kind: 'mock', transport: 'deterministic-test-provider' },
+    provider: 'openai',
+    requestedModelId,
+    effectiveModelId: null,
+    effectiveModelSource: null,
+    runtimeStatus: 'mock',
+    registrySchemaId: ProviderRegistry.REGISTRY_SCHEMA_ID,
+    registryRevision: ProviderRegistry.REGISTRY_REVISION,
+    rateCardRevision: ProviderRegistry.RATE_CARD_REVISION,
   };
 }
 
@@ -201,10 +269,31 @@ function enforceSingleGeneration(operation) {
 }
 
 function capabilitySnapshot({ openAIKeyConfigured = false, livePolicyEnabled = false, sunoToolSchemaLoaded = false } = {}) {
+  const model = ProviderRegistry.resolveRequestedModel('openai', MODEL_ID);
+  const rateDate = new Date().toISOString().slice(0, 10);
+  const currentRateCard = ProviderRegistry.getRateCard('openai', MODEL_ID, rateDate);
   return {
     schemaVersion: 'milad-audio-capabilities/1',
+    registrySchemaId: ProviderRegistry.REGISTRY_SCHEMA_ID,
+    registryRevision: ProviderRegistry.REGISTRY_REVISION,
     astra: {
       modelId: MODEL_ID,
+      provider: model.provider,
+      requestedModelId: MODEL_ID,
+      effectiveModelId: null,
+      effectiveModelSource: null,
+      modelIdKind: model.modelIdKind,
+      lifecycleStatus: model.lifecycleStatus,
+      runtimeStatus: openAIKeyConfigured ? 'configured' : 'blocked',
+      configurationStatus: openAIKeyConfigured ? 'configured' : 'unknown',
+      evidenceStatus: model.evidenceStatus,
+      supports: { ...model.supports, inputModalities: [...model.supports.inputModalities], outputModalities: [...model.supports.outputModalities] },
+      sourceUrl: model.sourceUrl,
+      checkedAt: model.checkedAt,
+      rateDate,
+      pricingStatus: currentRateCard ? 'documented_estimate_available' : 'unknown_not_zero',
+      rateCard: currentRateCard,
+      rateCardRevision: currentRateCard?.revision || null,
       nativeAudio: true,
       configured: !!openAIKeyConfigured,
       executionEnabled: !!openAIKeyConfigured && !!livePolicyEnabled,
@@ -224,6 +313,7 @@ module.exports = {
   CONTAINERS,
   LIMITS,
   MODEL_ID,
+  PROVIDER_REGISTRY: ProviderRegistry.CATALOG,
   RESULT_SCHEMA,
   buildMockResult,
   buildNativeResponsesPayload,
@@ -232,9 +322,13 @@ module.exports = {
   enforceSingleGeneration,
   estimateInputCostUsd,
   estimateInputTokens,
+  estimateTotalCostUsd,
   fail,
   makeSmartCoverPlan,
   planSegments,
+  rateCardAppliesOnDate: ProviderRegistry.rateCardAppliesOnDate,
+  resolveRequestedModel: ProviderRegistry.resolveRequestedModel,
+  getRateCard: ProviderRegistry.getRateCard,
   responsesRequestWasUsed,
   sniffContainer,
   validateStructuredAnalysis,

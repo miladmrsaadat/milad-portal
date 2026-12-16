@@ -1,7 +1,7 @@
 'use strict';
 
 const fs = require('fs');
-const { buildNativeResponsesPayload, validateStructuredAnalysis, fail } = require('./audio-intelligence');
+const { buildNativeResponsesPayload, validateStructuredAnalysis, estimateTotalCostUsd, fail } = require('./audio-intelligence');
 
 const API_BASE = 'https://api.openai.com/v1';
 
@@ -82,10 +82,27 @@ async function runAstraAudioAnalysis({ apiKey, filePath, mimeType, filename, bin
     }
     const responseBody = await response.json();
     providerResponseId = typeof responseBody.id === 'string' ? responseBody.id : null;
+    const observedModelId = typeof responseBody.model === 'string' && responseBody.model.trim() ? responseBody.model : null;
+    const usage = responseBody.usage && typeof responseBody.usage === 'object' ? {
+      inputTokens: Number.isInteger(responseBody.usage.input_tokens) ? responseBody.usage.input_tokens : null,
+      outputTokens: Number.isInteger(responseBody.usage.output_tokens) ? responseBody.usage.output_tokens : null,
+    } : null;
     const text = findOutputText(responseBody);
     let parsed;
     try { parsed = JSON.parse(text); } catch (_) { throw fail('astra_output_invalid_json', 'Astra output was not valid JSON; the operation is retained for review and will not be retried automatically.', 502, { retryAllowed: false, providerResponseId }); }
-    analysis = validateStructuredAnalysis(parsed, binding);
+    const rateDate = new Date().toISOString().slice(0, 10);
+    const actualUsageCost = usage && Number.isInteger(usage.inputTokens) && Number.isInteger(usage.outputTokens)
+      ? estimateTotalCostUsd({ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, durationSec: binding.durationSec, rateDate })
+      : null;
+    analysis = validateStructuredAnalysis(parsed, binding, {
+      provider: 'openai-responses',
+      effectiveModelId: observedModelId,
+      effectiveModelSource: observedModelId ? 'observed_response' : null,
+      providerResponseId,
+      runtimeStatus: 'live',
+      usage,
+    });
+    analysis.actualUsageCost = actualUsageCost ? { ...actualUsageCost, status: 'estimated_from_provider_usage' } : { status: 'unknown_provider_usage_missing', estimatedTotalCostUsd: null };
   } catch (e) {
     failure = e;
     if (fileUploadRequested && !remoteFileId && typeof failure === 'object') {

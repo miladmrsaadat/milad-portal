@@ -10,6 +10,7 @@
 
 ## Astra Audio Intelligence
 
+- برآورد UI از registry/rate card تاریخ‌دار، مقدار ورودی و خروجی و long-context را جدا می‌کند؛ این فقط تخمین token-cost مدل است و نرخ نامعلوم صفر فرض نمی‌شود.
 - Adapter چندقطعه‌ای وجود ندارد. سرور فقط segment/offset را طرح می‌کند؛ slicing، dispatch، جمع‌بندی timestampها و offset rebasing باید با mock و fixture طولانی آزموده شوند.
 - Direct Astra به credential اختصاصی server، policy مجاز، owner scope، رضایت تازهٔ transfer/payment و بودجهٔ کافی نیاز دارد. هیچ کلید عمومی محیط را fallback نکنید.
 - اگر provider فایل را پذیرفته باشد اما receipt قابل‌خواندن ندهد، نتیجه `unknown_after_upload` است. فایل دوردست قابل شناسایی/پاک‌کردن نیست؛ privacy review دستی لازم است و retry خودکار ممنوع است.
@@ -21,7 +22,7 @@
 ## V7 و پذیرش بصری
 
 - task/calendar/Quick Capture مسیرها از checkpointهای قبلی حفظ شده‌اند؛ این ادامه آزمون دو-client/offline/restart را دوباره انجام نداد.
-- Cover Art Lab در پنج viewport smoke شد؛ این به‌تنهایی accessibility/device QA یا پذیرش بصری کل Portal نیست.
+- Cover Art Lab و Astra panel در پنج viewport smoke شدند؛ این به‌تنهایی accessibility/device QA یا پذیرش بصری کل Portal نیست.
 - چهار composition مصوب Home، Dashboard landscape/portrait و Music Library باید با صفحات کامل مقایسه شوند؛ sign-off مالک باقی است و Visual Lock کلی `NOT ACCEPTED` است.
 - Sara، Mission Builder، Prompt Hub، Tool Center/Paperclip، Film/OpenMontage، native Command QA و import snapshot خصوصی خارج از تغییر Cover Art هستند.
 

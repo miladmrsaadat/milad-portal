@@ -5,7 +5,7 @@
   "remote": "origin=https://github.com/miladmrsaadat/milad-portal.git",
   "branch": "integration/manus-unified-v7",
   "verifiedCheckpoint": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
-  "testedBaseCommit": "deae77dec080736b07ab33f37a17912a98a5bb55",
+  "testedBaseCommit": "d638cc25a4c7bcddcb31ba278e2903618d32b2b9",
   "pullRequest": {
     "number": 7,
     "url": "https://github.com/miladmrsaadat/milad-portal/pull/7",
@@ -41,7 +41,11 @@
       ],
       "result": {
         "status": "PASS",
-        "candidateStatuses": ["draft", "applied", "applied"],
+        "candidateStatuses": [
+          "draft",
+          "applied",
+          "applied"
+        ],
         "references": 4,
         "applications": 2,
         "privateAssetMode": "0600",
@@ -63,11 +67,46 @@
         "zero Suno network requests"
       ],
       "viewports": [
-        {"size": "1920x1080", "status": "PASS", "panelWidth": 1048, "horizontalOverflow": false, "sunoRequests": 0, "screenshot": "reports/cover-art-lab/COVER-ART-LAB-1920x1080.png"},
-        {"size": "1440x900", "status": "PASS", "panelWidth": 1048, "horizontalOverflow": false, "sunoRequests": 0, "screenshot": "reports/cover-art-lab/COVER-ART-LAB-1440x900.png"},
-        {"size": "1080x1920", "status": "PASS", "panelWidth": 786, "horizontalOverflow": false, "sunoRequests": 0, "screenshot": "reports/cover-art-lab/COVER-ART-LAB-1080x1920.png"},
-        {"size": "390x844", "status": "PASS", "panelWidth": 346, "horizontalOverflow": false, "sunoRequests": 0, "screenshot": "reports/cover-art-lab/COVER-ART-LAB-390x844.png"},
-        {"size": "360x800", "status": "PASS", "panelWidth": 316, "horizontalOverflow": false, "sunoRequests": 0, "screenshot": "reports/cover-art-lab/COVER-ART-LAB-360x800.png"}
+        {
+          "size": "1920x1080",
+          "status": "PASS",
+          "panelWidth": 1048,
+          "horizontalOverflow": false,
+          "sunoRequests": 0,
+          "screenshot": "reports/cover-art-lab/COVER-ART-LAB-1920x1080.png"
+        },
+        {
+          "size": "1440x900",
+          "status": "PASS",
+          "panelWidth": 1048,
+          "horizontalOverflow": false,
+          "sunoRequests": 0,
+          "screenshot": "reports/cover-art-lab/COVER-ART-LAB-1440x900.png"
+        },
+        {
+          "size": "1080x1920",
+          "status": "PASS",
+          "panelWidth": 786,
+          "horizontalOverflow": false,
+          "sunoRequests": 0,
+          "screenshot": "reports/cover-art-lab/COVER-ART-LAB-1080x1920.png"
+        },
+        {
+          "size": "390x844",
+          "status": "PASS",
+          "panelWidth": 346,
+          "horizontalOverflow": false,
+          "sunoRequests": 0,
+          "screenshot": "reports/cover-art-lab/COVER-ART-LAB-390x844.png"
+        },
+        {
+          "size": "360x800",
+          "status": "PASS",
+          "panelWidth": 316,
+          "horizontalOverflow": false,
+          "sunoRequests": 0,
+          "screenshot": "reports/cover-art-lab/COVER-ART-LAB-360x800.png"
+        }
       ],
       "screenshotsInGit": true
     },
@@ -80,7 +119,13 @@
         "native input_audio contract in mocked adapter",
         "synthetic audio upload, scope, consent and idempotency",
         "cleanup and malformed response fail-closed behavior",
-        "zero live provider calls and zero generation requests"
+        "zero live provider calls and zero generation requests",
+        "versioned provider model registry and dated rate card",
+        "input and output token cost estimate with long-context threshold",
+        "unknown rate card returns unknown_not_zero, never zero",
+        "provider response usage metadata and model provenance",
+        "insufficient budget rejected before dispatch",
+        "OpenAPI documents pricing unknown and no dispatch on 503"
       ]
     },
     {
@@ -119,6 +164,84 @@
         "node --check v6/assets/js/cover-art-lab.js",
         "git diff --check"
       ]
+    },
+    {
+      "name": "task-update-api",
+      "status": "PASS",
+      "command": "node server/test-task-update.js",
+      "checks": [
+        "validated allowlisted patch fields",
+        "revision and idempotency controls",
+        "invalid and empty patches rejected"
+      ]
+    },
+    {
+      "name": "v6-regressions",
+      "status": "PASS",
+      "command": "node server/test-v6-regressions.js",
+      "result": "10 regression cases PASS",
+      "checks": [
+        "Astra estimate UI displays estimate type and rate context"
+      ]
+    },
+    {
+      "name": "astra-ui-responsive",
+      "status": "PASS",
+      "command": "ASTRA_SCREENSHOT_DIR=reports/astra-audio node server/test-audio-responsive.js",
+      "viewports": [
+        {
+          "size": "1920x1080",
+          "status": "PASS",
+          "horizontalOverflow": false,
+          "screenshot": "reports/astra-audio/ASTRA-panel-1920x1080.png"
+        },
+        {
+          "size": "1440x900",
+          "status": "PASS",
+          "horizontalOverflow": false,
+          "screenshot": "reports/astra-audio/ASTRA-panel-1440x900.png"
+        },
+        {
+          "size": "1080x1920",
+          "status": "PASS",
+          "horizontalOverflow": false,
+          "screenshot": "reports/astra-audio/ASTRA-panel-1080x1920.png"
+        },
+        {
+          "size": "390x844",
+          "status": "PASS",
+          "horizontalOverflow": false,
+          "screenshot": "reports/astra-audio/ASTRA-panel-390x844.png"
+        },
+        {
+          "size": "360x800",
+          "status": "PASS",
+          "horizontalOverflow": false,
+          "screenshot": "reports/astra-audio/ASTRA-panel-360x800.png"
+        }
+      ],
+      "checks": [
+        "Astra estimate UI render",
+        "consent invalidated on file change",
+        "provider consent without asset rejected",
+        "zero live provider calls"
+      ]
+    },
+    {
+      "name": "cover-art-ui-responsive-latest",
+      "status": "PASS",
+      "command": "COVER_ART_SCREENSHOT_DIR=reports/cover-art-lab node server/test-cover-art-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "checks": [
+        "all viewports without horizontal overflow",
+        "zero Suno requests"
+      ]
     }
   ],
   "blocked": [
@@ -148,5 +271,21 @@
     "external_media_transfer": false,
     "force_push": false,
     "screenshots_in_git": true
+  },
+  "latestSuite": {
+    "status": "PASS",
+    "commands": [
+      "node server/test-audio-intelligence.js",
+      "node server/test-task-update.js",
+      "node server/test-v6-regressions.js",
+      "node server/test-quality-gate.js",
+      "node server/test-cover-art.js",
+      "node server/test-audio-responsive.js",
+      "node server/test-cover-art-responsive.js",
+      "node --check changed JavaScript files",
+      "git diff --check"
+    ],
+    "liveProviderCalls": 0,
+    "paidCalls": 0
   }
 }

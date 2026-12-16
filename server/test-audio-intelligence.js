@@ -65,8 +65,36 @@ async function pureContractTests() {
   assert.throws(() => Audio.validateUpload({ filename: 'mismatch.mp3', mimeType: 'audio/mpeg', size: wav.length, header: wav }), e => e.code === 'audio_extension_mismatch');
   assert.equal(Audio.responsesRequestWasUsed({ inferenceRequested: true }), true); assert.equal(Audio.responsesRequestWasUsed({ outcome: 'provider_response_received' }), true); assert.equal(Audio.responsesRequestWasUsed({ code: 'astra_file_upload_failed' }), false);
   assert.throws(() => Audio.buildNativeResponsesPayload({ fileId: 'file-test123', model: 'unsupported-audio-model' }), e => e.code === 'native_audio_model_unsupported');
+  assert.equal(Audio.resolveRequestedModel('openai', 'gpt-6.3-astra').requestedModelId, 'gpt-6.3-astra', 'the exact catalog model ID resolves');
+  assert.equal(Audio.resolveRequestedModel('openai', 'chat-latest'), null, 'moving alias is not an active Astra model or fallback');
+  assert.equal(Audio.resolveRequestedModel('openai', 'unsupported-audio-model'), null, 'unknown ID has no fallback');
+  assert.equal(Audio.PROVIDER_REGISTRY.models['gpt-6.3-astra'].modelIdKind, 'named_model_id');
+  assert.equal(Audio.PROVIDER_REGISTRY.models['chat-latest'].modelIdKind, 'moving_alias', 'alias identity stays distinct from the requested model ID');
+  assert.deepEqual(Audio.PROVIDER_REGISTRY.statusVocabulary.runtime, ['configured', 'mock', 'live', 'blocked', 'stale', 'unknown']);
+  assert.deepEqual(Audio.PROVIDER_REGISTRY.effectiveModelSourceVocabulary, ['observed_response', 'documented_redirect']);
+  assert.equal(Audio.getRateCard('openai', 'gpt-6.3-astra', '2026-12-16').revision, Audio.PROVIDER_REGISTRY.models['gpt-6.3-astra'].rateCard.revision);
+  assert.equal(Audio.getRateCard('openai', 'gpt-6.3-astra', '2026-12-15'), null, 'a rate card is not applied before its effective date');
+  assert.equal(Audio.getRateCard('openai', 'gpt-6.3-astra', '2026-12-17').revision, Audio.PROVIDER_REGISTRY.models['gpt-6.3-astra'].rateCard.revision, 'the current rate card applies from the effective date onward');
+  const datedEstimate = Audio.estimateTotalCostUsd({ durationSec: 60, outputTokens: 800, rateDate: '2026-12-16' });
+  assert.equal(datedEstimate.inputTokens, 1712, 'audio token estimate includes a per-segment text allowance');
+  assert.equal(datedEstimate.context, 'shortContext');
+  assert.equal(datedEstimate.estimatedTotalCostUsd, 0.045696, 'both input and output rates contribute to the total estimate');
+  assert.equal(datedEstimate.accountAdjustments, 'unknown_not_zero');
+  const longContextEstimate = Audio.estimateTotalCostUsd({ inputTokens: 272001, outputTokens: 800, durationSec: 60, rateDate: '2026-12-16' });
+  assert.equal(longContextEstimate.context, 'longContext');
+  assert.equal(longContextEstimate.rateUsdPerMillionInputTokens, 16, 'long-context input price applies to the whole request');
+  assert.equal(longContextEstimate.rateUsdPerMillionOutputTokens, 60);
+  const unknownRateEstimate = Audio.estimateTotalCostUsd({ durationSec: 60, outputTokens: 800, rateDate: '2026-12-15' });
+  assert.equal(unknownRateEstimate.estimatedTotalCostUsd, null, 'missing date-applicable price is unknown, never zero');
+  assert.equal(unknownRateEstimate.totalCostStatus, 'unknown_not_zero');
+  const futureCacheRateCard = { effectiveFrom: '2027-01-12' };
+  assert.equal(Audio.rateCardAppliesOnDate(futureCacheRateCard, '2026-12-16'), false, 'the documented Jan 12 2027 cache boundary is never applied early');
+  assert.equal(Audio.rateCardAppliesOnDate(futureCacheRateCard, '2027-01-12'), true, 'a dated entry becomes applicable on its effective date');
+  assert.throws(() => Audio.buildNativeResponsesPayload({ fileId: 'file-test123', model: 'chat-latest' }), e => e.code === 'native_audio_model_unsupported' && e.details.fallbackUsed === false);
   const payload = Audio.buildNativeResponsesPayload({ fileId: 'file-test123', prompt: 'Listen directly.' });
   assert.equal(payload.model, 'gpt-6.3-astra'); assert.equal(payload.input[0].content[1].type, 'input_audio'); assert.equal(payload.input[0].content[1].file_id, 'file-test123');
+  const inputEstimate = Audio.estimateInputCostUsd(60);
+  assert.equal(inputEstimate.estimateKind, 'input_only_estimated'); assert.equal(inputEstimate.includesOutputTokens, false); assert.equal(inputEstimate.estimatedTotalCostUsd, inputEstimate.estimatedInputCostUsd);
   const segments = Audio.planSegments({ durationSec: 901, sampleRate: 16000, channels: 1, bytesPerSample: 2 });
   assert.deepEqual(segments.map(s => [s.index, s.offsetSec, s.durationSec, s.endSec]), [[0, 0, 900, 900], [1, 900, 1, 901]]);
   assert.ok(segments.every(s => s.estimatedDecodedBytes <= Audio.LIMITS.decodedBytesPerRequest), 'decoded segment bytes must fit the documented request bound');
@@ -74,6 +102,19 @@ async function pureContractTests() {
   const structured = { schemaVersion: Audio.RESULT_SCHEMA, ...binding, summary: 'Fixture result', measurements: [], findings: [{ kind: 'uncertain', startSec: 900, endSec: 901, severity: 'low', confidence: 0.4, text: 'Synthetic test marker', evidence: 'Fixture only', proposedCorrection: null }] };
   const validated = Audio.validateStructuredAnalysis(structured, binding);
   assert.equal(validated.findings[0].startSec, 900, 'absolute segment offsets remain on the full-source timeline');
+  const metadataResult = Audio.validateStructuredAnalysis(structured, binding, { provider: 'openai-responses', effectiveModelId: 'gpt-6.3-astra-2026-12-16', effectiveModelSource: 'observed_response', providerResponseId: 'resp-observed', runtimeStatus: 'live', usage: { inputTokens: 1234, outputTokens: 56 } });
+  assert.equal(metadataResult.requestedModelId, Audio.MODEL_ID);
+  assert.equal(metadataResult.effectiveModelId, 'gpt-6.3-astra-2026-12-16');
+  assert.equal(metadataResult.effectiveModelSource, 'observed_response');
+  assert.equal(metadataResult.registryRevision, Audio.PROVIDER_REGISTRY.revision);
+  assert.deepEqual(metadataResult.usage, { inputTokens: 1234, outputTokens: 56 });
+  const mockReceipt = Audio.buildMockResult(binding);
+  assert.equal(mockReceipt.requestedModelId, Audio.MODEL_ID); assert.equal(mockReceipt.effectiveModelId, null); assert.equal(mockReceipt.effectiveModelSource, null);
+  assert.equal(mockReceipt.runtimeStatus, 'mock'); assert.equal(mockReceipt.registryRevision, Audio.PROVIDER_REGISTRY.revision);
+  assert.equal(mockReceipt.rateCardRevision, Audio.PROVIDER_REGISTRY.models[Audio.MODEL_ID].rateCard.revision);
+  const capabilities = Audio.capabilitySnapshot();
+  assert.equal(capabilities.astra.requestedModelId, Audio.MODEL_ID); assert.equal(capabilities.astra.effectiveModelId, null); assert.equal(capabilities.astra.effectiveModelSource, null);
+  assert.equal(capabilities.astra.rateDate, new Date().toISOString().slice(0, 10)); assert.equal(capabilities.astra.rateCard.revision, datedEstimate.rateCardRevision);
   assert.throws(() => Audio.validateStructuredAnalysis({ ...structured, sourceSha256: 'b'.repeat(64) }, binding), e => e.code === 'analysis_binding_mismatch');
   assert.throws(() => Audio.validateStructuredAnalysis({ ...structured, schemaVersion: 'milad-astra-audio/99' }, binding), e => e.code === 'analysis_schema_version_mismatch');
   const jsonRoundTrip = JSON.parse(JSON.stringify(validated)); assert.deepEqual(jsonRoundTrip, validated, 'analysis export JSON must preserve schema binding and finding evidence');
@@ -86,7 +127,7 @@ async function pureContractTests() {
   assert.equal(plan.stages.find(x => x.stage === 'E').maxGenerationRequests, 1); assert.equal(plan.stages.find(x => x.stage === 'E').generationRequestsUsed, 0);
   assert.throws(() => Audio.enforceSingleGeneration({ maxGenerationRequests: 1, generationRequestsUsed: 0, dispatchAvailable: false }), e => e.code === 'manual_required');
   assert.throws(() => Audio.enforceSingleGeneration({ maxGenerationRequests: 1, generationRequestsUsed: 1, dispatchAvailable: true }), e => e.code === 'generation_budget_exhausted');
-  return { wavBytes: wav.length, plannedSegments: segments.length, nativePayloadType: payload.input[0].content[1].type };
+  return { wavBytes: wav.length, plannedSegments: segments.length, nativePayloadType: payload.input[0].content[1].type, rateEstimateKind: inputEstimate.estimateKind, effectiveModelId: mockReceipt.effectiveModelId };
 }
 
 async function adapterMockTests() {
@@ -97,12 +138,14 @@ async function adapterMockTests() {
   const mockedFetch = async (url, options) => {
     calls.push({ url, options });
     if (url.endsWith('/files') && options.method === 'POST') return { ok: true, status: 200, json: async () => ({ id: 'file-mock123' }) };
-    if (url.endsWith('/responses') && options.method === 'POST') return { ok: true, status: 200, json: async () => ({ id: 'resp-mock123', output: [{ content: [{ type: 'output_text', text: JSON.stringify(validOutput) }] }] }) };
+    if (url.endsWith('/responses') && options.method === 'POST') return { ok: true, status: 200, json: async () => ({ id: 'resp-mock123', model: 'gpt-6.3-astra-2026-12-16', usage: { input_tokens: 1337, output_tokens: 88 }, output: [{ content: [{ type: 'output_text', text: JSON.stringify(validOutput) }] }] }) };
     if (url.endsWith('/files/file-mock123') && options.method === 'DELETE') return { ok: true, status: 200, json: async () => ({}) };
     throw new Error(`Unexpected mocked URL: ${url}`);
   };
   const result = await Astra.runAstraAudioAnalysis({ apiKey: 'mock-only-not-a-secret', filePath: wavPath, mimeType: 'audio/wav', filename: 'fixture.wav', binding, fetchImpl: mockedFetch });
   assert.equal(result.nativeInputType, 'input_audio'); assert.equal(result.analysis.summary, 'Mocked provider response'); assert.equal(result.cleanupComplete, true); assert.equal(result.inferenceRequested, true, 'a native Responses inference request must be accounted for');
+  assert.equal(result.analysis.requestedModelId, Audio.MODEL_ID); assert.equal(result.analysis.effectiveModelId, 'gpt-6.3-astra-2026-12-16'); assert.equal(result.analysis.effectiveModelSource, 'observed_response');
+  assert.deepEqual(result.analysis.usage, { inputTokens: 1337, outputTokens: 88 }); assert.equal(result.analysis.actualUsageCost.estimateStatus, 'estimated');
   assert.equal(calls.length, 3, 'mock adapter must upload once, request once, and delete the temporary provider file');
   const requestBody = JSON.parse(calls.find(c => c.url.endsWith('/responses')).options.body);
   assert.equal(requestBody.input[0].content[1].type, 'input_audio'); assert.equal(requestBody.input[0].content[1].file_id, 'file-mock123');
@@ -127,7 +170,7 @@ async function adapterMockTests() {
     throw new Error(`Unexpected malformed-upload URL: ${url}`);
   };
   await assert.rejects(() => Astra.runAstraAudioAnalysis({ apiKey: 'mock-only-not-a-secret', filePath: wavPath, mimeType: 'audio/wav', filename: 'fixture.wav', binding, fetchImpl: malformedUploadFetch }), e => e.code === 'astra_file_receipt_invalid' && e.outcome === 'unknown_after_upload' && e.remoteCleanupComplete === null && e.retryAllowed === false && !Audio.responsesRequestWasUsed(e));
-  return { mockedRequests: calls.length, nativeInputType: result.nativeInputType, cleanupComplete: result.cleanupComplete };
+  return { mockedRequests: calls.length, nativeInputType: result.nativeInputType, cleanupComplete: result.cleanupComplete, liveProviderCalls: 0 };
 }
 
 async function gatewayTests() {
@@ -136,9 +179,12 @@ async function gatewayTests() {
   assert.equal(r.status, 200); assert.equal(r.data.synthetic, true);
   const caps = await request(base, '/api/v1/music/audio/capabilities', { headers: apiHeaders() });
   assert.equal(caps.status, 200); assert.equal(caps.data.astra.nativeAudio, true); assert.equal(caps.data.astra.executionEnabled, false);
+  assert.equal(caps.data.astra.pricingStatus, 'documented_estimate_available'); assert.equal(caps.data.astra.rateCard.effectiveFrom, '2026-12-16');
   const openapi = (await request(base, '/api/v1/openapi.json')).data;
   assert.ok(openapi.paths['/api/v1/music/audio/assets']); assert.ok(openapi.paths['/api/v1/music/audio/analyses']); assert.ok(openapi.paths['/api/v1/music/audio/smart-cover-plans']);
   assert.deepEqual(openapi.components.schemas.AudioAnalysisRequest.properties.mode.enum, ['direct_astra', 'manual_work_codex', 'hybrid_astra_suno_dsp', 'mock']);
+  assert.equal(openapi.components.schemas.AudioCostEstimate.properties.estimatedOutputCostUsd.type, 'number'); assert.equal(openapi.components.schemas.AudioCostEstimate.properties.estimatedTotalCostUsd.nullable, true); assert.equal(openapi.components.schemas.AudioAnalysisMetadata.properties.effectiveModelId.nullable, true);
+  assert.match(openapi.paths['/api/v1/music/audio/analyses'].post.responses['503'].description, /unknown/);
   r = await request(base, '/api/v1/music/audio/capabilities'); assert.equal(r.status, 401, 'audio metadata must require authenticated scoped access');
   const project = await request(base, '/api/v1/projects', { method: 'POST', headers: keyHeaders('audio-project-create-001'), body: JSON.stringify({ id: 'music_audio_synthetic', title: 'Synthetic audio fixture project', kind: 'music', specialtyId: 'music', expectedRevision: 0 }) });
   assert.equal(project.status, 201); let revision = project.data.revision;
@@ -166,6 +212,8 @@ async function gatewayTests() {
   analysisBody = { ...analysisBody, operationId: 'audioop_fixture_mock', expectedRevision: await currentRevision(base) };
   r = await request(base, '/api/v1/music/audio/analyses', { method: 'POST', headers: keyHeaders('audio-analysis-mock-001'), body: JSON.stringify(analysisBody) });
   assert.equal(r.status, 201); assert.equal(r.data.analysis.status, 'mock'); assert.equal(r.data.analysis.nativeListening, false); assert.deepEqual(r.data.analysis.findings, []); revision = r.data.revision;
+  assert.equal(r.data.analysis.requestedModelId, Audio.MODEL_ID); assert.equal(r.data.analysis.effectiveModelId, null); assert.equal(r.data.analysis.runtimeStatus, 'mock');
+  assert.equal(r.data.analysis.registryRevision, Audio.PROVIDER_REGISTRY.revision); assert.equal(r.data.analysis.rateCardRevision, Audio.PROVIDER_REGISTRY.models[Audio.MODEL_ID].rateCard.revision);
   const analysisReplay = await request(base, '/api/v1/music/audio/analyses', { method: 'POST', headers: keyHeaders('audio-analysis-mock-001'), body: JSON.stringify(analysisBody) }); assert.equal(analysisReplay.status, 200); assert.equal(analysisReplay.data.replayed, true);
   const modelRejected = await request(base, '/api/v1/music/audio/analyses', { method: 'POST', headers: keyHeaders('audio-unsupported-model-001'), body: JSON.stringify({ projectId: 'music_audio_synthetic', audioVersionId: asset.audioVersionId, assetId: asset.id, mode: 'direct_astra', modelId: 'unsupported-model', externalAudioConsent: true, paidCallConsent: true, consentVersion: 'audio-third-party/1', consentAt: new Date().toISOString(), budget: { inputTokens: 1200, outputTokens: 4096, maxCostUsd: 1 }, operationId: 'audioop_unsupported_model', expectedRevision: revision }) });
   assert.equal(modelRejected.status, 422); assert.equal(modelRejected.data.error, 'native_audio_model_unsupported', 'unsupported model is rejected before credentials or provider dispatch');
@@ -193,7 +241,7 @@ async function ownerConsentTests() {
   assert.equal(r.status, 201); let revision = r.data.revision;
   const wav = syntheticWav(); const upload = await request(base, '/api/v1/music/audio/assets', { method: 'POST', headers: { ...ownerHeaders, 'content-type': 'application/octet-stream', 'Idempotency-Key': 'owner-audio-upload-001', 'X-Project-ID': 'owner_music_fixture', 'X-Audio-Version-ID': 'owner_audio_v1', 'X-Expected-Revision': String(revision), ...storageConsentHeaders('owner_music_fixture', 'owner_audio_v1', 'synthetic-owner-fixture.wav', wav.length), 'X-Audio-Filename': 'synthetic-owner-fixture.wav', 'X-Audio-Mime-Type': 'audio/wav' }, body: wav });
   assert.equal(upload.status, 201); revision = upload.data.revision;
-  const budget = { inputTokens: 1200, outputTokens: 4096, maxCostUsd: 1 };
+  const budget = { inputTokens: 1200, outputTokens: 4096, maxCostUsd: 0.001 };
   const common = { projectId: 'owner_music_fixture', audioVersionId: 'owner_audio_v1', assetId: upload.data.asset.id, mode: 'direct_astra', modelId: Audio.MODEL_ID, externalAudioConsent: true, paidCallConsent: true, consentVersion: 'audio-third-party/1', budget, consentReceipt: providerConsentReceipt({ projectId: 'owner_music_fixture', audioVersionId: 'owner_audio_v1', assetId: upload.data.asset.id, sourceSha256: upload.data.asset.sourceSha256, budget }), expectedRevision: revision };
   r = await request(base, '/api/v1/music/audio/analyses', { method: 'POST', headers: { ...ownerHeaders, 'content-type': 'application/json', 'Idempotency-Key': 'owner-invalid-consent-001' }, body: JSON.stringify({ ...common, operationId: 'ownerop_invalid_consent', consentReceipt: { ...common.consentReceipt, externalConfirmedAt: 'not-a-date' } }) });
   assert.equal(r.status, 403); assert.equal(r.data.error, 'provider_consent_required', 'invalid dates must fail closed instead of NaN bypass');
@@ -203,6 +251,13 @@ async function ownerConsentTests() {
   assert.equal(r.status, 403); assert.equal(r.data.error, 'provider_consent_required', 'provider consent must bind the exact immutable asset checksum');
   r = await request(base, '/api/v1/music/audio/analyses', { method: 'POST', headers: { ...ownerHeaders, 'content-type': 'application/json', 'Idempotency-Key': 'owner-changed-budget-consent-001' }, body: JSON.stringify({ ...common, operationId: 'ownerop_changed_budget', budget: { ...budget, maxCostUsd: 2 } }) });
   assert.equal(r.status, 403); assert.equal(r.data.error, 'provider_consent_required', 'changing the budget invalidates the paid-call consent');
+  r = await request(base, '/api/v1/music/audio/analyses', { method: 'POST', headers: { ...ownerHeaders, 'content-type': 'application/json', 'Idempotency-Key': 'owner-low-cost-budget-001' }, body: JSON.stringify({ ...common, operationId: 'ownerop_low_cost_budget' }) });
+  assert.equal(r.status, 422); assert.equal(r.data.error, 'budget_exceeded', 'input, maximum output and current dated price must fit the approved budget before dispatch');
+  for (const [label, budget] of [['input', { inputTokens: 511, outputTokens: 4096, maxCostUsd: 1 }], ['output', { inputTokens: 1200, outputTokens: 4095, maxCostUsd: 1 }]]) {
+    const receipt = { ...common.consentReceipt, budget };
+    r = await request(base, '/api/v1/music/audio/analyses', { method: 'POST', headers: { ...ownerHeaders, 'content-type': 'application/json', 'Idempotency-Key': `owner-low-${label}-tokens-001` }, body: JSON.stringify({ ...common, operationId: `ownerop_low_${label}_tokens`, budget, consentReceipt: receipt }) });
+    assert.equal(r.status, 422); assert.equal(r.data.error, 'budget_exceeded', `${label} token ceiling must be reserved before dispatch`);
+  }
   const operations = await request(base, '/api/v1/music/audio/analyses?projectId=owner_music_fixture', { headers: ownerHeaders }); assert.equal(operations.status, 200); assert.equal(operations.data.operations.length, 0, 'blocked consent must not create an operation or call a provider');
   const serviceDenied = await request(base, '/api/v1/music/audio/capabilities', { headers: { authorization: 'Bearer service-test-only-token' } }); assert.equal(serviceDenied.status, 403, 'service identity without audio scope cannot inspect audio capabilities');
   return { invalidConsentAt: r.data.error, staleConsent: true, providerCalls: 0, scopedServiceDenied: true };

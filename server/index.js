@@ -34,8 +34,8 @@ function now() { return new Date().toISOString(); }
 function id(prefix) { return `${prefix}_${crypto.randomUUID()}`; }
 function canonical(value) { return JSON.stringify(value); }
 function sha(value) { return crypto.createHash('sha256').update(typeof value === 'string' ? value : canonical(value)).digest('hex'); }
-function emptyDb() { return { schema: SCHEMA, revision: 0, projects: [], tasks: [], projectAliases: {}, missions: [], receipts: [], audioAssets: [], audioAnalyses: [], audioOperations: [], smartCoverPlans: [], coverAssets: [], coverCandidates: [], coverApplications: [], idempotency: {}, emergencyStop: false }; }
-function normalizeDb(db) { if (!Array.isArray(db.tasks)) db.tasks = []; if (!Array.isArray(db.audioAssets)) db.audioAssets = []; if (!Array.isArray(db.audioAnalyses)) db.audioAnalyses = []; if (!Array.isArray(db.audioOperations)) db.audioOperations = []; if (!Array.isArray(db.smartCoverPlans)) db.smartCoverPlans = []; if (!Array.isArray(db.coverAssets)) db.coverAssets = []; if (!Array.isArray(db.coverCandidates)) db.coverCandidates = []; if (!Array.isArray(db.coverApplications)) db.coverApplications = []; if (!db.projectAliases || typeof db.projectAliases !== 'object' || Array.isArray(db.projectAliases)) db.projectAliases = {}; return db; }
+function emptyDb() { return { schema: SCHEMA, revision: 0, projects: [], tasks: [], projectAliases: {}, missions: [], receipts: [], audioAssets: [], audioAnalyses: [], audioOperations: [], smartCoverPlans: [], coverAssets: [], coverCandidates: [], coverApplications: [], idempotency: {}, taskUpdateIdempotency: {}, emergencyStop: false }; }
+function normalizeDb(db) { if (!Array.isArray(db.tasks)) db.tasks = []; if (!Array.isArray(db.audioAssets)) db.audioAssets = []; if (!Array.isArray(db.audioAnalyses)) db.audioAnalyses = []; if (!Array.isArray(db.audioOperations)) db.audioOperations = []; if (!Array.isArray(db.smartCoverPlans)) db.smartCoverPlans = []; if (!Array.isArray(db.coverAssets)) db.coverAssets = []; if (!Array.isArray(db.coverCandidates)) db.coverCandidates = []; if (!Array.isArray(db.coverApplications)) db.coverApplications = []; if (!db.projectAliases || typeof db.projectAliases !== 'object' || Array.isArray(db.projectAliases)) db.projectAliases = {}; if (!db.taskUpdateIdempotency || typeof db.taskUpdateIdempotency !== 'object' || Array.isArray(db.taskUpdateIdempotency)) db.taskUpdateIdempotency = {}; return db; }
 function error(code, message, status = 400, details = {}) { const e = new Error(message); e.code = code; e.status = status; e.details = details; return e; }
 function apiError(res, e) { return json(res, e.status || 500, { error: e.code || 'internal_error', message: e.status ? e.message : 'Internal server error', ...(e.details || {}) }); }
 function json(res, status, value, headers = {}) { const body = JSON.stringify(value); res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }); res.end(body); }
@@ -132,6 +132,34 @@ function validateTaskInput(input, db) {
   const status = stringField(input, 'status', 20) || 'draft';
   if (!['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled'].includes(status)) throw error('invalid_status', 'status is invalid.', 422);
   return { id: taskId, title, projectId, sourceProjectId: sourceProjectId || (requestedProjectId && requestedProjectId !== projectId ? requestedProjectId : null), kind, category: stringField(input, 'category', 80) || 'general', priority, responsibleAgent: stringField(input, 'responsibleAgent', 80), source, dueDate, attachments: validateAttachments(input.attachments), notes: stringField(input, 'notes', 2000) || '', status };
+}
+function validateTaskPatch(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw error('invalid_request', 'Request body must be a JSON object.', 422);
+  const allowed = new Set(['expectedRevision', 'status', 'responsibleAgent', 'title', 'category', 'priority', 'dueDate', 'notes']);
+  const unknown = Object.keys(input).filter(key => !allowed.has(key));
+  if (unknown.length) throw error('invalid_field', `Task update contains unsupported field(s): ${unknown.join(', ')}.`, 422);
+  if (!Object.keys(input).some(key => key !== 'expectedRevision')) throw error('empty_patch', 'At least one task field must be supplied.', 422);
+  const patch = {};
+  if (Object.prototype.hasOwnProperty.call(input, 'status')) {
+    const value = stringField(input, 'status', 20, true);
+    if (!['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled'].includes(value)) throw error('invalid_status', 'status is invalid.', 422);
+    patch.status = value;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, 'responsibleAgent')) patch.responsibleAgent = stringField(input, 'responsibleAgent', 80);
+  if (Object.prototype.hasOwnProperty.call(input, 'title')) patch.title = stringField(input, 'title', 300, true);
+  if (Object.prototype.hasOwnProperty.call(input, 'category')) patch.category = stringField(input, 'category', 80, true);
+  if (Object.prototype.hasOwnProperty.call(input, 'priority')) {
+    const value = stringField(input, 'priority', 20, true);
+    if (!['low', 'normal', 'high', 'urgent'].includes(value)) throw error('invalid_priority', 'priority is invalid.', 422);
+    patch.priority = value;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, 'dueDate')) {
+    const value = input.dueDate == null ? null : stringField(input, 'dueDate', 40, true);
+    if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw error('invalid_due_date', 'dueDate must be YYYY-MM-DD.', 422);
+    patch.dueDate = value;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, 'notes')) patch.notes = stringField(input, 'notes', 2000) || '';
+  return patch;
 }
 function validateMissionInput(input, db) { const title = stringField(input, 'title', 500, true); const projectId = safeId(input.projectId, 'projectId'); if (projectId && !db.projects.some(p => p.id === projectId)) throw error('project_not_found', 'projectId must reference an existing project.', 422); const missionId = safeId(input.id, 'id') || id('msn'); uniqueId(db, missionId, 'missions', 'mission id'); return { id: missionId, projectId, taskId: safeId(input.taskId, 'taskId'), title, destinationAgent: stringField(input, 'destinationAgent', 100) || 'manual', skill: stringField(input, 'skill', 120) || 'unselected', workflow: stringField(input, 'workflow', 80) || 'prepare_only', deliverables: validateList(input.deliverables, 'deliverables', 20), attachments: validateAttachments(input.attachments), referenceUrls: validateList(input.referenceUrls, 'referenceUrls', 20), engineeringPrompt: stringField(input, 'engineeringPrompt', 10000) || '' }; }
 
@@ -271,12 +299,17 @@ async function createAudioAnalysis(req, res, user) {
       const consentRecent = [externalAtMs, paidAtMs].every(t => Number.isFinite(t) && Math.abs(Date.now() - t) <= 5 * 60 * 1000);
       if (input.externalAudioConsent !== true || input.paidCallConsent !== true || input.consentVersion !== 'audio-third-party/1' || !consentBound || !budgetBound || !consentRecent) throw error('provider_consent_required', 'Two recent consent receipts must match the exact project, version, asset checksum, and request budget.', 403);
       if (!input.budget || !Number.isInteger(input.budget.inputTokens) || !Number.isInteger(input.budget.outputTokens) || !Number.isFinite(input.budget.maxCostUsd)) throw error('budget_required', 'Input-token, output-token, and maximum USD budgets are required.', 422);
-      const estimate = Audio.estimateInputCostUsd(asset.durationSec);
+      const rateDate = now().slice(0, 10);
       const maxOutputTokens = asset.segments.length * Audio.LIMITS.maxOutputTokens;
-      const maxTotalUsd = estimate.estimatedUsd + (maxOutputTokens * 40 / 1_000_000);
-      if (input.budget.inputTokens < estimate.inputTokens || input.budget.outputTokens < maxOutputTokens || input.budget.maxCostUsd < maxTotalUsd) throw error('budget_exceeded', 'Approved budget is below the server-side conservative estimate.', 422, { inputTokensRequired: estimate.inputTokens, outputTokensRequired: maxOutputTokens, maxEstimatedCostUsd: Math.round(maxTotalUsd * 10000) / 10000 });
+      const estimate = Audio.estimateTotalCostUsd({ durationSec: asset.durationSec, segmentCount: asset.segments.length, outputTokens: maxOutputTokens, rateDate });
+      if (estimate.estimateStatus !== 'estimated' || estimate.estimatedTotalCostUsd == null) throw error('pricing_unavailable', 'A date-applicable rate card is unavailable; cost is unknown, not zero, so no provider request was dispatched.', 503, { rateDate, requestedModelId: Audio.MODEL_ID, estimatedTotalCostUsd: null });
+      const maxTotalUsd = estimate.estimatedTotalCostUsd;
+      if (input.budget.inputTokens < estimate.inputTokens || input.budget.outputTokens < maxOutputTokens || input.budget.maxCostUsd < maxTotalUsd) throw error('budget_exceeded', 'Approved budget is below the server-side conservative total token estimate.', 422, { inputTokensRequired: estimate.inputTokens, outputTokensRequired: maxOutputTokens, maxEstimatedCostUsd: maxTotalUsd, rateCardRevision: estimate.rateCardRevision, rateDate });
       operation.status = 'submitted'; operation.responsesRequestsUsed = 0; operation.modelId = Audio.MODEL_ID;
-      operation.consentReceipt = { version: consent.version, actorId: user.id, projectId, audioVersionId, assetId, sourceSha256: asset.sourceSha256, externalConfirmedAt: consent.externalConfirmedAt, paidConfirmedAt: consent.paidConfirmedAt, allowExternalAudioTransfer: true, allowPaidInference: true, approvedMaxCostUsd: input.budget.maxCostUsd, budget: input.budget };
+      operation.costEstimate = estimate;
+      operation.reservedMaxCostUsd = input.budget.maxCostUsd;
+      operation.costStatus = 'reserved_estimate_not_actual';
+      operation.consentReceipt = { version: consent.version, actorId: user.id, projectId, audioVersionId, assetId, sourceSha256: asset.sourceSha256, externalConfirmedAt: consent.externalConfirmedAt, paidConfirmedAt: consent.paidConfirmedAt, allowExternalAudioTransfer: true, allowPaidInference: true, approvedMaxCostUsd: input.budget.maxCostUsd, budget: input.budget, estimate: { rateCardRevision: estimate.rateCardRevision, rateDate, inputTokens: estimate.inputTokens, outputTokens: estimate.outputTokens, estimatedTotalCostUsd: estimate.estimatedTotalCostUsd } };
       dispatch = { asset, operation, mode };
     } else if (mode === 'mock') {
       operation.status = 'completed_mock'; operation.provider = 'deterministic-mock'; operation.responsesRequestsUsed = 0;
@@ -292,7 +325,7 @@ async function createAudioAnalysis(req, res, user) {
     if (mode === 'mock') {
       const binding = { projectId, audioVersionId, assetId, sourceSha256: asset.sourceSha256, modelId: Audio.MODEL_ID, durationSec: asset.durationSec };
       const mock = Audio.buildMockResult(binding);
-      analysis = { id: id('analysis'), ...binding, status: 'mock', provider: 'deterministic-mock', nativeListening: false, source: 'synthetic-fixture-only', summary: mock.summary, measurements: [], findings: [], schemaVersion: Audio.RESULT_SCHEMA, operationId, receiptId: operationReceipt.id, createdAt: now() };
+      analysis = { id: id('analysis'), ...binding, status: 'mock', provider: mock.provider, requestedModelId: mock.requestedModelId, effectiveModelId: mock.effectiveModelId, effectiveModelSource: mock.effectiveModelSource, runtimeStatus: mock.runtimeStatus, registrySchemaId: mock.registrySchemaId, registryRevision: mock.registryRevision, rateCardRevision: mock.rateCardRevision, provenance: mock.provenance, nativeListening: false, source: 'synthetic-fixture-only', summary: mock.summary, measurements: [], findings: [], schemaVersion: Audio.RESULT_SCHEMA, operationId, receiptId: operationReceipt.id, createdAt: now() };
       x.db.audioAnalyses.push(analysis);
     }
     const response = { operation, analysis, receipt: operationReceipt, revision: x.db.revision };
@@ -362,6 +395,53 @@ async function createSmartCoverPlan(req, res, user) {
   return json(res, result.status, result.response);
 }
 
+async function updateTask(req, res, user, taskId) {
+  requireScope(user, SCOPES.write);
+  const input = await readJsonBody(req);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw error('invalid_request', 'Request body must be a JSON object.', 422);
+  const key = requireIdempotency(req);
+  const targetPath = String(req.url || `/api/v1/tasks/${taskId}`);
+  const fingerprint = sha({ actorId: user.id, method: req.method, targetPath, payload: input });
+  const result = await withWriteLock(async () => {
+    const x = loadDb();
+    const previous = x.db.taskUpdateIdempotency[key];
+    if (previous) {
+      if (previous.fingerprint !== fingerprint) throw error('idempotency_conflict', 'The same Idempotency-Key was used with a different actor, method, target, or payload.', 409);
+      return { response: { ...previous.response, replayed: true }, status: 200 };
+    }
+    expectedRevision(input, x.db);
+    if (x.db.emergencyStop) throw error('emergency_stop', 'Gateway emergency stop is active.', 423);
+    const patch = validateTaskPatch(input);
+    const taskIndex = x.db.tasks.findIndex(task => task.id === taskId);
+    if (taskIndex < 0) throw error('not_found', 'Task not found.', 404);
+    const current = x.db.tasks[taskIndex];
+    const operation = { id: id('op'), type: 'task.update', taskId, actorId: user.id };
+    const timestamp = now();
+    const task = {
+      ...current,
+      ...patch,
+      revision: x.db.revision + 1,
+      updatedAt: timestamp,
+      history: [...(Array.isArray(current.history) ? current.history : []), {
+        at: timestamp,
+        event: 'task.updated',
+        actorId: user.id,
+        operationId: operation.id,
+        changedFields: Object.keys(patch),
+      }],
+    };
+    x.db.tasks[taskIndex] = task;
+    x.db.revision += 1;
+    const r = receipt(x.db, operation, { taskId, changedFields: Object.keys(patch) }, 'completed');
+    const response = { task, receipt: r, revision: x.db.revision };
+    x.db.taskUpdateIdempotency[key] = { fingerprint, response, savedAt: now() };
+    audit('task.updated', { actor: user.id, taskId, changedFields: Object.keys(patch), receiptId: r.id });
+    persistDb(x.db);
+    return { response, status: 200 };
+  });
+  return json(res, result.status, result.response);
+}
+
 const coverArtApi = createCoverArtApi({ COVER_DIR, loadDb, withWriteLock, requireScope, SCOPES, requireIdempotency, expectedRevision, idempotent, saveIdempotency, receipt, persistDb, audit, now, id, json, error, safeId, readJsonBody });
 
 async function api(req, res) {
@@ -371,6 +451,8 @@ async function api(req, res) {
   if (p === '/api/v1/auth/session' && req.method === 'POST') { if (!SYNTHETIC_MODE || !SYNTHETIC_TOKEN) throw error('auth_not_configured', 'Synthetic sessions are disabled. Configure explicit development mode for tests.', 503); const input = await readJsonBody(req); if (input.purpose !== 'automated-test' || req.headers['x-milad-synthetic'] !== '1') throw error('synthetic_auth_proof_required', 'Synthetic authentication requires an explicit test proof header and purpose.', 401); return json(res, 200, { token: SYNTHETIC_TOKEN, user: { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers] }, expiresIn: 900, synthetic: true }); }
   const user = authenticate(req, res); if (!user) return;
   if (p.startsWith('/api/v1/music/covers')) { const handled = await coverArtApi.handle(req, res, user, p, url); if (handled) return; }
+  const taskPatchMatch = p.match(/^\/api\/v1\/tasks\/([A-Za-z0-9][A-Za-z0-9_-]{0,79})$/);
+  if (req.method === 'PATCH' && taskPatchMatch) return updateTask(req, res, user, taskPatchMatch[1]);
   if (p === '/api/v1/music/audio/capabilities' && req.method === 'GET') { requireScope(user, SCOPES.audio); return json(res, 200, audioProviderConfiguration()); }
   if (p === '/api/v1/music/audio/assets' && req.method === 'POST') return createAudioAsset(req, res, user);
   if (p === '/api/v1/music/audio/assets' && req.method === 'GET') { requireScope(user, SCOPES.audio); const x = loadDb(); const projectId = url.searchParams.get('projectId') ? safeId(url.searchParams.get('projectId'), 'projectId') : null; return json(res, 200, { revision: x.db.revision, assets: x.db.audioAssets.filter(a => !projectId || a.projectId === projectId) }); }
@@ -421,6 +503,10 @@ const openapi = { openapi: '3.0.3', info: { title: 'Milad Unified Workspace V7 A
 openapi.components.securitySchemes.ownerBearer = { type: 'http', scheme: 'bearer', description: 'Explicit owner token required for emergency stop; service token is insufficient.' };
 openapi.components.schemas.TaskCreate = { type: 'object', required: ['title', 'expectedRevision'], properties: { id: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$' }, title: { type: 'string', maxLength: 300 }, expectedRevision: { type: 'integer', minimum: 0 }, projectId: { type: 'string', nullable: true }, sourceProjectId: { type: 'string', nullable: true, description: 'Original local ID; accepted only when an explicit server alias maps it to projectId.' }, kind: { type: 'string', enum: ['task', 'note', 'event'] }, status: { type: 'string', enum: ['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled'] }, category: { type: 'string', maxLength: 80 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] }, responsibleAgent: { type: 'string', maxLength: 80, nullable: true }, source: { type: 'string', enum: ['calendar', 'quick_capture'] }, dueDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', nullable: true }, attachments: { type: 'array', maxItems: 20, items: { type: 'object', required: ['name', 'size'], properties: { name: { type: 'string', maxLength: 255 }, size: { type: 'integer', minimum: 0, maximum: 26214400 }, type: { type: 'string' }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' } } } }, notes: { type: 'string', maxLength: 2000, nullable: true } } };
 openapi.paths['/api/v1/tasks'] = { get: { responses: { '200': { description: 'Persistent shared task registry' }, '401': errorResponses['401'], '403': errorResponses['403'] } }, post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/TaskCreate' } } } }, responses: { '201': { description: 'Task plus receipt' }, ...errorResponses } } };
+
+openapi.components.schemas.TaskUpdate = { type: 'object', required: ['expectedRevision'], minProperties: 2, additionalProperties: false, properties: { expectedRevision: { type: 'integer', minimum: 0 }, status: { type: 'string', enum: ['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled'] }, responsibleAgent: { type: 'string', maxLength: 80, nullable: true }, title: { type: 'string', minLength: 1, maxLength: 300 }, category: { type: 'string', minLength: 1, maxLength: 80 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] }, dueDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', nullable: true }, notes: { type: 'string', maxLength: 2000, nullable: true } } };
+openapi.components.schemas.TaskUpdateResponse = { type: 'object', required: ['task', 'receipt', 'revision'], properties: { task: { type: 'object' }, receipt: { type: 'object' }, revision: { type: 'integer', minimum: 0 }, replayed: { type: 'boolean' } } };
+openapi.paths['/api/v1/tasks/{id}'] = { patch: { description: 'Requires registry:write. Applies only allowlisted task fields; recording a referral does not execute or dispatch the task.', parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$' } }, { in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/TaskUpdate' } } } }, responses: { '200': { description: 'Updated task and operation receipt', content: { 'application/json': { schema: { $ref: '#/components/schemas/TaskUpdateResponse' } } } }, ...errorResponses, '404': { description: 'Task not found' } } } };
 openapi.paths['/api/v1/project-aliases'] = { post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['localProjectId','projectId','expectedRevision'], properties: { localProjectId: { type: 'string' }, projectId: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 0 } } } } } }, responses: { '201': { description: 'Explicit project ID reconciliation receipt' }, ...errorResponses } } };
 openapi.paths['/api/v1/gateway/emergency-stop'].post.security = [{ ownerBearer: [] }];
 openapi.info.version = '2.2.0';
@@ -441,6 +527,8 @@ openapi.components.schemas.AudioAnalysisRequest = {
   },
 };
 openapi.components.schemas.AudioAsset = { type: 'object', required: ['id', 'projectId', 'audioVersionId', 'sourceSha256', 'durationSec', 'immutable'], properties: { id: { type: 'string' }, projectId: { type: 'string' }, audioVersionId: { type: 'string' }, sourceSha256: { type: 'string', pattern: '^[a-f0-9]{64}$' }, sizeBytes: { type: 'integer', maximum: Audio.LIMITS.uploadBytes }, durationSec: { type: 'number', maximum: 21600 }, immutable: { type: 'boolean', enum: [true] }, segments: { type: 'array', items: { type: 'object', required: ['index', 'offsetSec', 'durationSec'] } } } };
+openapi.components.schemas.AudioCostEstimate = { type: 'object', required: ['provider', 'requestedModelId', 'inputTokens', 'outputTokens', 'estimateStatus', 'totalCostStatus'], properties: { provider: { type: 'string' }, requestedModelId: { type: 'string' }, effectiveModelId: { type: 'string', nullable: true }, effectiveModelSource: { type: 'string', enum: ['observed_response', 'documented_redirect'], nullable: true }, inputTokens: { type: 'integer', minimum: 0 }, outputTokens: { type: 'integer', minimum: 0 }, context: { type: 'string', enum: ['shortContext', 'longContext'] }, rateDate: { type: 'string', format: 'date' }, rateCardRevision: { type: 'string', nullable: true }, estimatedInputCostUsd: { type: 'number', nullable: true }, estimatedOutputCostUsd: { type: 'number', nullable: true }, estimatedTotalCostUsd: { type: 'number', nullable: true, description: 'Null when a valid date-applicable rate card is unavailable; unknown price is never treated as zero.' }, estimateStatus: { type: 'string', enum: ['estimated', 'unknown_rate_card'] }, totalCostStatus: { type: 'string' }, accountAdjustments: { type: 'string', enum: ['unknown_not_zero'] } } };
+openapi.components.schemas.AudioAnalysisMetadata = { type: 'object', properties: { provider: { type: 'string' }, requestedModelId: { type: 'string' }, effectiveModelId: { type: 'string', nullable: true, description: 'Set only from provider response metadata; otherwise null.' }, effectiveModelSource: { type: 'string', enum: ['observed_response', 'documented_redirect'], nullable: true }, providerResponseId: { type: 'string', nullable: true }, runtimeStatus: { type: 'string' }, registrySchemaId: { type: 'string' }, registryRevision: { type: 'string' }, rateCardRevision: { type: 'string', nullable: true }, usage: { type: 'object', nullable: true, properties: { inputTokens: { type: 'integer', nullable: true }, outputTokens: { type: 'integer', nullable: true } } }, actualUsageCost: { allOf: [{ $ref: '#/components/schemas/AudioCostEstimate' }], nullable: true } } };
 openapi.paths['/api/v1/music/audio/capabilities'] = { get: { security: [{ bearerAuth: [] }], description: 'Server-side provider capability discovery; no network probe is performed.', responses: { '200': { description: 'Astra, Suno MCP, mode and audio-limit capability snapshot' }, '401': errorResponses['401'], '403': errorResponses['403'] } } };
 openapi.paths['/api/v1/music/audio/assets'] = { post: { description: 'Store an authorized audio file privately; this operation does not upload to a provider.', parameters: [
   { in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } },
@@ -452,7 +540,7 @@ openapi.paths['/api/v1/music/audio/assets'] = { post: { description: 'Store an a
 openapi.paths['/api/v1/music/audio/assets/{assetId}/content'] = { get: { parameters: [{ in: 'path', name: 'assetId', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Private audio content; requires audio:analyze scope' }, '401': errorResponses['401'], '403': errorResponses['403'], '404': { description: 'Asset or content missing' } } } };
 openapi.paths['/api/v1/music/audio/analyses'] = {
   get: { parameters: [{ in: 'query', name: 'projectId', required: false, schema: { type: 'string' } }], responses: { '200': { description: 'Scoped analysis/operation history, model/schema versions and audit states' }, '401': errorResponses['401'], '403': errorResponses['403'] } },
-  post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AudioAnalysisRequest' } } } }, responses: { '201': { description: 'Mock/manual/block receipt or submitted owner-authorized Astra operation' }, ...errorResponses } },
+  post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AudioAnalysisRequest' } } } }, responses: { ...errorResponses, '201': { description: 'Mock/manual/block receipt or submitted owner-authorized Astra operation; cost is estimated from the current date-applicable rate card, and model metadata is retained from the server/provider response.', content: { 'application/json': { schema: { type: 'object', properties: { operation: { type: 'object', properties: { costEstimate: { $ref: '#/components/schemas/AudioCostEstimate' }, reservedMaxCostUsd: { type: 'number' }, costStatus: { type: 'string' } } }, analysis: { allOf: [{ $ref: '#/components/schemas/AudioAnalysisMetadata' }], nullable: true } } } } } }, '503': { description: 'Pricing unavailable; cost is unknown and the request is not dispatched' } } },
 };
 openapi.paths['/api/v1/music/audio/smart-cover-plans'] = {
   post: {

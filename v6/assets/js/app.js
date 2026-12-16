@@ -9,6 +9,10 @@
   const { SPECIALTIES, SPEC, ASSIGNEES, AI, TASK_STATUS, PROJECT_STATUS, PRIORITY, WORKSPACES, MONTHS } = D;
   const KEY = 'msp_v6_state_v1';
   const WEATHER_KEY = 'msp_v6_weather_v1';
+  const DEFAULT_TIME_ZONE='Asia/Tehran';
+  const BACKUP_SCHEMA='milad-portal-backup/2';
+  const BACKUP_BINARY_LIMIT=12*1024*1024;
+  const SECRET_KEY=/(?:pass(?:word|wd)?|pin|secret|token|credential|api.?key|private.?key|authorization|auth|jwt|bearer)/i;
   let weatherStale = false;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -33,7 +37,7 @@
     return s;
   }
   let S = load();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('ذخیره‌سازی ناموفق بود.', 'warn'); } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { toast('ذخیره‌سازی ناموفق بود.', 'warn'); return false; } };
 
   const ui = {
     spec: '', q: '', status: '', priority: '', ai: '', sort: 'updated', page: 1, range: 90,
@@ -58,10 +62,12 @@
     const m = Math.floor(d / 30);
     return m < 12 ? fa(m) + ' ماه پیش' : fa(Math.floor(m / 12)) + ' سال پیش';
   };
-  const jdate = (ts) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts || now()));
-  const jlong = (ts) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(ts || now()));
+  const configuredTimeZone=()=>{const z=S?.settings?.timeZone||DEFAULT_TIME_ZONE;try{new Intl.DateTimeFormat('en',{timeZone:z});return z;}catch(_){return DEFAULT_TIME_ZONE;}};
+  function dateForDisplay(value){if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)){const[y,m,d]=value.split('-').map(Number);return new Date(Date.UTC(y,m-1,d,12));}return new Date(value||now());}
+  const jdate=ts=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:configuredTimeZone()}).format(dateForDisplay(ts));
+  const jlong=ts=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:configuredTimeZone()}).format(dateForDisplay(ts));
   function jparts(date) {
-    const parts = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(date);
+    const parts = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone:configuredTimeZone() }).formatToParts(date);
     const get = (t) => Number((parts.find((p) => p.type === t) || {}).value);
     return { y: get('year'), m: get('month'), d: get('day') };
   }
@@ -164,12 +170,9 @@
   });
 
   /* ------------------------------ video handling ---------------------------- */
-  const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
-    entries.forEach((en) => {
-      const v = en.target;
-      if (en.isIntersecting) playVideo(v); else v.pause();
-    });
-  }, { rootMargin: '180px 0px' }) : null;
+  const io='IntersectionObserver' in window?new IntersectionObserver(entries=>entries.forEach(en=>{const v=en.target;if(en.isIntersecting&&isVideoVisible(v))playVideo(v);else if(!en.isIntersecting)v.pause();}),{rootMargin:'0px'}):null;
+  function isVideoVisible(v){if(document.hidden)return false;const r=v.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<window.innerHeight&&r.left<window.innerWidth;}
+  function resumeVisibleVideos(){if(!S.settings.motion||S.settings.night||document.hidden)return;$$('video[data-src]').forEach(v=>{if(isVideoVisible(v))playVideo(v);else v.pause();});}
 
   function playVideo(v) {
     if (!S.settings.motion || S.settings.night) { v.pause(); return; }
@@ -182,14 +185,16 @@
       v.addEventListener('playing', () => v.classList.add('is-playing'), { once: false });
       v.addEventListener('pause', () => { if (!v.ended) v.classList.remove('is-playing'); });
       if (io) io.observe(v);
-      else playVideo(v);
+      else if(isVideoVisible(v)) playVideo(v);
     });
+    resumeVisibleVideos();
   }
   function syncMediaState() {
     $$('video[data-src]').forEach((v) => {
       if (S.settings.night || !S.settings.motion) { v.pause(); v.classList.remove('is-playing'); }
       else if (io) io.observe(v);
     });
+    resumeVisibleVideos();
   }
 
   /* ---------------------------------- stage --------------------------------- */
@@ -331,13 +336,15 @@
   const quick = { title: '', ai: '', priority: 'normal', spec: '', project: '', category: 'general' };
   const dashboardCal = { offset: 0, selected: null };
   function enDigits(v) { return String(v).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }
-  function pParts(date) { const parts = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(date); const out = {}; parts.forEach(x => { if (x.type !== 'literal') out[x.type] = Number(enDigits(x.value)); }); return out; }
-  function localDateKey(date) { return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
-  function persianMonth(offset) { const anchor = new Date(); anchor.setDate(anchor.getDate() + offset * 30); const wanted = pParts(anchor); const same = d => { const x = pParts(d); return x.year === wanted.year && x.month === wanted.month; }; const first = new Date(anchor); while (true) { const prev = new Date(first); prev.setDate(prev.getDate()-1); if (!same(prev)) break; first.setTime(prev.getTime()); } const last = new Date(first); while (true) { const next = new Date(last); next.setDate(next.getDate()+1); if (!same(next)) break; last.setTime(next.getTime()); } return { first, year: wanted.year, month: wanted.month }; }
+  function pParts(date){const parts=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric',timeZone:configuredTimeZone()}).formatToParts(date),out={};parts.forEach(x=>{if(x.type!=='literal')out[x.type]=Number(enDigits(x.value));});return out;}
+  function dateKeyInZone(date){const p=new Intl.DateTimeFormat('en-CA',{timeZone:configuredTimeZone(),year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date),g=k=>p.find(x=>x.type===k)?.value;return `${g('year')}-${g('month')}-${g('day')}`;}
+  function dateOnlyAtNoon(key){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(key);if(!m)throw Error('Invalid date-only key');return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],12));}
+  function localDateKey(date){return dateKeyInZone(date);}
+  function persianMonth(offset){const anchor=dateOnlyAtNoon(dateKeyInZone(new Date()));anchor.setUTCDate(anchor.getUTCDate()+offset*30);const wanted=pParts(anchor),same=d=>{const x=pParts(d);return x.year===wanted.year&&x.month===wanted.month;},first=new Date(anchor);while(true){const prev=new Date(first);prev.setUTCDate(prev.getUTCDate()-1);if(!same(prev))break;first.setTime(prev.getTime());}return{first,year:wanted.year,month:wanted.month};}
   function calendarEditorHTML() { if (!dashboardCal.selected) return '<p class="dash-cal__hint">یک روز را انتخاب کن تا فرم ثبت task، note یا event باز شود.</p>'; const projects = visibleProjects().filter(p => !p.sample); return `<form class="dash-entry" id="calendarEntry"><b>ثبت برای ${esc(dashboardCal.selected)}</b><div class="dash-entry__row"><select class="select" name="entryType"><option value="task">Task</option><option value="note">Note</option><option value="event">Event</option></select><input class="input" name="title" required maxlength="300" placeholder="عنوان…"></div><div class="dash-entry__row"><select class="select" name="projectId"><option value="">بدون پروژه</option>${projects.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('')}</select><input class="input" name="category" maxlength="80" value="general" placeholder="دسته‌بندی…"></div><button class="btn btn--solid" type="submit">ثبت در task registry</button></form>`; }
-  function dashboardCalendarHTML() { const m = persianMonth(dashboardCal.offset); const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'long' }).format(m.first); const start = new Date(m.first); start.setDate(start.getDate()-((start.getDay()+1)%7)); const days = []; for (let i=0; i<42; i++) { const d = new Date(start); d.setDate(start.getDate()+i); const key = localDateKey(d), part = pParts(d), inMonth = part.year === m.year && part.month === m.month, items = (S.tasks || []).filter(t => t.calendarDate === key || t.dueDate === key); days.push(`<button type="button" class="dash-cal__day ${inMonth?'':'is-muted'} ${dashboardCal.selected===key?'is-selected':''}" data-cal-date="${key}"><b>${fa(part.day)}</b>${items.length ? `<i title="${fa(items.length)} مورد">${fa(items.length)}</i>` : ''}</button>`); } return `<div class="dash-cal__head"><button type="button" class="btn btn--small btn--ghost" data-cal-nav="-1">ماه قبل</button><strong>${esc(monthName)} ${fa(m.year)}</strong><button type="button" class="btn btn--small btn--ghost" data-cal-nav="1">ماه بعد</button></div><div class="dash-cal__week">${['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(x => `<span>${x}</span>`).join('')}</div><div class="dash-cal__grid">${days.join('')}</div><div id="calendarEditor">${calendarEditorHTML()}</div>`; }
+  function dashboardCalendarHTML() { const m = persianMonth(dashboardCal.offset); const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'long',timeZone:configuredTimeZone()}).format(m.first); const start = new Date(m.first); start.setUTCDate(start.getUTCDate()-((start.getUTCDay()+1)%7)); const days = []; for (let i=0; i<42; i++) { const d = new Date(start); d.setUTCDate(start.getUTCDate()+i); const key = localDateKey(d), part = pParts(d), inMonth = part.year === m.year && part.month === m.month, items = (S.tasks || []).filter(t => t.calendarDate === key || t.dueDate === key); days.push(`<button type="button" class="dash-cal__day ${inMonth?'':'is-muted'} ${dashboardCal.selected===key?'is-selected':''}" data-cal-date="${key}"><b>${fa(part.day)}</b>${items.length ? `<i title="${fa(items.length)} مورد">${fa(items.length)}</i>` : ''}</button>`); } return `<div class="dash-cal__head"><button type="button" class="btn btn--small btn--ghost" data-cal-nav="-1">ماه قبل</button><strong>${esc(monthName)} ${fa(m.year)}</strong><button type="button" class="btn btn--small btn--ghost" data-cal-nav="1">ماه بعد</button></div><div class="dash-cal__week">${['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(x => `<span>${x}</span>`).join('')}</div><div class="dash-cal__grid">${days.join('')}</div><div id="calendarEditor">${calendarEditorHTML()}</div>`; }
   function dashboardToolsHTML() { return `<section class="dashboard-tools" aria-label="ابزارهای روزانه"><article class="dash-clock"><span class="dash-kicker">MILAD COMMAND DASHBOARD</span><strong id="dashClock">--:--:--</strong><small id="dashDate">در حال بارگذاری تاریخ…</small><a class="btn btn--small btn--solid" href="#/sara">Sara Live</a></article><article class="dash-calendar"><div id="dashCalendar">${dashboardCalendarHTML()}</div></article></section>`; }
-  function bindDashboardTools() { const tick = () => { const now = new Date(), c = $('#dashClock'), d = $('#dashDate'); if (c) c.textContent = new Intl.DateTimeFormat('fa-IR', { hour:'2-digit', minute:'2-digit', second:'2-digit' }).format(now); if (d) d.textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle:'full' }).format(now); }; tick(); clearInterval(window.__dashClock); window.__dashClock = setInterval(tick, 1000); const box = $('#dashCalendar'); if (!box) return; box.addEventListener('click', e => { const nav = e.target.closest('[data-cal-nav]'); if (nav) { dashboardCal.offset += Number(nav.dataset.calNav); box.innerHTML = dashboardCalendarHTML(); return; } const day = e.target.closest('[data-cal-date]'); if (day) { dashboardCal.selected = day.dataset.calDate; box.innerHTML = dashboardCalendarHTML(); } }); box.addEventListener('submit', e => { if (e.target.id !== 'calendarEntry') return; e.preventDefault(); const f = new FormData(e.target), title = String(f.get('title')).trim(); if (!title) return; const at = new Date().toISOString(), t = { id:D.uid('tsk'), title, kind:f.get('entryType')||'task', entryType:f.get('entryType'), calendarDate:dashboardCal.selected, dueDate:dashboardCal.selected, projectId:f.get('projectId')||null, category:String(f.get('category')||'general').trim(), assigneeId:null, specialtyId:null, priority:'normal', status:'draft', createdAt:at, updatedAt:at, completedAt:null, referredAt:null, sample:false, source:'calendar dashboard', syncState:'pending', syncOperationId:crypto.randomUUID(), history:[{at,ev:'created',to:'draft'}] }; S.tasks.unshift(t); S.calendar[dashboardCal.selected] = S.calendar[dashboardCal.selected] || []; S.calendar[dashboardCal.selected].push(t.id); persistTaskOutbox(t); save(); createSharedTask({title, projectId:t.projectId, category:t.category, priority:'normal', assigneeId:null, source:'calendar', dueDate:dashboardCal.selected,kind:t.kind}, t).then(remote => toast(remote ? 'مورد در task registry سرور ثبت شد؛ بدون مسئول.' : t.syncState==='needs-project-reconciliation' ? 'مورد حفظ شد؛ شناسهٔ پروژه نیازمند تطبیق صریح است.' : 'مورد در outbox محلی ماند و با اتصال بعدی دوباره تلاش می‌شود.', remote ? 'ok' : 'warn')); box.innerHTML = dashboardCalendarHTML(); refreshQuick(); refreshCharts(); refreshLower(); }); }
+  function bindDashboardTools() { const tick = () => { const now = new Date(), c = $('#dashClock'), d = $('#dashDate'); if (c) c.textContent = new Intl.DateTimeFormat('fa-IR',{timeZone:configuredTimeZone(),hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(now); if (d) d.textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:configuredTimeZone(),dateStyle:'full'}).format(now); }; tick(); clearInterval(window.__dashClock); window.__dashClock = setInterval(tick, 1000); const box = $('#dashCalendar'); if (!box) return; box.addEventListener('click', e => { const nav = e.target.closest('[data-cal-nav]'); if (nav) { dashboardCal.offset += Number(nav.dataset.calNav); box.innerHTML = dashboardCalendarHTML(); return; } const day = e.target.closest('[data-cal-date]'); if (day) { dashboardCal.selected = day.dataset.calDate; box.innerHTML = dashboardCalendarHTML(); } }); box.addEventListener('submit', e => { if (e.target.id !== 'calendarEntry') return; e.preventDefault(); const f = new FormData(e.target), title = String(f.get('title')).trim(); if (!title) return; const at = new Date().toISOString(), t = { id:D.uid('tsk'), title, kind:f.get('entryType')||'task', entryType:f.get('entryType'), calendarDate:dashboardCal.selected, dueDate:dashboardCal.selected, projectId:f.get('projectId')||null, category:String(f.get('category')||'general').trim(), assigneeId:null, specialtyId:null, priority:'normal', status:'draft', createdAt:at, updatedAt:at, completedAt:null, referredAt:null, sample:false, source:'calendar dashboard', syncState:'pending', syncOperationId:crypto.randomUUID(), history:[{at,ev:'created',to:'draft'}] }; S.tasks.unshift(t); S.calendar[dashboardCal.selected] = S.calendar[dashboardCal.selected] || []; S.calendar[dashboardCal.selected].push(t.id); persistTaskOutbox(t); save(); createSharedTask({title, projectId:t.projectId, category:t.category, priority:'normal', assigneeId:null, source:'calendar', dueDate:dashboardCal.selected,kind:t.kind}, t).then(remote => toast(remote ? 'مورد در task registry سرور ثبت شد؛ بدون مسئول.' : t.syncState==='needs-project-reconciliation' ? 'مورد حفظ شد؛ شناسهٔ پروژه نیازمند تطبیق صریح است.' : 'مورد در outbox محلی ماند و با اتصال بعدی دوباره تلاش می‌شود.', remote ? 'ok' : 'warn')); box.innerHTML = dashboardCalendarHTML(); refreshQuick(); refreshCharts(); refreshLower(); }); }
 
   function quickHTML() {
     const recent = visibleTasks().slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
@@ -389,7 +396,7 @@
       const a = aiOf(t.assigneeId);
       const referred = !!t.referredAt;
       const label = t.status === 'referred' ? 'در صف سارا ✓' : referred ? 'ارجاع‌شده ✓' : 'ارجاع به سارا';
-      const sync = t.syncState && t.syncState !== 'synced' ? `<small class="task-sync-state">${esc(t.syncState==='needs-project-reconciliation'?'نیازمند تطبیق شناسهٔ پروژه':t.syncState==='manual_required_attachments'?'پیوست محلی؛ انتقال سرور غیرفعال':t.syncState==='sync_error'?'در صف آفلاین':'در صف همگام‌سازی')} · ${esc(t.syncMessage||'')}</small>` : '';
+      const sync = t.syncState && t.syncState !== 'synced' ? `<small class="task-sync-state">${esc(t.syncState==='needs-project-reconciliation'?'نیازمند تطبیق شناسهٔ پروژه':t.syncState==='manual_required_attachments'?'پیوست محلی؛ انتقال سرور غیرفعال':t.syncState==='sync_error'?'در صف آفلاین':t.syncState==='pending_sara_assignment'?'ارجاع محلی؛ تأیید سرور در انتظار':'در صف همگام‌سازی')} · ${esc(t.syncMessage||'')}</small>` : '';
       const files = (t.attachments||[]).map(a=>a.id?`<button type="button" class="qtask__file" data-local-attachment="${esc(a.id)}">${esc(a.name)}</button>`:`<small>${esc(a.name||'پیوست')}</small>`).join(' ');
       return `<div class="qtask" data-task="${esc(t.id)}">
         <span class="qtask__title">${esc(t.title)} <small>${relTime(t.createdAt)}${t.dueDate ? ' · موعد '+esc(t.dueDate) : ''}${t.sample ? ' · نمایشی' : ''}</small>${sync}${files}</span>
@@ -410,25 +417,21 @@
     $$('[data-local-attachment]').forEach(b=>b.addEventListener('click',()=>openLocalAttachment(b.dataset.localAttachment)));
   }
   function referTask(id) {
-    const t = taskById(id);
-    if (!t) return;
-    if (t.referredAt || t.status !== 'draft') {
-      toast('این تسک قبلاً به سارا ارجاع شده است؛ در صف بازبینی است.', 'ok');
-      return;
-    }
-    const at = new Date().toISOString();
-    t.status = 'referred'; t.referredAt = at; t.updatedAt = at;
-    t.history = t.history || [];
-    t.history.push({ at, ev: 'referred', to: 'referred' });
-    save(); refreshQuick(); refreshCharts(); refreshLower();
-    toast('تسک به صف بازبینی سارا اضافه شد. ارجاع، اجرای بیرونی را تضمین نمی‌کند.', 'ok');
+    const t=taskById(id); if(!t)return;
+    if(t.referredAt||t.status!=='draft'){toast('این تسک قبلاً به سارا ارجاع شده است؛ در صف بازبینی است.','ok');return;}
+    const at=new Date().toISOString();t.status='referred';t.assigneeId='sara';t.responsibleAgent='sara';t.referredAt=at;t.updatedAt=at;
+    t.history=Array.isArray(t.history)?t.history:[];t.history.push({at,ev:'referred',to:'referred',responsibleAgent:'sara'});
+    t.saraAssignmentOperationId=t.saraAssignmentOperationId||crypto.randomUUID();t.syncState='pending_sara_assignment';t.syncMessage='ارجاع محلی در انتظار تأیید سرور؛ اجرای بیرونی انجام نشده است.';
+    save();refreshQuick();refreshCharts();refreshLower();
+    syncSaraAssignment(t).then(ok=>{if(ok){if(location.hash.includes('sara'))renderSara();else if(location.hash.includes('tasks'))renderTasks();refreshQuick();refreshCharts();refreshLower();toast('ارجاع سارا روی سرور تأیید شد؛ اجرای بیرونی انجام نشده است.','ok');}else{refreshQuick();toast('ارجاع محلی حفظ شد؛ سرور هنوز آن را تأیید نکرده است.','warn');}});
   }
-  const remoteTasks = { revision: 0, projectIds: new Set(), projectMap: {}, projects: [], ready: false, syncing: false };
-  function normalizeServerTask(t) {
-    const at = t.createdAt || new Date().toISOString();
-    const agent = ASSIGNEES.find(a => a.id === t.responsibleAgent);
-    return { id:t.id, title:t.title, assigneeId:agent ? agent.id : null, projectId:t.sourceProjectId || t.projectId || null, canonicalProjectId:t.projectId || null, category:t.category || 'general', specialtyId:null, priority:t.priority || 'normal', status:t.status || 'draft', kind:t.kind || 'task', createdAt:at, updatedAt:t.updatedAt || at, completedAt:null, referredAt:null, calendarDate:null, dueDate:t.dueDate || null, attachments:t.attachments || [], sample:false, remote:true, syncState:'synced', serverRevision:t.revision || 0, source:t.source === 'calendar' ? 'calendar' : 'quick_capture', history:Array.isArray(t.history) ? t.history : [{at,ev:'server_sync',to:t.status || 'draft'}] };
+  function mergeTaskHistory(a,b){return [...new Map([...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])].map(x=>[`${x.at||''}:${x.ev||''}:${x.to||''}`,x])).values()];}
+  async function syncSaraAssignment(task){
+    if(!task||!task.remote){if(task){task.syncState='pending_sara_assignment';save();}return false;}
+    const op=task.saraAssignmentOperationId||(task.saraAssignmentOperationId=crypto.randomUUID());
+    try{const data=await v7Api(`/api/v1/tasks/${encodeURIComponent(task.id)}`,{method:'PATCH',headers:{'Idempotency-Key':`sara-assignment-${op}`},body:JSON.stringify({expectedRevision:Number(task.serverRevision)||0,status:'referred',responsibleAgent:'sara'})});const row=data.task||data;if(row.id&&row.id!==task.id)throw Error('server_task_id_mismatch');task.status=row.status||'referred';task.assigneeId=row.responsibleAgent||'sara';task.responsibleAgent=row.responsibleAgent||'sara';task.serverRevision=Number(row.revision??data.revision??task.serverRevision)||0;task.updatedAt=row.updatedAt||task.updatedAt;task.remote=true;task.syncState='synced';task.syncMessage='';task.history=mergeTaskHistory(task.history,row.history);save();return true;}catch(e){task.syncState='pending_sara_assignment';task.syncMessage=e?.data?.error||'server_unavailable';save();return false;}
   }
+  const remoteTasks={revision:0,projectIds:new Set(),projectMap:{},projects:[],ready:false,syncing:false,syncSequence:0};
   function persistTaskOutbox(task) {
     S.taskOutbox = Array.isArray(S.taskOutbox) ? S.taskOutbox : [];
     if (!S.taskOutbox.includes(task.id)) S.taskOutbox.push(task.id);
@@ -440,35 +443,13 @@
     const task = taskById(id); if (task) task.syncState = 'synced';
     save();
   }
-  async function syncServerTasks() {
-    if (remoteTasks.syncing) return;
-    remoteTasks.syncing = true;
-    try {
-      const [tasks, projects] = await Promise.all([v7Api('/api/v1/tasks'), v7Api('/api/v1/projects')]);
-      remoteTasks.revision = Math.max(tasks.revision || 0, projects.revision || 0);
-      remoteTasks.projects = projects.projects || [];
-      remoteTasks.projectIds = new Set(remoteTasks.projects.map(p => p.id));
-      remoteTasks.projectMap = projects.projectAliases || {}; remoteTasks.ready = true;
-      const previous = new Map(S.tasks.map(t => [t.id, t]));
-      const remote = (tasks.tasks || []).map(raw => {
-        const serverTask = normalizeServerTask(raw); const old = previous.get(serverTask.id); previous.delete(serverTask.id);
-        if (!old) return serverTask;
-        const serverNewer = Date.parse(serverTask.updatedAt || 0) > Date.parse(old.updatedAt || 0);
-        const merged = serverNewer ? { ...old, ...serverTask } : { ...serverTask, ...old };
-        merged.remote = true; merged.syncState = 'synced'; merged.serverRevision = serverTask.serverRevision;
-        merged.canonicalProjectId = serverTask.canonicalProjectId; merged.serverReceipt = old.serverReceipt || serverTask.serverReceipt || null;
-        merged.history = [...new Map([...(serverTask.history || []), ...(old.history || [])].map(x => [`${x.at}:${x.ev}`, x])).values()];
-        return merged;
-      });
-      S.tasks = [...remote, ...previous.values()];
-      S.taskOutbox = Array.isArray(S.taskOutbox) ? S.taskOutbox : [];
-      // A task found on the server after an ambiguous timeout is reconciled by its stable ID.
-      const ids = new Set((tasks.tasks || []).map(t => t.id));
-      S.taskOutbox = S.taskOutbox.filter(id => { if (ids.has(id)) { const t = taskById(id); if (t) { t.remote = true; t.syncState = 'synced'; delete t.syncPayload; } return false; } return true; });
-      save(); refreshQuick(); refreshCharts(); refreshLower();
-      for (const id of [...S.taskOutbox]) { const t = taskById(id); if (t && ['pending','sync_error'].includes(t.syncState)) await createSharedTask(t, t, 0); }
-    } catch (_) { remoteTasks.ready = false; }
-    finally { remoteTasks.syncing = false; }
+  async function syncServerTasks(){
+    if(remoteTasks.syncing)return;remoteTasks.syncing=true;const sequence=++remoteTasks.syncSequence;
+    try{const[tasks,projects]=await Promise.all([v7Api('/api/v1/tasks'),v7Api('/api/v1/projects')]);if(sequence!==remoteTasks.syncSequence)return;const revision=Math.max(tasks.revision||0,projects.revision||0);if(revision<remoteTasks.revision)return;remoteTasks.revision=revision;remoteTasks.projects=projects.projects||[];remoteTasks.projectIds=new Set(remoteTasks.projects.map(p=>p.id));remoteTasks.projectMap=projects.projectAliases||{};remoteTasks.ready=true;
+      const previous=new Map(S.tasks.map(t=>[t.id,t]));const remote=(tasks.tasks||[]).map(raw=>{const server=normalizeServerTask(raw),old=previous.get(server.id);previous.delete(server.id);if(!old)return server;const dirty=old.syncState&&old.syncState!=='synced',sr=Number(server.serverRevision)||0,lr=Number(old.serverRevision)||0,newer=sr>lr||(sr===lr&&Date.parse(server.updatedAt||0)>Date.parse(old.updatedAt||0));const merged=dirty?{...server,...old}:(newer?{...old,...server}:{...server,...old});merged.remote=true;merged.serverRevision=Math.max(sr,lr);merged.canonicalProjectId=server.canonicalProjectId;merged.serverReceipt=old.serverReceipt||server.serverReceipt||null;merged.history=mergeTaskHistory(server.history,old.history);if(!dirty){merged.syncState='synced';delete merged.syncMessage;delete merged.syncPayload;}return merged;});
+      S.tasks=[...remote,...previous.values()];S.taskOutbox=Array.isArray(S.taskOutbox)?S.taskOutbox:[];const serverIds=new Set((tasks.tasks||[]).map(t=>t.id));S.taskOutbox=S.taskOutbox.filter(id=>{if(!serverIds.has(id))return true;const t=taskById(id);if(t&&t.syncState==='pending_sara_assignment')return true;if(t){t.remote=true;t.syncState='synced';delete t.syncPayload;}return false;});save();refreshQuick();refreshCharts();refreshLower();
+      for(const id of [...S.taskOutbox]){const t=taskById(id);if(t&&['pending','sync_error'].includes(t.syncState))await createSharedTask(t,t,0);}for(const t of S.tasks.filter(x=>x.syncState==='pending_sara_assignment'&&x.remote))await syncSaraAssignment(t);
+    }catch(_){if(sequence===remoteTasks.syncSequence)remoteTasks.ready=false;}finally{if(sequence===remoteTasks.syncSequence)remoteTasks.syncing=false;}
   }
   function reconcileTaskProject(localProjectId) {
     if (!remoteTasks.ready || !localProjectId) return;
@@ -489,11 +470,11 @@
     persistTaskOutbox(localTask);
     try {
       const data = await v7Api('/api/v1/tasks', { method:'POST', headers:{'Idempotency-Key':'task-'+localTask.syncOperationId}, body:JSON.stringify(localTask.syncPayload) });
-      remoteTasks.revision = data.revision || remoteTasks.revision; localTask.remote = true; localTask.canonicalProjectId = data.task.projectId || null; localTask.serverReceipt = data.receipt?.id || null; localTask.serverRevision = data.task.revision || remoteTasks.revision; localTask.syncState='synced'; delete localTask.syncPayload; S.taskOutbox=(S.taskOutbox||[]).filter(x=>x!==localTask.id); save(); refreshQuick(); return true;
+      remoteTasks.revision=data.revision||remoteTasks.revision;localTask.remote=true;localTask.canonicalProjectId=data.task.projectId||null;localTask.serverReceipt=data.receipt?.id||null;localTask.serverRevision=data.task.revision||remoteTasks.revision;localTask.syncState='synced';delete localTask.syncPayload;S.taskOutbox=(S.taskOutbox||[]).filter(x=>x!==localTask.id);save();refreshQuick();if(localTask.status==='referred'&&localTask.responsibleAgent==='sara'&&data.task.status!=='referred')await syncSaraAssignment(localTask);return true;
     } catch (err) {
       if (err.data?.error === 'stale_revision' && retry < 1) {
         try { const [ts, ps] = await Promise.all([v7Api('/api/v1/tasks'), v7Api('/api/v1/projects')]); remoteTasks.revision=Math.max(ts.revision||0,ps.revision||0); remoteTasks.projects=ps.projects||[]; remoteTasks.projectIds=new Set(remoteTasks.projects.map(p=>p.id)); remoteTasks.projectMap=ps.projectAliases||{};
-          const existing=(ts.tasks||[]).find(x=>x.id===localTask.id); if(existing){ localTask.remote=true; localTask.syncState='synced'; localTask.canonicalProjectId=existing.projectId||null; localTask.serverRevision=existing.revision||ts.revision; localTask.serverReceipt=localTask.serverReceipt||null; S.taskOutbox=(S.taskOutbox||[]).filter(x=>x!==localTask.id); save(); return true; }
+          const existing=(ts.tasks||[]).find(x=>x.id===localTask.id); if(existing){localTask.remote=true;localTask.syncState='synced';localTask.canonicalProjectId=existing.projectId||null;localTask.serverRevision=existing.revision||ts.revision;localTask.serverReceipt=localTask.serverReceipt||null;S.taskOutbox=(S.taskOutbox||[]).filter(x=>x!==localTask.id);save();if(localTask.status==='referred'&&localTask.responsibleAgent==='sara'&&(existing.status!=='referred'||existing.responsibleAgent!=='sara'))await syncSaraAssignment(localTask);return true;}
           localTask.syncOperationId=crypto.randomUUID(); delete localTask.syncPayload; localTask.syncState='pending'; save(); return createSharedTask(input,localTask,retry+1);
         } catch (_) {}
       }
@@ -912,11 +893,10 @@
     </div>`;
   }
 
+  function pageForStableId(list,id,per=12){const i=list.findIndex(p=>p.id===id||p.slug===id);return i<0?0:Math.floor(i/per)+1;}
   function paintTable() {
     const specId = ui.spec || '';
-    const list = filteredProjects(specId);
-    const per = 12, pages = Math.max(1, Math.ceil(list.length / per));
-    ui.page = clamp(ui.page, 1, pages);
+    let list=filteredProjects(specId);const per=12;if(ui.open){let page=pageForStableId(list,ui.open,per);if(!page){ui.q='';ui.status='';ui.priority='';ui.ai='';list=filteredProjects(specId);page=pageForStableId(list,ui.open,per);}if(page)ui.page=page;}const pages=Math.max(1,Math.ceil(list.length/per));ui.page=clamp(ui.page,1,pages);
     const slice = list.slice((ui.page - 1) * per, ui.page * per);
     const box = $('#ptable');
     if (!box) return;
@@ -1248,33 +1228,27 @@
       </div>
       <p style="margin-top:8px;color:var(--muted-2)">برای فهرست کامل موسیقی، خروجی مجاز Suno (خواندنی) لازم است؛ ۵۸۶ عدد گزارش‌شده فقط نقطهٔ تطبیق است، نه تعداد قطعی.</p>`);
     $$('[data-io]').forEach((b) => b.addEventListener('click', () => {
-      if (b.dataset.io === 'export') { download('milad-portal-v6-backup.json', JSON.stringify(S, null, 2), 'application/json'); toast('پشتیبان ساخته شد.', 'ok'); }
+      if (b.dataset.io === 'export') { createBackupPacket().then(packet=>{download('milad-portal-v6-backup-v2.json',JSON.stringify(packet,null,2),'application/json');toast('پشتیبان نسخهٔ ۲ با حذف رازها و checksum فایل‌های محلی ساخته شد.','ok');}).catch(e=>toast('ساخت پشتیبان متوقف شد: '+e.message,'warn')); }
       if (b.dataset.io === 'csv') { const rows = [D.IMPORT_COLUMNS.join(',')]; visibleProjects().forEach((p) => rows.push(D.IMPORT_COLUMNS.map((c) => `"${String(Array.isArray(p[c]) ? p[c].join('|') : p[c] == null ? '' : p[c]).replace(/"/g, '""')}"`).join(','))); download('projects-template.csv', '\ufeff' + rows.join('\n'), 'text/csv'); }
       if (b.dataset.io === 'purge') { S.projects = S.projects.filter((p) => !p.sample); S.tasks = S.tasks.filter((t) => !t.sample); save(); closeModal(); render(); toast('رکوردهای نمایشی حذف شدند.', 'ok'); }
     }));
     const file = $('#importFile');
     file && file.addEventListener('change', () => previewImport(file.files[0]));
   }
-  function previewImport(file) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const data = JSON.parse(reader.result);
-        const projs = Array.isArray(data.projects) ? data.projects : [];
-        const tasks = Array.isArray(data.tasks) ? data.tasks : [];
-        const ids = new Set(S.projects.map((p) => p.id));
-        const dup = projs.filter((p) => ids.has(p.id)).length;
-        openModal(modalHead('پیش‌نمایش واردات') + `<p>${fa(projs.length)} پروژه و ${fa(tasks.length)} تسک در فایل. ${fa(dup)} شناسهٔ تکراری پیدا شد؛ به‌روزرسانی می‌شود، نه تکرار.</p><div class="modal__actions"><button class="btn btn--solid" id="doImport" type="button">تأیید واردات</button><button class="btn btn--ghost" data-close>انصراف</button></div>`);
-        $('#doImport').addEventListener('click', () => {
-          projs.forEach((p) => { const i = S.projects.findIndex((x) => x.id === p.id); if (i > -1) S.projects[i] = Object.assign({}, S.projects[i], p); else S.projects.push(p); });
-          tasks.forEach((t) => { const i = S.tasks.findIndex((x) => x.id === t.id); if (i > -1) S.tasks[i] = Object.assign({}, S.tasks[i], t); else S.tasks.push(t); });
-          save(); closeModal(); render(); toast('واردات انجام شد؛ تکراری ساخته نشد.', 'ok');
-        });
-      } catch (e) { toast('فایل JSON معتبر نیست.', 'warn'); }
-    };
-    reader.readAsText(file);
-  }
+  function stripBackupSecrets(v){if(Array.isArray(v))return v.map(stripBackupSecrets);if(!v||typeof v!=='object')return v;const o={};for(const[k,x]of Object.entries(v))if(!SECRET_KEY.test(k))o[k]=stripBackupSecrets(x);return o;}
+  function b64bytes(s){const raw=atob(s),a=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)a[i]=raw.charCodeAt(i);return a;}
+  function b64encode(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(s);}
+  async function digestHex(buf){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf))).map(x=>x.toString(16).padStart(2,'0')).join('');}
+  function validDateOnly(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const[y,m,d]=v.split('-').map(Number),x=new Date(Date.UTC(y,m-1,d));return x.getUTCFullYear()===y&&x.getUTCMonth()===m-1&&x.getUTCDate()===d;}
+  async function localBinaryRefs(state){const refs=[];for(const t of state.tasks||[])for(const a of t.attachments||[])if(a?.id)refs.push({id:a.id,kind:'attachment',meta:a});for(const p of state.projects||[])if(p.screenshot)refs.push({id:p.id,kind:'screenshot',meta:p.screenshot});let total=0;const out=[];for(const r of refs){let blob,meta;if(r.kind==='screenshot')blob=await idbGet(r.id);else{const db=await new Promise((ok,no)=>{const q=indexedDB.open(ATTACHMENT_DB,1);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});try{meta=await new Promise((ok,no)=>{const q=db.transaction('files','readonly').objectStore('files').get(r.id);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});blob=meta?.blob;}finally{db.close();}}if(!blob)throw Error('Missing referenced binary '+r.id);const bytes=new Uint8Array(await blob.arrayBuffer()),sha=await digestHex(bytes.buffer);if(r.meta.sha256&&r.meta.sha256!==sha)throw Error('Corrupt referenced binary '+r.id);total+=bytes.length;if(total>BACKUP_BINARY_LIMIT)throw Error('Referenced binaries exceed 12 MB limit');out.push({id:r.id,kind:r.kind,name:r.meta.name||meta?.name||r.id,type:blob.type||r.meta.type||'application/octet-stream',size:bytes.length,sha256:sha,base64:b64encode(bytes)});}return out;}
+  async function createBackupPacket(){const state=stripBackupSecrets(S),binaries=await localBinaryRefs(state);return{schemaVersion:BACKUP_SCHEMA,generatedAt:new Date().toISOString(),timeZone:configuredTimeZone(),state,binaries};}
+  function validateBackup(p){if(!p||typeof p!=='object'||Array.isArray(p))throw Error('Backup object required');const legacy=!p.schemaVersion,state=legacy?p:p.state,binaries=legacy?[]:p.binaries;if(!state||state.version!==6||!Array.isArray(state.projects)||!Array.isArray(state.tasks)||!state.settings||typeof state.settings!=='object'||Array.isArray(state.settings))throw Error('Unsupported or incomplete backup');if(!legacy&&p.schemaVersion!==BACKUP_SCHEMA)throw Error('Unsupported backup schema');const ids=new Set();for(const group of [state.projects,state.tasks])for(const x of group){if(!x||typeof x.id!=='string'||!x.id||typeof x.title!=='string'||!x.title.trim()||ids.has((group===state.projects?'p:':'t:')+x.id))throw Error('Invalid/duplicate record ID or title');ids.add((group===state.projects?'p:':'t:')+x.id);}if(!Array.isArray(binaries))throw Error('Binary list invalid');let total=0;const bm=new Map();for(const b of binaries){if(!b||typeof b.id!=='string'||!['attachment','screenshot'].includes(b.kind)||!Number.isSafeInteger(b.size)||b.size<0||!/^[a-f0-9]{64}$/i.test(b.sha256)||typeof b.base64!=='string'||bm.has(b.kind+':'+b.id))throw Error('Invalid binary entry');const bytes=b64bytes(b.base64);if(bytes.length!==b.size||bytes.length>10*1024*1024)throw Error('Binary size mismatch');total+=bytes.length;if(total>BACKUP_BINARY_LIMIT)throw Error('Binary size limit exceeded');bm.set(b.kind+':'+b.id,{...b,bytes});}
+    if(!legacy){for(const t of state.tasks)for(const a of t.attachments||[])if(a?.id&&!bm.has('attachment:'+a.id))throw Error('Referenced attachment missing');for(const p of state.projects)if(p.screenshot&&!bm.has('screenshot:'+p.id))throw Error('Referenced screenshot missing');}
+    return{state:stripBackupSecrets(state),binaries:[...bm.values()],legacy};}
+  function mergeBackupState(old,incoming){const out={...old,...incoming};for(const key of ['projects','tasks']){const map=new Map((old[key]||[]).map(x=>[x.id,x]));for(const x of incoming[key]||[]){const prev=map.get(x.id);if(!prev){map.set(x.id,x);continue;}const pr=Number(prev.revision||prev.serverRevision||0),xr=Number(x.revision||x.serverRevision||0),pt=Date.parse(prev.updatedAt||prev.latestUpdate||0)||0,xt=Date.parse(x.updatedAt||x.latestUpdate||0)||0,winner=xr!==pr?(xr>pr?x:prev):xt>pt?x:prev.verified&&!x.verified?prev:x;const m={...prev,...winner};if(key==='tasks')m.history=mergeTaskHistory(prev.history,x.history);map.set(x.id,m);}out[key]=[...map.values()];}out.settings={...(old.settings||{}),...(incoming.settings||{})};delete out.settings.financePin;if(old.finance&&incoming.finance){const a=Number(old.finance.revision)||0,b=Number(incoming.finance.revision)||0,ta=Date.parse(old.finance.updatedAt||0)||0,tb=Date.parse(incoming.finance.updatedAt||0)||0;out.finance=a!==b?(a>b?old.finance:incoming.finance):(ta>tb?old.finance:incoming.finance);}return out;}
+  async function verifyBackupBinaries(items){for(const b of items){if(await digestHex(b.bytes.buffer)!==b.sha256.toLowerCase())throw Error('Binary checksum mismatch '+b.id);}return true;}
+  async function restoreBackupBinaries(items){await verifyBackupBinaries(items);for(const b of items){const blob=new Blob([b.bytes],{type:b.type});if(b.kind==='screenshot')await idbPut(b.id,blob);else{const db=await new Promise((ok,no)=>{const q=indexedDB.open(ATTACHMENT_DB,1);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('files'))q.result.createObjectStore('files',{keyPath:'id'});};q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});try{await new Promise((ok,no)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put({id:b.id,name:b.name,type:b.type,size:b.size,sha256:b.sha256,blob,createdAt:new Date().toISOString()});tx.oncomplete=ok;tx.onerror=()=>no(tx.error);});}finally{db.close();}}}}
+  function previewImport(file){if(!file)return;const reader=new FileReader();reader.onload=()=>{void(async()=>{let v;try{v=validateBackup(JSON.parse(reader.result));}catch(e){toast('پشتیبان رد شد؛ هیچ تغییری اعمال نشد: '+e.message,'warn');return;}const projs=v.state.projects,tasks=v.state.tasks;openModal(modalHead('پیش‌نمایش واردات')+`<p>${fa(projs.length)} پروژه و ${fa(tasks.length)} تسک. قالب legacy: ${v.legacy?'بله؛ باینری‌ها همراه نیستند و فقط ارجاعات حفظ می‌شود.':'خیر؛ checksum همهٔ باینری‌ها بررسی می‌شود.'}</p><div class="modal__actions"><button class="btn btn--solid" id="doImport" type="button">تأیید واردات</button><button class="btn btn--ghost" data-close>انصراف</button></div>`);$('#doImport').addEventListener('click',async()=>{const snapshot=JSON.stringify(S);try{await restoreBackupBinaries(v.binaries);S=mergeBackupState(S,v.state);if(!save())throw Error('state_save_failed');closeModal();render();toast('پشتیبان وارد شد؛ داده‌های جدیدتر حفظ شدند.','ok');}catch(e){S=JSON.parse(snapshot);try{localStorage.setItem(KEY,snapshot);}catch(_){}toast('واردات لغو شد و حالت قبلی بازگردانده شد: '+e.message,'warn');}});})();};reader.readAsText(file);}
   function download(name, content, type) {
     const blob = new Blob([content], { type: type + ';charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
@@ -1285,10 +1259,10 @@
   function updateClock() {
     const el = $('#clockTime'), d = $('#clockDate');
     if (!el) return;
-    const t = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
+    const t = new Intl.DateTimeFormat('fa-IR', { timeZone: configuredTimeZone(), hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
     el.textContent = t;
-    if (d) d.textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', month: 'long', day: 'numeric' }).format(new Date());
-    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date());
+    if (d) d.textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: configuredTimeZone(), month: 'long', day: 'numeric' }).format(new Date());
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: configuredTimeZone(), hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date());
     const get = (k) => Number((parts.find((x) => x.type === k) || {}).value) || 0;
     const hh = get('hour') % 12, mm = get('minute'), ss = get('second');
     const hhEl = $('#clockHour'), mmEl = $('#clockMin'), ssEl = $('#clockSec');
@@ -1297,20 +1271,19 @@
     if (ssEl) ssEl.style.transform = `rotate(${ss * 6}deg)`;
   }
   function buildCalendar() {
-    const nowD = new Date();
-    const jp = jparts(nowD);
-    let d = new Date(nowD);
-    while (jparts(d).d !== 1) d.setDate(d.getDate() - 1);
-    const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'long' }).format(d);
+    const nowD=dateOnlyAtNoon(dateKeyInZone(new Date()));
+    const jp=jparts(nowD);let d=new Date(nowD);
+    while(jparts(d).d!==1)d.setUTCDate(d.getUTCDate()-1);
+    const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'long',timeZone:configuredTimeZone()}).format(d);
     const cells = [];
-    const startDow = (d.getDay() + 1) % 7; // Sat=0
+    const startDow = (d.getUTCDay() + 1) % 7; // Sat=0
     for (let i = 0; i < startDow; i++) cells.push('<span></span>');
     let guard = 0;
     while (jparts(d).m === jp.m && guard < 32) {
       const day = jparts(d).d;
       const isToday = day === jp.d;
       cells.push(`<span class="cal__day ${isToday ? 'is-today' : ''}">${fa(day)}</span>`);
-      d.setDate(d.getDate() + 1); guard++;
+      d.setUTCDate(d.getUTCDate()+1);guard++;
     }
     return `<div class="cal"><div class="cal__head"><b>${esc(monthName)} ${fa(jp.y)}</b><span class="cal__today"><i></i>امروز ${fa(jp.d)}</span></div>
       <div class="cal__grid cal__grid--head">${['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].map((x) => `<span>${x}</span>`).join('')}</div>
@@ -1365,7 +1338,7 @@
     t.textContent = fa(w.temp) + '°';
     m.textContent = 'تهران · ' + pair[0];
     i.innerHTML = wIcon(pair[1]);
-    const time = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit' }).format(new Date(w.at));
+    const time = new Intl.DateTimeFormat('fa-IR', { timeZone: configuredTimeZone(), hour: '2-digit', minute: '2-digit' }).format(new Date(w.at));
     $('#weatherBtn').dataset.detail = `${pair[0]} · ${fa(w.temp)}° · ${w.source || 'Open-Meteo'} · ${stale ? 'آخرین نتیجهٔ ذخیره‌شده' : 'به‌روزرسانی'} ${time}`;
   }
   function toggleWeather() {
@@ -1377,7 +1350,7 @@
     if (!w) { pop.innerHTML = '<p style="font-size:11px">دادهٔ هوا در دسترس نیست. منبع: Open-Meteo. اتصال را بررسی کن.</p>'; }
     else {
       const pair = WCODE[w.code] || ['نامعلوم', 'cloud'];
-      const time = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit' }).format(new Date(w.at));
+      const time = new Intl.DateTimeFormat('fa-IR', { timeZone: configuredTimeZone(), hour: '2-digit', minute: '2-digit' }).format(new Date(w.at));
       pop.innerHTML = `<div style="display:flex;align-items:center;gap:12px"><span style="width:46px;color:var(--cyan)">${wIcon(pair[1])}</span><div><b style="font-size:22px;font-family:var(--font-num)">${fa(w.temp)}°</b><p style="font-size:10px;color:var(--muted)">${esc(pair[0])} · تهران</p></div></div>
         <p style="font-size:8.5px;color:var(--muted-2);margin-top:10px">منبع: ${esc(w.source || 'Open-Meteo')} · به‌روزرسانی ${time} · تاریخ ${jdate(w.at)}</p>
         ${weatherStale ? '<p style="font-size:8.5px;color:var(--gold-2);margin-top:6px">وضعیت: نسخهٔ ذخیره‌شده؛ اتصال به منبع برقرار نشد.</p>' : ''}
@@ -1631,7 +1604,8 @@ function renderRegistry(selectedAgent = '') {
   function audioProviderConsentBinding() {
     const asset=musicAudioIntel.asset, projectId=$('#audioProject')?.value||musicAudioIntel.projectId, maxCostUsd=Number($('#audioBudgetUsd')?.value);
     if(!asset||!projectId||!Number.isFinite(maxCostUsd)||maxCostUsd<0)return null;
-    return {projectId,audioVersionId:asset.audioVersionId,assetId:asset.id,sourceSha256:asset.sourceSha256,budget:{inputTokens:Math.ceil((asset.durationSec||0)/60*1200),outputTokens:Math.max(1,(asset.segments||[]).length)*4096,maxCostUsd}};
+    const segmentCount=Math.max(1,(asset.segments||[]).length);
+    return {projectId,audioVersionId:asset.audioVersionId,assetId:asset.id,sourceSha256:asset.sourceSha256,budget:{inputTokens:Math.ceil((asset.durationSec||0)/60*1200)+segmentCount*512,outputTokens:segmentCount*4096,maxCostUsd}};
   }
   function audioConsentMatches(receipt,binding) {
     const at=Date.parse(receipt?.confirmedAt||'');
@@ -1676,7 +1650,7 @@ function renderRegistry(selectedAgent = '') {
       <div class="audio-intel__form"><label>asset ثبت‌شده<select class="select" id="audioExistingAsset"><option value="">انتخاب asset خصوصی…</option>${assetOptions}</select></label><label>حالت اجرا<select class="select" id="audioMode">${options}</select></label></div>
       <label class="audio-intel__consent"><input type="checkbox" id="audioStorageConsent"> اجازهٔ ذخیرهٔ همین فایل انتخابی، نسخه و اندازهٔ آن را در registry خصوصی Portal دارم.</label>
       <div class="audio-intel__consent-pair"><label class="audio-intel__consent"><input type="checkbox" id="audioExternalConsent"> اجازهٔ انتقال همین asset/checksum به OpenAI برای تحلیل Astra را می‌دهم.</label><label class="audio-intel__consent"><input type="checkbox" id="audioPaidConsent"> هزینهٔ تخمینی همین budget/request را می‌پذیرم.</label></div><small>هر رضایت به شناسهٔ پروژه/نسخه، checksum و در درخواست Astra به سقف budget همان call گره می‌خورد؛ پس از ۵ دقیقه یا هر تغییر، باید دوباره تأیید شود.</small>
-      <div class="audio-intel__form"><label>سقف تقریبی هزینهٔ کل (USD)<input class="input" type="number" min="0" step="0.01" id="audioBudgetUsd" value="0.50"></label><label>درخواست تحلیل<button class="btn btn--solid" id="audioRun" ${!musicAudioIntel.asset?'disabled':''}>Analyze selected version</button></label><small class="audio-intel__estimate" id="audioEstimate">${musicAudioIntel.asset?`برآورد تقریبی ورودی: ${fa(Math.ceil((musicAudioIntel.asset.durationSec||0)/60*1200))} token؛ ورودی با نرخ اعلام‌شدهٔ Astra و خروجی تا سقف تنظیم‌شده برآورد می‌شود.`:'هزینه و مدت پس از ثبت فایل محاسبه می‌شوند؛ estimate مجوز پرداخت نیست.'}</small></div>
+      <div class="audio-intel__form"><label>سقف تقریبی هزینهٔ کل (USD)<input class="input" type="number" min="0" step="0.01" id="audioBudgetUsd" value="0.50"></label><label>درخواست تحلیل<button class="btn btn--solid" id="audioRun" ${!musicAudioIntel.asset?'disabled':''}>Analyze selected version</button></label><small class="audio-intel__estimate" id="audioEstimate">${audioEstimateSummary(musicAudioIntel.asset,caps)}</small></div>
       <div class="audio-intel__notice" id="audioIntelNotice" role="status" aria-live="polite">${esc(musicAudioIntel.notice)}</div>
       <div class="audio-intel__results"><section><h4>Issues · timestamp / severity / confidence</h4><div class="audio-intel__findings" id="audioFindings">${audioFindingRows(findings)}</div></section><section><h4>بازبینی فارسی و هویت موسیقایی</h4><ul class="audio-intel__checks"><li>تلفظ، تکیهٔ هجا، دیکشن و انطباق با متن فارسی: نیازمند شنیدن/بازبینی؛ حدس خودکار ثبت نمی‌شود.</li><li>هویت، ملودی، ریتم، ساز، دستگاه و تغییرات مجاز باید با صدای واقعی و شاهد جدا شوند.</li></ul><div class="audio-intel__preserve">${['هویت ملودیک','ریتم و گروو','رنگ صدای خواننده','متن فارسی، وزن و قافیه','ساختار و بخش‌ها','عدم فریاد / وکال اضافه'].map(x=>`<label><input type="checkbox" data-audio-preserve="${esc(x)}" ${musicAudioIntel.preserve.includes(x)?'checked':''}>${esc(x)}</label>`).join('')}</div></section></div>
       <div class="audio-intel__results"><label>روش کمینهٔ اصلاح<select class="select" id="audioCorrectionMethod"><option value="no_generation" ${musicAudioIntel.correctionMethod==='no_generation'?'selected':''}>بدون تولید تازه</option><option value="local_processing" ${musicAudioIntel.correctionMethod==='local_processing'?'selected':''}>پردازش محلی / mastering</option><option value="replace_section" ${musicAudioIntel.correctionMethod==='replace_section'?'selected':''}>تعویض بخش موضعی · schema هنوز تأیید نشده</option><option value="full_cover" ${musicAudioIntel.correctionMethod==='full_cover'?'selected':''}>Full Cover · فقط آماده‌سازی</option></select></label><label>Style prompt انگلیسی (حداکثر ۹۹۹ نویسه)<textarea class="input" id="audioStylePrompt" maxlength="999" rows="3" placeholder="Original production direction; edit only confirmed defects.">${esc(musicAudioIntel.stylePrompt)}</textarea><small><span id="audioStyleCount">${fa(musicAudioIntel.stylePrompt.length)}</span> / 999</small></label><label>متن تأییدشدهٔ ترانه (برای حفظ عین متن/اعراب)<textarea class="input" id="audioApprovedLyrics" rows="4" placeholder="فقط متن تأییدشده را وارد یا بازبینی کنید.">${esc(musicAudioIntel.approvedLyrics)}</textarea></label></div>
@@ -1685,6 +1659,16 @@ function renderRegistry(selectedAgent = '') {
       <div class="audio-intel__details"><span>Measured ≠ audible ≠ inferred ≠ uncertain.</span><span>۷۵٪ V7، progress دستی و پیشنهاد QA جدا می‌مانند.</span><span>ورژن جدید هیچ‌وقت خودکار نهایی/approved نمی‌شود.</span></div></section>`;
   }
   function setAudioNotice(text, bad=false) { musicAudioIntel.notice=text; const n=$('#audioIntelNotice'); if(n){n.textContent=text;n.classList.toggle('is-error',!!bad);} }
+  function audioEstimateSummary(asset, caps=musicAudioIntel.capabilities) {
+    if(!asset)return 'هزینه و مدت پس از ثبت فایل محاسبه می‌شوند؛ estimate مجوز پرداخت نیست.';
+    const card=caps?.astra?.rateCard, segments=Math.max(1,(asset.segments||[]).length);
+    if(!card?.rates)return 'هزینهٔ کل نامشخص است؛ rate card واجد تاریخ در دسترس نیست و اجرای provider مسدود می‌ماند.';
+    const inputTokens=Math.ceil((asset.durationSec||0)/60*1200)+segments*512, outputTokens=segments*4096;
+    const rates=inputTokens>card.rates.longContext.appliesWhenInputTokensExceed?card.rates.longContext:card.rates.shortContext;
+    const inputUsd=Math.round(inputTokens*rates.inputUsdPerMillionTokens)/1_000_000, outputUsd=Math.round(outputTokens*rates.outputUsdPerMillionTokens)/1_000_000;
+    const context=inputTokens>card.rates.longContext.appliesWhenInputTokensExceed?'long':'standard';
+    return `برآورد نرخ ${esc(card.revision)} (${esc(card.effectiveFrom)}): ورودی ${fa(inputTokens)} token ≈ $${inputUsd.toFixed(6)}؛ سقف خروجی ${fa(outputTokens)} token ≈ $${outputUsd.toFixed(6)}؛ کل مدل ≈ $${(inputUsd+outputUsd).toFixed(6)} USD · ${context} context. نرخ‌تعدیل حساب، مالیات یا هزینهٔ اعلام‌نشده نامشخص است؛ مبلغ واقعی صورتحساب تضمین نیست و این برآورد به‌تنهایی رضایت هزینه نیست.`;
+  }
   function collectAudioForm() { const p=$('#audioProject'),v=$('#audioVersion'),m=$('#audioMode'),method=$('#audioCorrectionMethod'),style=$('#audioStylePrompt'),lyrics=$('#audioApprovedLyrics'); if(p)musicAudioIntel.projectId=p.value;if(v&&v.value)musicAudioIntel.audioVersionId=v.value;if(m)musicAudioIntel.mode=m.value;if(method)musicAudioIntel.correctionMethod=method.value;if(style)musicAudioIntel.stylePrompt=style.value;if(lyrics)musicAudioIntel.approvedLyrics=lyrics.value;musicAudioIntel.preserve=$$('[data-audio-preserve]').filter(x=>x.checked).map(x=>x.dataset.audioPreserve); }
   async function ensureCanonicalMusicProject(project) { const list=await v7Api('/api/v1/projects'); musicAudioIntel.serverRevision=list.revision; const existing=(list.projects||[]).find(x=>x.id===project.id); if(existing){if(existing.kind!=='music')throw Error('project_kind_mismatch');return existing;} const created=await v7Api('/api/v1/projects',{method:'POST',headers:{'Idempotency-Key':'music-project-'+crypto.randomUUID()},body:JSON.stringify({id:project.id,title:project.title,kind:'music',specialtyId:'music',status:project.status||'idea',expectedRevision:list.revision})}); musicAudioIntel.serverRevision=created.revision; return created.project; }
   async function drawAudioWave(file) { const canvas=$('#audioWaveform'); if(!canvas)return; const ctx=canvas.getContext('2d'); if(!ctx)return; canvas.width=Math.max(320,Math.floor(canvas.clientWidth*(devicePixelRatio||1))); canvas.height=Math.floor(84*(devicePixelRatio||1)); ctx.clearRect(0,0,canvas.width,canvas.height); ctx.fillStyle='rgba(54,143,224,.18)'; ctx.fillRect(0,0,canvas.width,canvas.height); if(!file){ctx.fillStyle='#9eb4c8';ctx.font='12px sans-serif';ctx.fillText('فایل اصل را برای waveform انتخاب کنید',12,46);return;} if(file.size>30*1024*1024){ctx.fillStyle='#d9b76a';ctx.font='12px sans-serif';ctx.fillText('فایل برای پخش موجود است؛ waveform محلی برای جلوگیری از مصرف حافظه محدود شد.',12,46);return;} let ac; try { const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw Error('AudioContext unavailable');ac=new Ctx();const decoded=await ac.decodeAudioData(await file.arrayBuffer());const data=decoded.getChannelData(0),bins=Math.min(1600,Math.floor(canvas.width/2)),step=Math.max(1,Math.floor(data.length/bins)),mid=canvas.height/2;const grad=ctx.createLinearGradient(0,0,canvas.width,0);grad.addColorStop(0,'#368fe0');grad.addColorStop(.55,'#23b9c1');grad.addColorStop(1,'#13b88d');ctx.fillStyle=grad;for(let i=0;i<bins;i++){let lo=1,hi=-1;for(let j=0;j<step&&i*step+j<data.length;j++){const x=data[i*step+j];if(x<lo)lo=x;if(x>hi)hi=x;}const h=Math.max(1,(hi-lo)*canvas.height*.46);ctx.fillRect(i*canvas.width/bins,mid-h/2,Math.max(1,canvas.width/bins-1),h);}$('#audioCurrentTime').textContent=audioTime(decoded.duration);}catch(_){ctx.fillStyle='#d9b76a';ctx.font='12px sans-serif';ctx.fillText('Waveform decode در این قالب/مرورگر در دسترس نیست؛ فایل اصلی دست‌نخورده باقی است.',12,46);}finally{if(ac)await ac.close().catch(()=>{});} }
@@ -1822,9 +1806,10 @@ function renderRegistry(selectedAgent = '') {
     } else {
       renderHome();
     }
-    if (prevKey !== key) window.scrollTo(0, 0);
+    if(prevKey!==key)window.scrollTo(0,0);resumeVisibleVideos();
   }
 
+  if(window.__PORTAL_V6_TEST__)window.__PORTAL_V6_TEST_EXPORTS__={dateForDisplay,dateKeyInZone,pParts,localDateKey,isVideoVisible,stripBackupSecrets,validDateOnly,validateBackup,mergeBackupState,pageForStableId,verifyBackupBinaries,audioEstimateSummary,fa};
   /* ---------------------------------- init --------------------------------- */
   let resizeTimer = null;
   function init() {
@@ -1840,8 +1825,9 @@ function renderRegistry(selectedAgent = '') {
     applySettings();
     render();
     initWeather();
-    window.addEventListener('hashchange', render);
-    window.addEventListener('online', () => { if (location.hash.includes('dashboard')) syncServerTasks(); });
+    window.addEventListener('hashchange',render);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)$$('video[data-src]').forEach(v=>v.pause());else resumeVisibleVideos();});
+    window.addEventListener('online',()=>syncServerTasks());
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {

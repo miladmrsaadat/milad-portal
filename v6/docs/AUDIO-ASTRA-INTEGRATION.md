@@ -19,6 +19,13 @@
 - برای Responses، Gateway تعداد درخواست را در پاسخ دریافت‌شده یا outcome نامعلوم ثبت می‌کند. token/cost واقعی از اجرای زنده در دسترس نیست؛ هزینهٔ UI فقط estimate است.
 - asset اصلی immutable است و با project/version، شناسه، SHA-256 و schema/model version ثبت می‌شود. نتیجهٔ mock همیشه `nativeListening=false` است.
 
+## برآورد هزینهٔ مدل
+
+- `server/provider-registry.js` منبع registry و rate card نسخه‌دار است. تاریخ اعمال نرخ‌ها کنترل می‌شود؛ اگر نرخ برای تاریخ انتخابی موجود نباشد، UI وضعیت `unknown_not_zero` می‌دهد و عدد صفر نمی‌سازد.
+- برآورد ورودی از `ceil(durationSec / 60 × 1200) + 512 × segmentCount` token استفاده می‌کند. بودجهٔ خروجی تخمینی `4096 × segmentCount` token است.
+- UI هزینهٔ تخمینی ورودی، خروجی و جمع را جدا نشان می‌دهد، همراه نوع context و revision/date نرخ. نرخ long-context پس از مرز تعریف‌شده در rate card اعمال می‌شود.
+- عدد نمایش‌داده‌شده فقط برآورد قیمت token مدل است. adjustment حساب، هزینهٔ ثبت‌نشده و صورتحساب واقعی نامعلوم‌اند. هیچ inference زنده اجرا نشده است.
+
 ## قابلیت و محدودیت
 
 - `planSegments()` فقط اندازه و offset مطلق قطعه‌ها را طرح می‌کند. slicing، dispatch چندقطعه‌ای و rebasing زمان‌ها پیاده نشده‌اند؛ درخواست‌هایی که segmentation می‌خواهند fail-closed رد می‌شوند.
@@ -29,9 +36,9 @@
 
 ## شواهد اجرا
 
-**LOCAL TESTED:** `node server/test-audio-intelligence.js` با WAV مصنوعی و fetch mock موفق شد. پوشش شامل payload native، قالب و اندازه، offsetها، binding schema/checksum، export JSON، بودجه، idempotency، نبود audio، رضایت نامعتبر/منقضی، عدم تطابق checksum/budget، پاسخ malformed، upload receipt نامعلوم و cleanup شکست‌خورده است.
+**LOCAL TESTED:** `node server/test-audio-intelligence.js` با WAV مصنوعی و fetch mock موفق شد. پوشش شامل payload native، قالب و اندازه، offsetها، binding schema/checksum، export JSON، مرز تاریخ rate card، هزینهٔ ورودی/خروجی، long-context، usage metadata، بودجه، idempotency، نبود audio، رضایت نامعتبر/منقضی، عدم تطابق checksum/budget، پاسخ malformed، upload receipt نامعلوم و cleanup شکست‌خورده است.
 
-**LOCAL TESTED:** `node server/test-quality-gate.js` با `QUALITY_GATE_PASS` و ۱۵ regression V7 موفق شد. `server/test-audio-responsive.js` در پنج viewport Chromium 156 موفق شد و رضایت storage را پس از تغییر فایل باطل کرد؛ provider consent بدون asset رد شد.
+**LOCAL TESTED:** `test-audio-intelligence.js`, `test-task-update.js`, `test-v6-regressions.js`, `test-quality-gate.js`, `test-cover-art.js`, `test-audio-responsive.js` و `test-cover-art-responsive.js` همگی موفق شدند. Astra و Cover Art responsive در پنج viewport بدون overflow افقی گذشتند. estimate UI نیز regression دارد.
 
 **MOCK:** درخواست Files/Responses/Delete با `fetch` ساختگی بررسی شده است. این نتیجه شنیدن واقعی صوت نیست و هیچ فایل موسیقی واقعی به provider ارسال نشد.
 
@@ -40,15 +47,19 @@
 ## آزمون قابل‌بازتولید
 
 ```bash
+node server/test-audio-intelligence.js
+node server/test-task-update.js
+node server/test-v6-regressions.js
+node server/test-quality-gate.js
+node server/test-cover-art.js
+ASTRA_SCREENSHOT_DIR=reports/astra-audio node server/test-audio-responsive.js
+COVER_ART_SCREENSHOT_DIR=reports/cover-art-lab node server/test-cover-art-responsive.js
 node --check server/index.js
 node --check server/openai-astra-audio.js
 node --check server/audio-intelligence.js
 node --check server/test-audio-intelligence.js
 node --check server/test-audio-responsive.js
 node --check v6/assets/js/app.js
-node server/test-audio-intelligence.js
-node server/test-quality-gate.js
-PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=/home/ubuntu/screenshots node server/test-audio-responsive.js
 git diff --check
 ```
 

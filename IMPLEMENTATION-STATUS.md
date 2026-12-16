@@ -1,4 +1,4 @@
-# وضعیت پیاده‌سازی Music Studio V7 — Cover Art Lab و Astra
+# وضعیت پیاده‌سازی Portal V7 — Astra و ادامهٔ ماژول‌ها
 
 تاریخ: ۱۶ دسامبر ۲۰۲۶
 
@@ -7,7 +7,7 @@
 - مخزن: `miladmrsaadat/milad-portal`؛ remote: `origin`.
 - شاخه: `integration/manus-unified-v7`.
 - checkpoint `c43166e30997c8b6f02c7083499e0ba40f0c69d6` در تاریخچه حفظ شده است.
-- HEAD محلی و remote هنگام شروع این ادامه برابر `deae77dec080736b07ab33f37a17912a98a5bb55` بودند.
+- HEAD محلی و remote هنگام شروع این milestone برابر `d638cc25a4c7bcddcb31ba278e2903618d32b2b9` بودند.
 - PR #7 باز و Draft است؛ merge به `main` انجام نشده است.
 - در این تغییر reset، force-push، deployment یا فراخوانی provider انجام نشد.
 
@@ -25,14 +25,18 @@ Cover Art Lab در Music Studio موجود پیاده شده و به مدل مر
 
 ## Astra Audio Intelligence
 
-قابلیت Astra که در commitهای قبلی همین شاخه اضافه شد، در regression `node server/test-audio-intelligence.js` دوباره گذشت. adapter و gateway آن synthetic/mock بودند؛ inference زنده، موسیقی واقعی و Suno dispatch اجرا نشدند. segment slicing/dispatch، Work/Codex result import و storage production همچنان مسدودند؛ جزئیات تاریخی در گزارش‌ها و `TEST-RESULTS.json` حفظ شده‌اند.
+Gateway، registry مدل و rate card نسخه‌دار، metadata مدل/usage و نمایش estimate در Music Studio آزموده شدند. برآورد ورودی و خروجی جداست و برای نرخ ناشناخته عدد صفر گزارش نمی‌شود. هزینهٔ حساب و adjustmentها نامعلوم می‌مانند؛ هیچ inference زنده اجرا نشد. segment slicing/dispatch، Work/Codex result import و storage production همچنان مسدودند.
 
 ## آزمون‌های اجراشده در این ادامه
 
 - `node server/test-cover-art.js` → PASS؛ workflow، امنیت upload و transitionها؛ provider calls = 0.
 - `COVER_ART_SCREENSHOT_DIR=/home/ubuntu/work/portal-v7-worktree/reports/cover-art-lab node server/test-cover-art-responsive.js` → PASS در پنج viewport و بدون overflow؛ درخواست Suno = 0.
-- `node server/test-audio-intelligence.js` → `AUDIO_INTELLIGENCE_TEST_PASS`.
+- `node server/test-audio-intelligence.js` → `AUDIO_INTELLIGENCE_TEST_PASS`؛ آزمون rate-card date, input/output, long-context, usage metadata, insufficient budget و OpenAPI.
+- `node server/test-task-update.js` → PASS؛ `node server/test-v6-regressions.js` → ۱۰ regression PASS.
 - `node server/test-quality-gate.js` → `QUALITY_GATE_PASS` با ۱۵ regression.
+- `node server/test-audio-responsive.js` → PASS در ۵ viewport؛ estimate UI و نبود overflow.
+- `node server/test-cover-art-responsive.js` → PASS در ۵ viewport.
+- `node --check` روی فایل‌های تغییرکرده، و `git diff --check` → PASS.
 - `node --check` روی فایل‌های سرور و رابط، و `git diff --check` → PASS.
 
 نتایج دقیق machine-readable در [`TEST-RESULTS.json`](TEST-RESULTS.json) ثبت شده‌اند.
