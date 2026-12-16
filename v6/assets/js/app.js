@@ -255,7 +255,7 @@
       <div class="pods">${SPECIALTIES.filter((s) => s.stage).map((s, i) => podHTML(s, i)).join('')}</div>
       <div class="sara" id="saraBlock">
         <span class="sara__aura" aria-hidden="true"></span>
-        <img class="sara__img" id="saraImg" src="assets/media/${S.settings.night ? 'sara-night' : 'sara'}.webp" alt="سارا، هستهٔ فرماندهی تیم هوش مصنوعی میلاد">
+        <img class="sara__img" id="saraImg" src="assets/media/${S.settings.night ? 'sara-night' : 'sara'}.webp" alt="${window.__PORTAL_PUBLIC_DEMO__ ? 'سارا، هستهٔ فرماندهی Portal V7' : 'سارا، هستهٔ فرماندهی تیم هوش مصنوعی میلاد'}">
         <div class="sara__id"><b>سارا</b><span>CORE AGENT</span><i></i><span>ONLINE</span></div>
       </div>`;
   }
@@ -791,7 +791,7 @@
   function homeHTML() {
     return `<div class="landing-page">
       <section class="landing-hero" aria-labelledby="landingTitle">
-        <div class="landing-hero__copy"><span class="landing-kicker">MILAD AI TEAM · CINEMATIC COMMAND PORTAL</span><h2 id="landingTitle">ایده‌هایت را به یک مسیر واقعی تبدیل کن</h2><p>سارا و تیم متخصصان میلاد در یک صحنهٔ زنده و سینمایی آماده‌اند؛ برای مدیریت پروژه‌ها و اجرای روزمره وارد داشبورد اصلی شو.</p><div class="landing-actions"><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد اصلی ${ICON.chev}</a><a class="btn btn--ghost" href="#/sara">گفتگو با سارا</a></div><div class="landing-proof"><span><i></i> ۹ متخصص فعال در صحنه</span><span><i></i> state محلی و قابل‌ردگیری</span><span><i></i> بدون ادعای provider زنده</span></div></div>
+        <div class="landing-hero__copy"><span class="landing-kicker">${window.__PORTAL_PUBLIC_DEMO__ ? 'PORTAL V7 · PUBLIC DEMO' : 'MILAD AI TEAM · CINEMATIC COMMAND PORTAL'}</span><h2 id="landingTitle">ایده‌هایت را به یک مسیر واقعی تبدیل کن</h2><p>${window.__PORTAL_PUBLIC_DEMO__ ? 'دستیار نمایشی و تیم نمونه در یک صحنهٔ زنده و سینمایی آماده‌اند؛ برای کاوش ماژول‌ها از داشبورد استفاده کنید.' : 'سارا و تیم متخصصان میلاد در یک صحنهٔ زنده و سینمایی آماده‌اند؛ برای مدیریت پروژه‌ها و اجرای روزمره وارد داشبورد اصلی شو.'}</p><div class="landing-actions"><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد اصلی ${ICON.chev}</a><a class="btn btn--ghost" href="#/sara">گفتگو با سارا</a></div><div class="landing-proof"><span><i></i> ۹ متخصص فعال در صحنه</span><span><i></i> state محلی و قابل‌ردگیری</span><span><i></i> بدون ادعای provider زنده</span></div></div>
         <div class="landing-hero__signal" aria-hidden="true"><span class="landing-signal-ring"></span><span class="landing-signal-core">M</span></div>
       </section>
       <section class="hero" aria-label="صحنهٔ فرماندهی تیم"><div class="stage-wrap" id="stageWrap"><div class="stage" id="stage">${stageHTML()}</div></div></section>
