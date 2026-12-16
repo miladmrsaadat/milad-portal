@@ -10,6 +10,7 @@ const Audio = require('./audio-intelligence');
 const { createCoverArtApi } = require('./cover-art-api');
 const { runAstraAudioAnalysis } = require('./openai-astra-audio');
 const { createPersianMusicApi, catalogSnapshot: pimiCatalogSnapshot } = require('./persian-music-intelligence');
+const { publicDemoDb } = require('./public-demo-data');
 
 const PORT = Number(process.env.PORT || 4173);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -23,6 +24,7 @@ const AUDIO_DIR = path.join(RUNTIME, 'audio-assets');
 const COVER_DIR = path.join(RUNTIME, 'cover-assets');
 const MAX_BODY = 2 * 1024 * 1024;
 const SYNTHETIC_MODE = process.env.MILAD_V7_MODE === 'synthetic' && process.env.NODE_ENV === 'development';
+const PUBLIC_DEMO_MODE = process.env.MILAD_V7_MODE === 'public-demo' && process.env.NODE_ENV === 'production';
 const SYNTHETIC_TOKEN = process.env.MILAD_SYNTHETIC_TOKEN || '';
 const REAL_TOKEN = process.env.MILAD_AUTH_TOKEN || '';
 const OWNER_TOKEN = process.env.MILAD_OWNER_TOKEN || '';
@@ -53,6 +55,7 @@ function envelope(db) { return { schema: SCHEMA, checksum: sha(db), payload: db 
 function validEnvelope(value) { return value && value.schema === SCHEMA && value.payload && value.checksum === sha(value.payload) && value.payload.schema === SCHEMA; }
 function readEnvelope(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
 function loadDb() {
+  if (PUBLIC_DEMO_MODE) return { db: publicDemoDb(), recovered: false };
   if (!fs.existsSync(DB_FILE) && fs.existsSync(BACKUP_FILE)) {
     try { const backup = readEnvelope(BACKUP_FILE); if (!validEnvelope(backup)) throw new Error('invalid backup'); const db = normalizeDb(backup.payload); atomicWrite(DB_FILE, JSON.stringify(envelope(db), null, 2)); audit('storage.recovered_missing_primary', { revision: db.revision }); return { db, recovered: true }; } catch (_) { throw error('storage_corrupt', 'Primary registry is missing and its backup is unreadable; recovery is stopped.', 503); }
   }
@@ -70,6 +73,7 @@ function loadDb() {
   }
 }
 function persistDb(db, makeBackup = true) {
+  if (PUBLIC_DEMO_MODE) throw error('demo_read_only', 'The public demo never persists user data.', 405);
   const next = JSON.stringify(envelope(db), null, 2);
   if (makeBackup && fs.existsSync(DB_FILE)) {
     const previous = fs.readFileSync(DB_FILE);
@@ -86,15 +90,54 @@ function readJsonBody(req) {
     req.on('error', e => { if (!ended) reject(e); });
   });
 }
-function safePath(urlPath) { const decoded = decodeURIComponent(urlPath.split('?')[0]); const rel = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, ''); const target = path.resolve(STATIC_ROOT, rel); return target.startsWith(STATIC_ROOT + path.sep) ? target : null; }
+function safePath(urlPath) {
+  let decoded;
+  try { decoded = decodeURIComponent(urlPath.split('?')[0]); } catch (_) { return null; }
+  const rel = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
+  const target = path.resolve(STATIC_ROOT, rel);
+  return target.startsWith(STATIC_ROOT + path.sep) ? target : null;
+}
+function applySecurityHeaders(res) {
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
+  res.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+}
+function servePublicDemoIndex(res, target) {
+  fs.readFile(target, 'utf8', (err, html) => {
+    if (err) return text(res, 404, 'not found', { 'cache-control': 'no-store' });
+    const injected = html
+      .replace('<head>', '<head>\n<script>window.__PORTAL_PUBLIC_DEMO__=true;</script>')
+      .replace('<script src="assets/js/data.js"></script>', '<script src="assets/js/public-demo-data.js"></script>')
+      .replace('<body class="route-home">', '<body class="route-home"><div class="public-demo-banner" role="status">دموی عمومی Portal V7 · همهٔ رکوردها ساختگی‌اند · تغییرات فقط در حافظهٔ موقت این صفحه می‌مانند · آپلود و تماس بیرونی غیرفعال است.</div>')
+      .replace('پورتال ایده پردازی  برنامه‌ریزی مدیریت پروژه مالی میلاد سعادت', 'پورتال عمومی V7 — نسخهٔ نمایشی')
+      .replace('مرکز فرماندهی شخصی میلاد سعادت', 'دموی عمومی پورتال')
+      .replace('MILAD AI COMMAND PORTAL', 'PORTAL V7 PUBLIC DEMO')
+      .replace('MILAD AI TEAM · نسخهٔ ۷٫۰ · integration candidate', 'PORTAL V7 · PUBLIC DEMO')
+      .replaceAll('میلاد سعادت', 'نمونهٔ عمومی')
+      .replaceAll('MILAD AI TEAM', 'PORTAL V7')
+      .replaceAll('میلاد', 'نمونه');
+    if (!injected.includes('assets/js/public-demo-data.js') || injected.includes('<script src="assets/js/data.js"></script>')) return text(res, 500, 'public demo shell is not safe', { 'cache-control': 'no-store' });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(injected);
+  });
+}
+function publicDemoStaticAllowed(target) {
+  const rel = path.relative(STATIC_ROOT, target).split(path.sep).join('/');
+  return rel === 'index.html' || rel === 'manus-routes.json' || (rel.startsWith('assets/') && rel !== 'assets/js/data.js');
+}
 function serveStatic(req, res) {
   const target = safePath(req.url || '/'); if (!target) return text(res, 400, 'bad path');
-  fs.stat(target, (err, stat) => { if (err || !stat.isFile()) return text(res, 404, 'not found'); const ext = path.extname(target).toLowerCase(); const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.webm': 'video/webm', '.ttf': 'font/ttf' }; res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream' }); fs.createReadStream(target).pipe(res); });
+  if (PUBLIC_DEMO_MODE && !publicDemoStaticAllowed(target)) return text(res, 404, 'not found', { 'cache-control': 'no-store' });
+  if (PUBLIC_DEMO_MODE && target === path.join(STATIC_ROOT, 'index.html')) return servePublicDemoIndex(res, target);
+  const sendFile = file => fs.stat(file, (err, stat) => { if (err || !stat.isFile()) return text(res, 404, 'not found'); const ext = path.extname(file).toLowerCase(); const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.webm': 'video/webm', '.ttf': 'font/ttf' }; res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream', ...(PUBLIC_DEMO_MODE ? { 'cache-control': 'no-cache' } : {}) }); fs.createReadStream(file).pipe(res); });
+  if (PUBLIC_DEMO_MODE) return fs.realpath(target, (err, realTarget) => { if (err || realTarget !== target) return text(res, 404, 'not found', { 'cache-control': 'no-store' }); return sendFile(realTarget); });
+  return sendFile(target);
 }
 function secureEqual(a, b) { const aa = Buffer.from(a || ''); const bb = Buffer.from(b || ''); return aa.length === bb.length && aa.length > 0 && crypto.timingSafeEqual(aa, bb); }
 function bearer(req) { const raw = req.headers.authorization || ''; return raw.startsWith('Bearer ') ? raw.slice(7) : ''; }
 function authenticate(req, res) {
   if (req.url.startsWith('/api/v1/openapi.json') || req.url.startsWith('/api/v1/health')) return { id: 'anonymous', role: 'anonymous', scopes: [] };
+  if (PUBLIC_DEMO_MODE) return { id: 'public-demo-visitor', role: 'public-demo', scopes: [SCOPES.read, SCOPES.audio, SCOPES.covers], synthetic: true };
   const token = bearer(req);
   if (SYNTHETIC_MODE && SYNTHETIC_TOKEN && secureEqual(token, SYNTHETIC_TOKEN)) return { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers], synthetic: true };
   if (!SYNTHETIC_MODE && OWNER_TOKEN && secureEqual(token, OWNER_TOKEN)) return { id: 'configured-owner', role: 'owner', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers], synthetic: false };
@@ -443,15 +486,18 @@ async function updateTask(req, res, user, taskId) {
   return json(res, result.status, result.response);
 }
 
-const coverArtApi = createCoverArtApi({ COVER_DIR, AUDIO_DIR, loadDb, withWriteLock, requireScope, SCOPES, requireIdempotency, expectedRevision, idempotent, saveIdempotency, receipt, persistDb, audit, now, id, json, error, safeId, readJsonBody });
+const coverArtApi = createCoverArtApi({ COVER_DIR, AUDIO_DIR, loadDb, withWriteLock, requireScope, SCOPES, requireIdempotency, expectedRevision, idempotent, saveIdempotency, receipt, persistDb, audit, now, id, json, error, safeId, readJsonBody, publicDemo: PUBLIC_DEMO_MODE });
 const persianMusicApi = createPersianMusicApi({ AUDIO_DIR, loadDb, withWriteLock, requireScope, SCOPES, requireIdempotency, expectedRevision, persistDb, audit, receipt, now, id, json, error, safeId, readJsonBody });
 
 async function api(req, res) {
   const url = new URL(req.url, `http://${HOST}:${PORT}`); const p = url.pathname;
+  if (PUBLIC_DEMO_MODE && req.method !== 'GET') { res.setHeader('allow', 'GET'); req.resume(); return json(res, 405, { error: 'demo_read_only', message: 'This public demo is read-only; no data is submitted or stored.' }); }
+  if (PUBLIC_DEMO_MODE && p === '/api/v1/openapi.json') return json(res, 404, { error: 'not_found' });
   if (p === '/api/v1/openapi.json' && req.method === 'GET') return json(res, 200, openapi);
-  if (p === '/api/v1/health' && req.method === 'GET') { try { const x = loadDb(); return json(res, 200, { ok: true, schema: x.db.schema, revision: x.db.revision, emergencyStop: x.db.emergencyStop, storageRecovered: x.recovered, serverTime: now() }); } catch (e) { return apiError(res, e); } }
+  if (p === '/api/v1/health' && req.method === 'GET') { try { const x = loadDb(); return json(res, 200, { ok: true, schema: x.db.schema, revision: x.db.revision, emergencyStop: x.db.emergencyStop, storageRecovered: x.recovered, serverTime: now(), ...(PUBLIC_DEMO_MODE ? { mode: 'public-demo', readOnly: true, syntheticDataOnly: true } : {}) }); } catch (e) { return apiError(res, e); } }
   if (p === '/api/v1/auth/session' && req.method === 'POST') { if (!SYNTHETIC_MODE || !SYNTHETIC_TOKEN) throw error('auth_not_configured', 'Synthetic sessions are disabled. Configure explicit development mode for tests.', 503); const input = await readJsonBody(req); if (input.purpose !== 'automated-test' || req.headers['x-milad-synthetic'] !== '1') throw error('synthetic_auth_proof_required', 'Synthetic authentication requires an explicit test proof header and purpose.', 401); return json(res, 200, { token: SYNTHETIC_TOKEN, user: { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers] }, expiresIn: 900, synthetic: true }); }
   const user = authenticate(req, res); if (!user) return;
+  if (PUBLIC_DEMO_MODE && p === '/api/v1/music/persian-intelligence/catalog' && req.method === 'GET') return json(res, 200, { version: 'public-demo-catalog/1', sourceSha256: null, styles: [], criteria: [], sections: {}, sample: true });
   if (p.startsWith('/api/v1/music/covers')) { const handled = await coverArtApi.handle(req, res, user, p, url); if (handled) return; }
   if (p.startsWith('/api/v1/music/persian-intelligence')) { const handled = await persianMusicApi.handle(req, res, user, p, url); if (handled) return; }
   const taskPatchMatch = p.match(/^\/api\/v1\/tasks\/([A-Za-z0-9][A-Za-z0-9_-]{0,79})$/);
@@ -600,6 +646,14 @@ openapi.paths['/api/v1/music/persian-intelligence/evaluations'] = { post: { desc
 openapi.paths['/api/v1/music/persian-intelligence/preflights/{id}/export-v0.1'] = { get: { parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$' } }], responses: { '200': { description: 'v0.1 JSON export; imported original UTF-8 text is returned byte-for-byte when its stored checksum matches' }, '401': errorResponses['401'], '403': errorResponses['403'], '404': { description: 'Preflight not found' } } } };
 
 
-function start() { const server = http.createServer((req, res) => { if ((req.url || '').startsWith('/api/')) return api(req, res).catch(e => { if (res.headersSent) { if (SYNTHETIC_MODE) console.error('API handler failed after headers were sent:', e.stack || e); res.destroy(e); return; } apiError(res, e); }); return serveStatic(req, res); }); server.listen(PORT, HOST, () => console.log(`Milad V7 server listening at http://${HOST}:${PORT}`)); return server; }
+function start() {
+  const server = http.createServer((req, res) => {
+    applySecurityHeaders(res);
+    if ((req.url || '').startsWith('/api/')) return api(req, res).catch(e => { if (res.headersSent) { if (SYNTHETIC_MODE) console.error('API handler failed after headers were sent:', e.stack || e); res.destroy(e); return; } apiError(res, e); });
+    return serveStatic(req, res);
+  });
+  server.listen(PORT, HOST, () => console.log(`Milad V7 server listening at http://${HOST}:${PORT}`));
+  return server;
+}
 if (require.main === module) start();
 module.exports = { start, loadDb, persistDb, emptyDb, openapi, RUNTIME, DB_FILE, BACKUP_FILE };

@@ -64,7 +64,13 @@
       "name": "astra-responsive-ui",
       "status": "PASS",
       "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=reports/astra-audio node server/test-audio-responsive.js",
-      "viewports": ["1920x1080", "1440x900", "1080x1920", "390x844", "360x800"],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
       "horizontalOverflow": false,
       "liveProviderCalls": 0,
       "evidence": "reports/test-runs/2026-12-16/audio-responsive.log"
@@ -87,7 +93,13 @@
       "name": "cover-art-responsive-ui-target-v2",
       "status": "PASS",
       "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 COVER_ART_SCREENSHOT_DIR=reports/cover-art-lab node server/test-cover-art-responsive.js",
-      "viewports": ["1920x1080", "1440x900", "1080x1920", "390x844", "360x800"],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
       "horizontalOverflow": false,
       "liveSunoRequests": 0,
       "evidence": "reports/test-runs/2026-12-16/cover-art-responsive.log"
@@ -105,8 +117,18 @@
       "status": "PASS",
       "command": "node -e manifest validation in reports/screenshots/full-page/manifest.json",
       "captures": 15,
-      "routes": ["HOME", "DASHBOARD", "MUSIC"],
-      "viewports": ["1920x1080", "1440x900", "1080x1920", "390x844", "360x800"],
+      "routes": [
+        "HOME",
+        "DASHBOARD",
+        "MUSIC"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
       "horizontalOverflow": false,
       "syntheticStateOnly": true,
       "acceptance": "Capture/render and width check only; visual owner sign-off NOT ACCEPTED.",
@@ -157,6 +179,32 @@
     "publicDeployment": false,
     "mainMerge": false,
     "forcePush": false,
-    "visualSignoffClaimed": false
+    "visualSignoffClaimed": false,
+    "autoPublish": false,
+    "analyticsEnabled": false
+  },
+  "publicDemo": {
+    "status": "PREVIEW_READY_NOT_PUBLISHED",
+    "manusPreview": "https://8328-iqnu062bakuhmjqh0mbie-b8c0db24.us5.manus.computer",
+    "readOnlyApi": true,
+    "syntheticDataOnly": true,
+    "persistentStorage": false,
+    "uploadsDisabled": true,
+    "externalProviderCallsDisabled": true,
+    "originalDataJsPresentInWebDevWorkspace": false,
+    "analyticsEnabled": false,
+    "databaseEnabled": false,
+    "autoPublish": false,
+    "securityScan": "BLOCKED_UPGRADE_REQUIRED",
+    "checks": [
+      "HTTP preview shell and Persian synthetic-data banner",
+      "/manus-routes.json is valid JSON",
+      "/api/v1/health reports public-demo/readOnly/syntheticDataOnly",
+      "POST /api/v1/tasks rejected with 405",
+      "/assets/js/data.js inaccessible with 404",
+      "security headers present",
+      "13 mutation methods rejected",
+      "browser confirms demo flag, IndexedDB disabled, no file inputs or external links"
+    ]
   }
 }
