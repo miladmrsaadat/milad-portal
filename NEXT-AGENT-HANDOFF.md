@@ -54,3 +54,16 @@ commit `94822685d940571da7e9397940b16ecb647cdf85` روی `origin/integration/man
 - آزمون‌های production auth/TLS/storage، دو-client/offline، Sara/Command/Film/Prompt Hub/Tool Center و accessibility/device/performance اجرا نشده‌اند.
 
 هیچ provider زنده، انتقال موسیقی خصوصی، deployment عمومی، merge به `main` یا force-push انجام نشده است.
+
+
+## Handoff ادامهٔ نهایی — ۱۷ دسامبر ۲۰۲۶
+
+پایهٔ شاخه در آغاز closeout `e870db9672c0278160e0723c8ddbf02f904ae092` بود. News Hub و مسیر خصوصی/public، آزمون مرورگر جداسازی، route acceptance و screenshots جدید به شاخه افزوده شدند. `server/test-preview-route-acceptance.js` با ۳۰ حالت route/viewport PASS شد؛ همهٔ ۱۵ دستهٔ News و موارد focus، reduced-motion، overflow، asset خصوصی و درخواست بیرونی بررسی شدند.
+
+تست‌های backend شامل News Hub، private News، Public Demo، quality gate، task update، V6 regressions، Astra mock، Cover Art و Persian Music Intelligence PASS هستند. Astra و Cover Art/Music responsive نیز در پنج viewport PASS شدند. نتایج در `TEST-RESULTS.json` و JSONهای `reports/test-runs/2026-12-17/` آمده‌اند.
+
+چهار مرجع مصوب و چهار screenshot نماینده بررسی شدند. Visual Lock هنوز `NOT ACCEPTED` است؛ compositionها کامل نیستند و sign-off مالک pending است. نخستین اولویت کار بعدی، اصلاح ساختار صفحات موجود بر مبنای همان مراجع است؛ اپ موازی نسازید و نمایش assetهای خصوصی در Public Demo را فعال نکنید.
+
+WebDev Preview روی پورت 3000 با mode=`public-demo` اجرا می‌شود و `auto_publish=false` تأیید شد. Security scan به `BLOCKED_UPGRADE_REQUIRED` می‌رسد. آن را دور نزنید و انتشار عمومی را انجام ندهید. فایل‌های کلیدی با `/home/ubuntu/portalv7` تطبیق داده شده‌اند؛ آن workspace مخزن مستقل untracked است و نباید در آن commit/merge شود.
+
+شاخهٔ مجاز فقط `integration/manus-unified-v7` است. از merge به `main`، force-push، provider زنده، پرداخت یا انتقال دادهٔ خصوصی خودداری شود. پیش از اقدام Git، remote و branch را دوباره بررسی کنید. SHA نهایی پس از commit/push تکمیل می‌شود.

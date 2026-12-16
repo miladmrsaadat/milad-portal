@@ -25,6 +25,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   function load() {
+    if (window.__PORTAL_PUBLIC_DEMO__ === true) return D.seedState();
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
@@ -37,7 +38,10 @@
     return s;
   }
   let S = load();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { toast('ذخیره‌سازی ناموفق بود.', 'warn'); return false; } };
+  const save = () => {
+    if (window.__PORTAL_PUBLIC_DEMO__ === true) return true;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { toast('ذخیره‌سازی ناموفق بود.', 'warn'); return false; }
+  };
 
   const ui = {
     spec: '', q: '', status: '', priority: '', ai: '', sort: 'updated', page: 1, range: 90,
@@ -217,6 +221,9 @@
   function podHTML(sp, i) {
     const L = POD_LAYOUT[i];
     const projs = podProjects(sp.id);
+    const media = window.__PORTAL_PUBLIC_DEMO__
+      ? `<span class="demo-pod-art" aria-hidden="true"><i>${esc(sp.code)}</i><b></b></span>`
+      : `<video muted loop playsinline preload="none" poster="assets/media/${sp.media}-poster.webp" data-src="assets/media/${sp.media}.mp4" aria-hidden="true" tabindex="-1"></video><img class="poster" src="assets/media/${sp.media}-poster.webp" alt="" loading="lazy"><img class="night" src="assets/media/${sp.media}-poster-night.webp" alt="" loading="lazy">`;
     const rows = projs.length ? projs.map((p) => `
       <a class="pod__project ${p.progress == null ? 'is-unknown' : ''}" href="${projectHref(p)}" title="${esc(p.title)}">
         <b>${esc(p.title)}</b>${rail(p.progress)}<em>${p.progress == null ? 'نامشخص' : fa(p.progress) + '٪'}</em>
@@ -227,9 +234,7 @@
           <a class="pod__lid" href="#/specialty/${sp.id}" aria-label="باز کردن ${esc(sp.name)}"></a>
           <div class="pod__glass">
             <a class="pod__media" href="#/specialty/${sp.id}" aria-label="باز کردن صفحهٔ ${esc(sp.name)}">
-              <video muted loop playsinline preload="none" poster="assets/media/${sp.media}-poster.webp" data-src="assets/media/${sp.media}.mp4" aria-hidden="true" tabindex="-1"></video>
-              <img class="poster" src="assets/media/${sp.media}-poster.webp" alt="" loading="lazy">
-              <img class="night" src="assets/media/${sp.media}-poster-night.webp" alt="" loading="lazy">
+              ${media}
               <span class="pod__scan"></span>
             </a>
           </div>
@@ -255,7 +260,7 @@
       <div class="pods">${SPECIALTIES.filter((s) => s.stage).map((s, i) => podHTML(s, i)).join('')}</div>
       <div class="sara" id="saraBlock">
         <span class="sara__aura" aria-hidden="true"></span>
-        <img class="sara__img" id="saraImg" src="assets/media/${S.settings.night ? 'sara-night' : 'sara'}.webp" alt="${window.__PORTAL_PUBLIC_DEMO__ ? 'سارا، هستهٔ فرماندهی Portal V7' : 'سارا، هستهٔ فرماندهی تیم هوش مصنوعی میلاد'}">
+        ${window.__PORTAL_PUBLIC_DEMO__ ? '<div class="sara__img sara__demo-avatar" id="saraImg" role="img" aria-label="دستیار نمونهٔ Portal V7"></div>' : `<img class="sara__img" id="saraImg" src="assets/media/${S.settings.night ? 'sara-night' : 'sara'}.webp" alt="سارا، هستهٔ فرماندهی تیم هوش مصنوعی میلاد">`}
         <div class="sara__id"><b>سارا</b><span>CORE AGENT</span><i></i><span>ONLINE</span></div>
       </div>`;
   }
@@ -264,10 +269,12 @@
     const wrap = $('#stageWrap');
     if (!wrap) return;
     const mobile = window.matchMedia('(max-width: 900px)').matches;
-    if (mobile) { wrap.style.height = 'auto'; document.documentElement.style.setProperty('--stage-scale', '1'); return; }
+    if (mobile) { wrap.style.height = 'auto'; document.documentElement.style.setProperty('--stage-scale', '1'); document.documentElement.style.setProperty('--stage-y-scale', '1'); return; }
     const scale = clamp(wrap.clientWidth / 1064, 0.55, 1.15);
     document.documentElement.style.setProperty('--stage-scale', scale.toFixed(4));
-    wrap.style.height = (920 * scale) + 'px';
+    const yScale = scale * 0.65;
+    document.documentElement.style.setProperty('--stage-y-scale', yScale.toFixed(4));
+    wrap.style.height = (920 * yScale) + 'px';
   }
 
   function drawCables() {
@@ -790,12 +797,19 @@
   /* -------------------------- landing + dashboard -------------------------- */
   function homeHTML() {
     return `<div class="landing-page">
-      <section class="landing-hero" aria-labelledby="landingTitle">
-        <div class="landing-hero__copy"><span class="landing-kicker">${window.__PORTAL_PUBLIC_DEMO__ ? 'PORTAL V7 · PUBLIC DEMO' : 'MILAD AI TEAM · CINEMATIC COMMAND PORTAL'}</span><h2 id="landingTitle">ایده‌هایت را به یک مسیر واقعی تبدیل کن</h2><p>${window.__PORTAL_PUBLIC_DEMO__ ? 'دستیار نمایشی و تیم نمونه در یک صحنهٔ زنده و سینمایی آماده‌اند؛ برای کاوش ماژول‌ها از داشبورد استفاده کنید.' : 'سارا و تیم متخصصان میلاد در یک صحنهٔ زنده و سینمایی آماده‌اند؛ برای مدیریت پروژه‌ها و اجرای روزمره وارد داشبورد اصلی شو.'}</p><div class="landing-actions"><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد اصلی ${ICON.chev}</a><a class="btn btn--ghost" href="#/sara">گفتگو با سارا</a></div><div class="landing-proof"><span><i></i> ۹ متخصص فعال در صحنه</span><span><i></i> state محلی و قابل‌ردگیری</span><span><i></i> بدون ادعای provider زنده</span></div></div>
-        <div class="landing-hero__signal" aria-hidden="true"><span class="landing-signal-ring"></span><span class="landing-signal-core">M</span></div>
-      </section>
+      <nav class="home-quick-nav" aria-label="دسترسی سریع"><a href="#/dashboard">داشبورد</a><a href="#/sara">سارا</a><a href="#/news">خبرها</a><a href="#/music">موسیقی</a><a href="#/film">فیلم</a></nav>
+      <header class="landing-title" aria-labelledby="landingTitle"><div class="landing-title__brand"><img src="${window.__PORTAL_PUBLIC_DEMO__ ? 'assets/public-demo/portal-mark.svg' : 'assets/brand/logo-256.png'}" alt="" width="64" height="64"><div><span class="landing-kicker">${window.__PORTAL_PUBLIC_DEMO__ ? 'PORTAL V7 · PUBLIC DEMO' : 'MILAD AI TEAM'}</span><h2 id="landingTitle">تیم هوش مصنوعی میلاد</h2><p>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی خواندنی با داده‌های ساختگی' : 'مرکز فرماندهی برای ساخت، تحلیل و مدیریت پروژه‌ها'}</p></div></div><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد ${ICON.chev}</a></header>
       <section class="hero" aria-label="صحنهٔ فرماندهی تیم"><div class="stage-wrap" id="stageWrap"><div class="stage" id="stage">${stageHTML()}</div></div></section>
-      <section class="landing-strip" aria-label="دسترسی سریع"><a href="#/dashboard"><b>داشبورد اصلی</b><small>تقویم، task registry، نمودارها و دسترسی همهٔ ماژول‌ها</small></a><a href="#/music"><b>Music Studio</b><small>پروژه‌ها، نسخه‌ها، کاور و کنترل تأیید</small></a><a href="#/registry"><b>اطلس پروژه‌ها</b><small>یک رکورد مادر برای هر پروژه و اثر</small></a></section>
+      <section class="landing-strip" aria-label="ورود مستقیم به ابزارها">
+        <a href="#/sara"><span class="landing-tile__icon" aria-hidden="true">S</span><b>سارا لایو</b><small>دستیار تعاملی</small></a>
+        <a href="#/registry"><span class="landing-tile__icon" aria-hidden="true">▱</span><b>اطلس پروژه‌ها</b><small>رکورد مادر و پیگیری</small></a>
+        <a href="#/command"><span class="landing-tile__icon" aria-hidden="true">⌘</span><b>میلاد کامند</b><small>پل به میزکار موجود</small></a>
+        <a href="#/music"><span class="landing-tile__icon" aria-hidden="true">♫</span><b>استودیوی موسیقی</b><small>کتابخانه و پروژه‌ها</small></a>
+        <a href="#/news"><span class="landing-tile__icon" aria-hidden="true">N</span><b>مرکز خبرها</b><small>۱۵ دستهٔ قابل‌پیگیری</small></a>
+        <a href="#/film"><span class="landing-tile__icon" aria-hidden="true">▻</span><b>استودیوی فیلم</b><small>طرح و تولید ویدئو</small></a>
+        <a href="#/prompt-hub"><span class="landing-tile__icon" aria-hidden="true">◇</span><b>Prompt Hub</b><small>کتابخانهٔ پرامپت‌ها</small></a>
+      </section>
+      <section class="home-status" aria-label="وضعیت این محیط"><span><i></i>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی عمومی · فقط دادهٔ ساختگی' : 'فضای خصوصی · دادهٔ این مرورگر'}</span><span><i></i>اتصال provider خاموش</span><span><i></i>۹ کارت تخصصی در صحنه</span></section>
     </div>`;
   }
   function dashboardHTML() {
@@ -858,7 +872,7 @@
         <div class="pagebar__actions"><a class="btn btn--small btn--ghost" href="#/">${ICON.home} صفحه اصلی</a><a class="btn btn--small btn--ghost" href="#/projects">همهٔ پروژه‌ها</a></div>
       </div>
       <section class="spec-hero" style="--accent:${sp.accent}">
-        <div class="spec-hero__img"><img src="assets/girls/${sp.girl}.webp" alt="${esc(sp.name)}"></div>
+        <div class="spec-hero__img">${window.__PORTAL_PUBLIC_DEMO__ ? `<div class="spec-hero__demo-avatar" role="img" aria-label="نشان ساختگی ${esc(sp.name)}"><b>${esc(sp.code)}</b><span>نمایشی</span></div>` : `<img src="assets/girls/${sp.girl}.webp" alt="${esc(sp.name)}">`}</div>
         <div>
           <h1>${esc(sp.name)}</h1>
           <div class="en">${esc(sp.en)} · ${esc(sp.code)}</div>
@@ -1041,7 +1055,7 @@
       </div>
       <div class="sara-page">
         <aside class="sara-card">
-          <div class="sara-card__img"><img src="assets/media/${S.settings.night ? 'sara-night' : 'sara'}.webp" alt="سارا"></div>
+          <div class="sara-card__img">${window.__PORTAL_PUBLIC_DEMO__ ? '<div class="sara__demo-avatar sara__demo-avatar--card" role="img" aria-label="نماد ساختگی دستیار نمایشی"></div>' : `<img src="assets/media/${S.settings.night ? 'sara-night' : 'sara'}.webp" alt="سارا">`}</div>
           <div><h2>سارا</h2><p>هستهٔ فرماندهی · مدیر هماهنگی تیم</p></div>
           <div class="spec-stats">
             <div class="stat"><b>${fa(referred.length)}</b><small>در صف بازبینی</small></div>
@@ -1314,6 +1328,7 @@
     return base + '<path d="M7 16a4 4 0 0 1 .6-8 5 5 0 0 1 9.4 1.2A3.4 3.4 0 0 1 17 16H7Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   }
   async function initWeather() {
+    if (window.__PORTAL_PUBLIC_DEMO__ === true) { paintWeather(null, false); return; }
     const cached = (() => { try { return JSON.parse(localStorage.getItem(WEATHER_KEY)); } catch (e) { return null; } })();
     if (cached) paintWeather(cached, false);
     try {
@@ -1346,6 +1361,12 @@
     if (!pop) return;
     if (ui.weatherOpen) { closePops(); return; }
     closePops(); ui.weatherOpen = true;
+    if (window.__PORTAL_PUBLIC_DEMO__ === true) {
+      pop.innerHTML = '<p style="font-size:11px">هوا در دموی عمومی نمایش داده نمی‌شود.</p>';
+      pop.hidden = false;
+      $('#weatherBtn').setAttribute('aria-expanded', 'true');
+      return;
+    }
     let w = null; try { w = JSON.parse(localStorage.getItem(WEATHER_KEY)); } catch (e) { /* ignore */ }
     if (!w) { pop.innerHTML = '<p style="font-size:11px">دادهٔ هوا در دسترس نیست. منبع: Open-Meteo. اتصال را بررسی کن.</p>'; }
     else {
@@ -1518,8 +1539,13 @@ function renderRegistry(selectedAgent = '') {
 
   /* ----------------------------- V7 module surfaces ------------------------- */
   const V7_KEY = 'milad_v7_workspace_v1';
-  function v7State() { try { return JSON.parse(localStorage.getItem(V7_KEY)) || { missions: [], sara: 'IDLE', stop: false }; } catch (_) { return { missions: [], sara: 'IDLE', stop: false }; } }
-  function saveV7(s) { try { localStorage.setItem(V7_KEY, JSON.stringify(s)); } catch (_) {} }
+  let musicToolsOpen = false;
+  let musicLibraryAll = false;
+  let musicLibraryLimit = 10;
+  let musicLibraryLayout = 'grid';
+  let musicLibrarySearch = '';
+  function v7State() { if (window.__PORTAL_PUBLIC_DEMO__ === true) return { missions: [], sara: 'IDLE', stop: false }; try { return JSON.parse(localStorage.getItem(V7_KEY)) || { missions: [], sara: 'IDLE', stop: false }; } catch (_) { return { missions: [], sara: 'IDLE', stop: false }; } }
+  function saveV7(s) { if (window.__PORTAL_PUBLIC_DEMO__ === true) return; try { localStorage.setItem(V7_KEY, JSON.stringify(s)); } catch (_) {} }
   let V7_API_TOKEN = null;
   async function v7Fetch(path, options = {}) {
     const headers = { 'content-type': 'application/json', ...(options.headers || {}) };
@@ -1542,25 +1568,37 @@ function renderRegistry(selectedAgent = '') {
     v7Nav(active); document.body.className = 'route-v7 ' + (S.settings.night ? 'night':'') + (!S.settings.motion?'reduced':'');
     $('#app').innerHTML = `<div class="v7-surface"><div class="v7-pagebar"><a class="btn btn--small btn--ghost" href="javascript:history.back()">${ICON.back} بازگشت</a><a class="btn btn--small btn--solid" href="#/dashboard">${ICON.home} داشبورد</a></div><section class="v7-hero"><div><div class="v7-kicker">${esc(kicker)}</div><h2>${esc(title)}</h2><p>${esc(desc)}</p></div><span class="v7-state"><i class="v7-dot"></i>${esc(state)}</span></section>${content}</div>`;
     if (active === 'music') {
-      const projects = visibleProjects().filter(p => p.specialtyId === 'music' && p.kind === 'music' && !p.sample).sort(byUpdated).slice(0,20);
-      const host = $('.v7-surface'); const container = document.createElement('div'); container.innerHTML = audioIntelMarkup(projects);
-      const panel = container.firstElementChild; if (panel) host.append(panel);
-      const audioHeader = $('.audio-intel__head', host);
-      if (audioHeader && projects.length) { const coverEntry = document.createElement('button'); coverEntry.type = 'button'; coverEntry.className = 'btn btn--small btn--solid'; coverEntry.dataset.coverOpen = musicAudioIntel.projectId || projects[0].id; coverEntry.textContent = 'New Cover'; audioHeader.append(coverEntry); }
+      const projects = S.projects.filter(p => p.specialtyId === 'music' && p.kind === 'music' && (window.__PORTAL_PUBLIC_DEMO__ === true || !p.sample)).sort(byUpdated).slice(0,20);
+      const host = $('.v7-surface');
+      const tools = document.createElement('details'); tools.className = 'music-tools'; tools.open = musicToolsOpen;
+      tools.innerHTML = '<summary><span>جزئیات استودیو</span><small>Astra · Cover Art Lab · Persian Music Intelligence</small></summary><div class="music-tools__body"></div>';
+      tools.addEventListener('toggle', () => { musicToolsOpen = tools.open; }); host.append(tools);
+      const toolBody = $('.music-tools__body', tools);
+      const container = document.createElement('div'); container.innerHTML = audioIntelMarkup(projects);
+      const panel = container.firstElementChild; if (panel) toolBody.append(panel);
+      const audioHeader = $('.audio-intel__head', toolBody);
+      if (audioHeader && projects.length) {
+        const coverEntry = document.createElement('button');
+        coverEntry.type = 'button'; coverEntry.className = 'btn btn--small btn--solid';
+        coverEntry.dataset.coverOpen = musicAudioIntel.projectId || projects[0].id;
+        coverEntry.textContent = 'New Cover / کاور تازه'; audioHeader.append(coverEntry);
+      }
       if (window.PortalCoverArtLab) {
         const coverContainer = document.createElement('div'); coverContainer.innerHTML = window.PortalCoverArtLab.render(projects);
-        const coverPanel = coverContainer.firstElementChild; if (coverPanel) host.append(coverPanel);
+        const coverPanel = coverContainer.firstElementChild; if (coverPanel) toolBody.append(coverPanel);
         window.PortalCoverArtLab.bind(projects, { v7Api, v7Fetch, ensureCanonicalMusicProject, download, renderMusic: () => renderV7Studio('music') });
       }
       $$('.music-card').forEach(card => {
         const project = projectById(card.dataset.musicCard); if (!project) return;
         const actions = document.createElement('div'); actions.className = 'music-card__actions audio-intel__card-actions';
-        const coverButton = document.createElement('button'); coverButton.type = 'button'; coverButton.className = 'btn btn--small btn--solid'; coverButton.dataset.coverOpen = project.id; coverButton.textContent = 'New Cover'; actions.append(coverButton);
+        const coverButton = document.createElement('button'); coverButton.type = 'button';
+        coverButton.className = 'btn btn--small btn--solid'; coverButton.dataset.coverOpen = project.id;
+        coverButton.textContent = 'New Cover / کاور تازه'; actions.append(coverButton);
         const versions = (project.versions || []).filter(v => v && v.id);
         (versions.length ? versions : [{ id: '', title: 'انتخاب فایل صوتی' }]).forEach(version => {
           const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn--small btn--ghost';
-          button.textContent = version.id ? `تحلیل نسخه با Astra · ${version.title || version.id}` : 'انتخاب فایل برای تحلیل Astra'; button.dataset.astraProject = project.id; button.dataset.astraVersion = version.id;
-          actions.append(button);
+          button.textContent = version.id ? `تحلیل نسخه با Astra · ${version.title || version.id}` : 'انتخاب فایل برای تحلیل Astra';
+          button.dataset.astraProject = project.id; button.dataset.astraVersion = version.id; actions.append(button);
         });
         card.querySelector('.music-card__body')?.append(actions);
       });
@@ -1571,7 +1609,7 @@ function renderRegistry(selectedAgent = '') {
       }));
       $$('[data-cover-open]', host).forEach(button => button.addEventListener('click', () => window.PortalCoverArtLab?.open(button.dataset.coverOpen)));
       wireAudioIntel(projects);
-      window.PortalPimi?.mount(projects, host, { api: v7Api, ensureCanonicalMusicProject, download });
+      window.PortalPimi?.mount(projects, toolBody, { api: v7Api, ensureCanonicalMusicProject, download });
     }
   }
   function v7Card(title, body, cls='') { return `<article class="v7-card ${cls}"><h3>${esc(title)}</h3>${body}</article>`; }
@@ -1749,15 +1787,103 @@ function renderRegistry(selectedAgent = '') {
   function renderV7Studio(kind) {
     const music = kind === 'music';
     if (!music) { v7Shell('استودیوی فیلم','FILM STUDIO · PIPELINE','پروژه، موسیقی تأییدشده و storyboard باید با ID انتخاب شوند؛ OpenMontage در این محیط unverified است.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>برنامهٔ تولید و render</h3><div class="v7-form"><input class="input" id="v7StudioTitle" placeholder="عنوان پروژه…"><button class="btn btn--solid" id="v7StudioPrepare">آماده‌سازی بسته</button></div><div id="v7StudioResult" class="v7-empty" style="margin-top:12px">فقط prepare-only؛ نتیجهٔ بیرونی ساخته نمی‌شود.</div></section>${v7Card('وضعیت اتصال','<p><span class="v7-chip">OpenMontage: unverified</span></p><p>منبع‌های مجاز و فایل‌های انتخاب‌شده باید پیش از dispatch بازبینی شوند.</p>','v7-blocked')}</div>`,'film','PREPARE ONLY / BLOCKED'); $('#v7StudioPrepare').onclick=()=>{const t=$('#v7StudioTitle').value.trim()||'untitled';$('#v7StudioResult').textContent=`بستهٔ محلی برای «${t}» آماده شد؛ dispatch واقعی انجام نشده است.`;}; return; }
-    const projects = visibleProjects().filter(p => p.specialtyId === 'music' && p.kind === 'music' && !p.sample).sort(byUpdated).slice(0,20);
-    const projectCards = projects.length ? projects.map(p => { const manual = Number.isFinite(p.manualProgress) ? p.manualProgress : 0; const version=selectedMusicVersion(p); const cover = registrySafeUrl(p.coverUrl || version?.coverUrl); const audioOK=verifiedMusicAudio(version); const evidenceGate=musicEvidenceGate(p,version); const verified=evidenceGate?75:null; const canApprove=audioOK&&!!p.selectedFinalVersionId; const approved=!!(p.approvedVersionId&&version&&p.approvedVersionId===version.id); return `<article class="music-card" data-music-card="${esc(p.id)}"><div class="music-card__art">${cover ? `<img src="${esc(cover)}" alt="کاور ${esc(p.title)}" loading="lazy">` : '<span>بدون کاور تأییدشده</span>'}</div><div class="music-card__body"><div class="music-card__head"><div><h3>${esc(p.title)}</h3><small>${fa((p.versions || []).length)} نسخه · ${p.workflow === 'production_only' ? 'production_only' : 'full_songcraft'}</small></div><span class="v7-chip">${approved ? 'نسخهٔ انتخابی تأییدشده' : 'نیازمند بازبینی'}</span></div><label class="music-version-label" for="musicVersion-${esc(p.id)}">نسخهٔ نهایی (انتخاب دستی، بدون انتخاب خودکار تازه‌ترین)</label><select class="select" id="musicVersion-${esc(p.id)}" data-select-music-version="${esc(p.id)}">${musicVersionOptions(p)}</select><div class="music-card__meta"><span>نسخهٔ انتخابی: <b>${version?esc(version.id):'انتخاب نشده'}</b></span><span>شاهد صوتی: <b>${audioOK?'checksum / provenance تأیید شده':'تأیید نشده'}</b></span></div><div class="music-progress"><label>پیشرفت دستی <output data-progress-output="${esc(p.id)}">${fa(manual)}٪</output></label><div class="music-progress__rail"><input class="music-progress__range" type="range" min="0" max="100" value="${manual}" data-manual-progress="${esc(p.id)}" aria-label="پیشرفت دستی ${esc(p.title)}" aria-orientation="vertical"><div class="music-progress__track" aria-hidden="true"><i style="height:${manual}%"></i></div><output class="music-progress__number">${fa(manual)}٪</output></div></div><div class="music-card__meta"><span>تکمیل تولید دارای شواهد: <b>${verified==null?'نامشخص':fa(verified)+'٪'}</b></span><span>قاعدهٔ ۷۵٪: <b>${evidenceGate?'احراز شده':'شاهد کامل/نسخهٔ تأییدشده موجود نیست'}</b></span></div><div class="music-card__actions">${audioOK?`<audio controls preload="none" src="${esc(registrySafeUrl(version.url))}" aria-label="پخش نسخه ${esc(version.id)}"></audio>`:'<span class="v7-chip">فایل صوتی قابل‌اعتبارسنجی برای این نسخه موجود نیست</span>'}<button class="btn btn--small btn--ghost" type="button" data-approve-music="${esc(p.id)}" ${!approved&&!canApprove?'disabled title="ابتدا نسخه‌ای با audio evidence، checksum و provenance انتخاب کنید"':''}>${approved?'لغو تأیید نسخه':'تأیید نسخهٔ انتخابی'}</button></div></div></article>`; }).join('') : '<div class="v7-empty">هنوز پروژهٔ موسیقی واقعی ثبت نشده؛ داده‌های نمایشی عمداً در این کتابخانه نمایش داده نمی‌شوند.</div>';
-    v7Shell('استودیوی موسیقی','MUSIC STUDIO · LIBRARY','کتابخانهٔ واقعی آثار؛ artwork، audio و approval فقط وقتی نمایش داده می‌شوند که در registry وجود داشته باشند. درصد دستی با تکمیل تولید تأییدشده یکی نیست.',`<div class="music-studio"><section class="v7-card music-intake"><h3>New Music Project</h3><form id="musicProjectForm" class="v7-form"><input class="input" name="title" required maxlength="200" placeholder="عنوان اثر…"><select class="select" name="workflow"><option value="production_only">production-only</option><option value="full_songcraft">full-songcraft</option></select><button class="btn btn--solid" type="submit">ساخت intake</button></form><p class="v7-empty" id="musicIntakeResult">تولید Suno، provider و dispatch بیرونی در این صفحه فعال نیست.</p></section><section class="music-library"><div class="music-library__head"><h3>آخرین ${fa(projects.length)} پروژه</h3><span class="v7-chip">75% EVIDENCE RULE</span></div>${projectCards}</section></div>`,'music','LOCAL REGISTRY / PROVIDER BLOCKED');
-    $('#musicProjectForm').addEventListener('submit', e => { e.preventDefault(); const f=new FormData(e.target), title=String(f.get('title')).trim(), at=new Date().toISOString(); const p={id:D.uid('prj'),slug:'',title,kind:'music',specialtyId:'music',assigneeId:'suno',status:'idea',priority:'normal',progress:0,manualProgress:0,verifiedProductionCompletion:null,workflow:f.get('workflow'),versions:[],sample:false,registryRecord:true,createdAt:at,updatedAt:at,source:'Music Studio intake',notes:'Evidence required before verified completion.'}; S.projects.unshift(p); save(); $('#musicIntakeResult').textContent=`intake محلی برای «${title}» ثبت شد؛ تولید بیرونی انجام نشده است.`; renderV7Studio('music'); toast('پروژهٔ موسیقی در registry محلی ثبت شد.','ok'); });
+    const musicRecords = S.projects.filter(p => p.specialtyId === 'music' && p.kind === 'music' && (window.__PORTAL_PUBLIC_DEMO__ === true || !p.sample)).sort(byUpdated);
+    const projects = musicLibraryAll ? musicRecords : musicRecords.slice(0,20);
+    const approvedRecords = musicRecords.filter(p => { const v=(p.versions||[]).find(x=>x.id===p.approvedVersionId); return !!(v&&verifiedMusicAudio(v)); });
+    const versionCount = musicRecords.reduce((n,p)=>n+(Array.isArray(p.versions)?p.versions.length:0),0);
+    const featured = approvedRecords[0] || null;
+    const featuredVersion = featured ? (featured.versions||[]).find(v=>v.id===featured.approvedVersionId) : null;
+    const featuredCover = featured ? registrySafeUrl(featured.coverUrl || featuredVersion?.coverUrl) : '';
+    const projectCards = projects.length ? projects.map(p => {
+      const demoSample = window.__PORTAL_PUBLIC_DEMO__ === true && p.sample === true;
+      const manual = Number.isFinite(p.manualProgress) ? p.manualProgress : 0;
+      const version=selectedMusicVersion(p), cover=registrySafeUrl(p.coverUrl || version?.coverUrl), audioOK=verifiedMusicAudio(version), audioUrl=audioOK?registrySafeUrl(version.url):'';
+      const evidenceGate=musicEvidenceGate(p,version), verified=evidenceGate?75:null, canApprove=audioOK&&!!p.selectedFinalVersionId;
+      const approved=!!(p.approvedVersionId&&version&&p.approvedVersionId===version.id);
+      const workflow=p.workflow==='production_only'?'فقط تولید':'ترانه‌پردازی و تولید';
+      const versionCountLabel=demoSample?`${fa((p.versions||[]).length)} نسخهٔ ساختگی`:`${fa((p.versions||[]).length)} نسخه`;
+      const progress=demoSample?'<div class="music-progress__unknown">دادهٔ نمونه؛ پیشرفت واقعی ثبت نشده</div>':`<div class="music-progress"><label>پیشرفت دستی <output data-progress-output="${esc(p.id)}">${fa(manual)}٪</output></label><div class="music-progress__rail"><input class="music-progress__range" type="range" min="0" max="100" value="${manual}" data-manual-progress="${esc(p.id)}" aria-label="پیشرفت دستی ${esc(p.title)}" aria-orientation="vertical"><div class="music-progress__track" aria-hidden="true"><i style="height:${manual}%"></i></div><output class="music-progress__number">${fa(manual)}٪</output></div></div>`;
+      return `<article class="music-card ${demoSample?'music-card--demo':''}" data-music-card="${esc(p.id)}"><div class="music-card__art">${cover?`<img src="${esc(cover)}" alt="کاور ${esc(p.title)}" loading="lazy">`:`<span class="music-card__no-cover">کاور در registry موجود نیست</span>`}</div><div class="music-card__body"><div class="music-card__head"><div><a class="music-card__title" href="#/project/${encodeURIComponent(p.id)}">${esc(p.title)}</a><small>${versionCountLabel} · ${workflow}</small></div><span class="v7-chip ${demoSample?'music-card__demo-chip':''}">${demoSample?'نمونهٔ ساختگی':approved?'نسخهٔ انتخابی تأییدشده':'نیازمند بازبینی'}</span></div><div class="music-card__player">${audioOK?`<audio controls preload="none" src="${esc(audioUrl)}" aria-label="پخش نسخهٔ تأییدشدهٔ ${esc(p.title)}"></audio>`:`<span class="music-card__audio-empty">${demoSample?'فایل صوتی در نمونهٔ عمومی وجود ندارد':'فایل صوتی قابل‌اعتبارسنجی موجود نیست'}</span>`}</div>${progress}<details class="music-card__details"><summary>نسخه، شواهد و تأیید</summary><label class="music-version-label" for="musicVersion-${esc(p.id)}">انتخاب صریح نسخهٔ نهایی</label><select class="select" id="musicVersion-${esc(p.id)}" data-select-music-version="${esc(p.id)}">${musicVersionOptions(p)}</select><div class="music-card__meta"><span>نسخهٔ انتخابی: <b>${version?esc(version.id):'انتخاب نشده'}</b></span><span>شاهد صوتی: <b>${audioOK?'checksum / provenance تأیید شده':'تأیید نشده'}</b></span></div><div class="music-card__meta"><span>تکمیل دارای شواهد: <b>${verified==null?'نامشخص':fa(verified)+'٪'}</b></span><span>قاعدهٔ ۷۵٪: <b>${evidenceGate?'احراز شده':'شاهد کامل/نسخهٔ تأییدشده موجود نیست'}</b></span></div><button class="btn btn--small btn--ghost" type="button" data-approve-music="${esc(p.id)}" ${!approved&&!canApprove?'disabled title="ابتدا نسخه‌ای با audio evidence، checksum و provenance انتخاب کنید"':''}>${approved?'لغو تأیید نسخه':'تأیید نسخهٔ انتخابی'}</button></details></div></article>`;
+    }).join('') : '<div class="v7-empty music-library__empty">هنوز پروژهٔ موسیقی واقعی ثبت نشده است؛ دادهٔ نمونه در فضای خصوصی نمایش داده نمی‌شود.</div>';
+    const featuredPlayer = featured && featuredVersion ? `<div class="music-feature__track">${featuredCover?`<img src="${esc(featuredCover)}" alt="کاور تأییدشدهٔ ${esc(featured.title)}" loading="lazy">`:''}<div><b>${esc(featured.title)}</b><small>نسخهٔ انتخابی و تأییدشده · فایل صوتی دارای checksum</small><audio controls preload="none" src="${esc(registrySafeUrl(featuredVersion.url))}" aria-label="پخش آخرین نسخهٔ تأییدشده"></audio></div></div>` : `<div class="music-feature__empty"><b>نسخهٔ صوتی تأییدشده‌ای در registry موجود نیست.</b><small>${window.__PORTAL_PUBLIC_DEMO__===true?'این دموی عمومی فقط دادهٔ ساختگی دارد و فایل صوتی نمونه پخش نمی‌کند.':'پخش‌کننده پس از ثبت فایل مجاز و تأیید صریح نسخه فعال می‌شود.'}</small></div>`;
+    const libraryLink = musicLibraryAll ? '<a class="btn btn--small btn--ghost" href="#/music">ده اثر اخیر</a>' : '<a class="btn btn--small btn--ghost" href="#/music/all">نمایش همهٔ آثار</a>';
+    v7Shell('استودیوی موسیقی','MUSIC STUDIO · LIBRARY','کتابخانهٔ آثار با کاور و نسخهٔ واقعی در اولویت؛ intake، Astra و ابزارهای تکمیلی در جزئیات زمینه‌ای قرار دارند. دادهٔ ساختگی از رکورد خصوصی جدا می‌ماند.',`<div class="music-studio"><section class="music-spotlight"><div class="music-feature v7-card"><div class="music-feature__heading"><div><span class="v7-kicker">آخرین نسخهٔ تأییدشده</span><h3>پخش و مرور</h3></div><span class="v7-chip">${window.__PORTAL_PUBLIC_DEMO__===true?'دموی ساختگی':'REGISTRY'}</span></div>${featuredPlayer}</div><div class="music-metrics"><article class="v7-card"><b>${fa(musicRecords.length)}</b><span>${window.__PORTAL_PUBLIC_DEMO__===true?'رکورد نمونه':'پروژهٔ موسیقی'}</span></article><article class="v7-card"><b>${fa(versionCount)}</b><span>${window.__PORTAL_PUBLIC_DEMO__===true?'نسخهٔ نمونه':'نسخهٔ ثبت‌شده'}</span></article><article class="v7-card"><b>${fa(approvedRecords.length)}</b><span>نسخهٔ دارای تأیید و شاهد</span></article></div></section><details class="v7-card music-intake"><summary><b>فرم intake و تنظیم workflow</b><small>ایجاد فقط به‌صورت محلی/موقت در این محیط</small></summary><form id="musicProjectForm" class="v7-form"><input class="input" name="title" required maxlength="200" placeholder="عنوان اثر…"><select class="select" name="workflow"><option value="production_only">production-only</option><option value="full_songcraft">full-songcraft</option></select><button class="btn btn--solid" type="submit">ساخت intake</button></form><p class="v7-empty" id="musicIntakeResult">ساخت Suno، provider و dispatch بیرونی در این محیط فعال نیست.</p></details><section class="music-library"><div class="music-library__head"><div><h3>${musicLibraryAll?'همهٔ آثار موسیقی':'پروژه‌های اخیر موسیقی'}</h3><span id="musicResultCount" aria-live="polite">${fa(projects.length)} مورد</span></div><div class="music-library__head-actions"><span class="v7-chip">۷۵٪ فقط با شواهد کامل</span><button class="btn btn--small btn--solid music-intake__open" type="button" id="musicCreateProject">＋ ساخت موزیک جدید</button>${libraryLink}</div></div><div class="music-library__toolbar"><label>جست‌وجو<input class="input" id="musicSearch" type="search" value="${esc(musicLibrarySearch)}" placeholder="عنوان پروژه…"></label><label>تعداد اخیر<select class="select" id="musicRecentCount" ${musicLibraryAll?'disabled':''}><option value="10" ${musicLibraryLimit===10?'selected':''}>۱۰ اثر</option><option value="20" ${musicLibraryLimit===20?'selected':''}>۲۰ اثر</option></select></label><div class="music-library__view" role="group" aria-label="چیدمان کتابخانه"><button type="button" data-music-view="grid" aria-pressed="${musicLibraryLayout==='grid'}">شبکه</button><button type="button" data-music-view="list" aria-pressed="${musicLibraryLayout==='list'}">فهرست</button></div></div><div class="music-library__grid ${musicLibraryLayout==='list'?'is-list':''}" id="musicLibraryGrid">${projectCards}</div></section></div>`,'music','LOCAL REGISTRY / PROVIDER BLOCKED');
+    $$('.music-card').forEach(card=>{const body=card.querySelector('.music-card__body'),details=card.querySelector('.music-card__details');if(!body||!details)return;const hidden=[...body.querySelectorAll('.music-version-label,select[data-select-music-version],.music-card__meta')];const approve=details.querySelector('[data-approve-music]');hidden.forEach(node=>details.append(node));if(approve)details.append(approve);});
+    const libraryGrid=$('#musicLibraryGrid'), searchInput=$('#musicSearch'), recentSelect=$('#musicRecentCount'), resultCount=$('#musicResultCount');
+    $('#musicCreateProject')?.addEventListener('click',()=>{const intake=$('.music-intake');if(!intake)return;intake.open=true;intake.scrollIntoView({behavior:S.settings.motion?'smooth':'auto',block:'center'});$('#musicProjectForm [name="title"]')?.focus({preventScroll:true});});
+    if(searchInput)searchInput.addEventListener('input',()=>{musicLibrarySearch=searchInput.value;paintMusicLibrary();});
+    if(recentSelect)recentSelect.addEventListener('change',()=>{musicLibraryLimit=Number(recentSelect.value)===20?20:10;paintMusicLibrary();});
+    $$('[data-music-view]').forEach(button=>button.addEventListener('click',()=>{musicLibraryLayout=button.dataset.musicView==='list'?'list':'grid';libraryGrid?.classList.toggle('is-list',musicLibraryLayout==='list');$$('[data-music-view]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));}));
+    function paintMusicLibrary(){if(!libraryGrid)return;const q=musicLibrarySearch.trim().toLocaleLowerCase();let shown=0;$$('.music-card',libraryGrid).forEach(card=>{const matches=!q||card.textContent.toLocaleLowerCase().includes(q);const within=musicLibraryAll||shown<musicLibraryLimit;card.hidden=!(matches&&within);if(matches&&within)shown+=1;});if(resultCount)resultCount.textContent=`${fa(shown)} مورد${window.__PORTAL_PUBLIC_DEMO__===true?' · دادهٔ ساختگی':''}`;}
+    paintMusicLibrary();
+    installMusicIntakeForm();
+    $('#musicProjectForm').addEventListener('submit', e => { e.preventDefault(); const f=new FormData(e.target), title=String(f.get('title')).trim(), at=new Date().toISOString(), demo=window.__PORTAL_PUBLIC_DEMO__===true; const p={id:D.uid('prj'),slug:'',title,kind:'music',specialtyId:'music',assigneeId:'suno',status:'idea',priority:'normal',progress:0,manualProgress:0,verifiedProductionCompletion:null,workflow:f.get('workflow'),versions:[],sample:demo,registryRecord:true,createdAt:at,updatedAt:at,source:demo?'public-demo-session':'Music Studio intake',notes:demo?'Temporary synthetic demo entry; not persisted.':'Evidence required before verified completion.'}; S.projects.unshift(p); save(); $('#musicIntakeResult').textContent=demo?'نمونهٔ آزمایشی فقط در حافظهٔ همین صفحه ثبت شد؛ به سرور یا فضای دائمی ارسال نشد.':`intake محلی برای «${title}» ثبت شد؛ تولید بیرونی انجام نشده است.`; renderV7Studio('music'); toast(demo?'نمونهٔ موقت ساخته شد.':'پروژهٔ موسیقی در registry محلی ثبت شد.','ok'); });
     $$('[data-select-music-version]').forEach(select=>select.addEventListener('change',()=>{const p=projectById(select.dataset.selectMusicVersion);if(!p)return;p.selectedFinalVersionId=select.value||null;p.updatedAt=new Date().toISOString();save();renderV7Studio('music');}));
     $$('[data-manual-progress]').forEach(input => { input.addEventListener('input', () => { const p=projectById(input.dataset.manualProgress); if(!p)return; p.manualProgress=Number(input.value); const o=$(`[data-progress-output="${input.dataset.manualProgress}"]`), bar=input.parentElement.querySelector('.music-progress__track i'); if(o)o.textContent=fa(p.manualProgress)+'٪'; if(bar)bar.style.height=p.manualProgress+'%'; const n=input.parentElement.querySelector('.music-progress__number'); if(n)n.textContent=fa(p.manualProgress)+'٪'; save(); }); input.addEventListener('change',()=>{const p=projectById(input.dataset.manualProgress);if(!p)return;p.updatedAt=new Date().toISOString();p.manualProgressHistory=Array.isArray(p.manualProgressHistory)?p.manualProgressHistory:[];p.manualProgressHistory.push({value:p.manualProgress,at:new Date().toISOString(),source:'manual'});save();}); });
     $$('[data-approve-music]').forEach(b => b.addEventListener('click', () => { const p=projectById(b.dataset.approveMusic); if(!p)return; if(p.approvedVersionId){p.approvedVersionId=null;p.approved=false;} else { const v=selectedMusicVersion(p); if(!v||!p.selectedFinalVersionId||!verifiedMusicAudio(v)){toast('تأیید مسدود شد؛ ابتدا یک نسخهٔ مشخص با فایل صوتی واقعی و شواهد checksum/provenance انتخاب کنید.','warn');return;} p.approvedVersionId=v.id;p.approved=true;p.approvalEvidence={versionId:v.id,source:'explicit-user-selection',approvedAt:new Date().toISOString(),audioSha256:v.audioEvidence.sha256}; } p.updatedAt=new Date().toISOString(); save(); renderV7Studio('music'); toast(p.approved?'همین نسخهٔ انتخابی تأیید شد؛ تولید بیرونی انجام نشد.':'تأیید نسخه لغو شد.','ok'); }));
   }
   function renderV7Connections() { v7Shell('اتصالات و کنترل','CONTROL GATEWAY · CONNECTIONS','نمایش صادقانهٔ boundaryها، emergency stop و اتصالاتی که هنوز health receipt معتبر ندارند.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>Capability matrix</h3><div class="v7-list">${[['Portal local state','ready_verified'],['Shared backend/auth','blocked'],['Suno external action','manual_required'],['Native Sara','separate repo / not live'],['Command bridge','separate client / receipt required']].map(x=>`<div class="v7-row"><b>${x[0]}</b><span class="v7-chip">${x[1]}</span></div>`).join('')}</div></section>${v7Card('Emergency stop','<p>توقف محلی برای صف candidate فعال است. توقف server-side تا زمان وجود backend قابل ادعا نیست.</p><button class="btn btn--small btn--ghost" id="v7ConnStop">فعال‌سازی توقف محلی</button>')}</div>`, 'connections', 'LOCAL POLICY / SERVER BLOCKED'); $('#v7ConnStop').onclick=()=>{const s=v7State();s.stop=true;saveV7(s);toast('توقف محلی فعال شد.','ok');}; }
+
+  function newsStateLabel(value) {
+    return ({ demo:'فقط نمونهٔ ساختگی', unavailable:'منبع مجاز متصل نیست', stale:'snapshot قدیمی', failed:'به‌روزرسانی ناموفق', partial:'snapshot ناقص', empty:'دادهٔ مجاز ثبت نشده', available:'snapshot موجود' })[value] || 'وضعیت نامشخص';
+  }
+  function newsItemHTML(item, index, categoryState='available') {
+    if (!item) return `<article class="news-item news-item--empty" aria-label="جایگاه ${fa(index + 1)} خالی"><span class="news-item__type">بدون خبر</span><b>خبر مجاز در snapshot نیست</b><p>این جایگاه برای حفظ اندازهٔ یکنواخت دسته خالی مانده است.</p></article>`;
+    const source = esc(item.source || 'منبع نامشخص');
+    let published = 'زمان ثبت نشده';
+    if (item.publishedAt && Number.isFinite(Date.parse(item.publishedAt))) {
+      try { published = esc(new Intl.DateTimeFormat('fa-IR', { dateStyle: 'short', timeStyle: 'short', timeZone: item.timeZone || 'Asia/Tehran' }).format(new Date(item.publishedAt))); } catch (_) {}
+    }
+    const original = item.originalUrl ? registrySafeUrl(item.originalUrl) : '';
+    const demo = item.itemType === 'synthetic-placeholder';
+    return `<article class="news-item ${demo?'news-item--demo':''} news-item--${esc(categoryState)}"><span class="news-item__type">${demo?'نمونهٔ ساختگی':esc(newsStateLabel(categoryState))}</span><b>${esc(item.title || 'عنوان ثبت نشده')}</b><p>${esc(item.summary || '')}</p><footer><span>${source}</span><time>${published}</time></footer>${original ? `<a class="news-source-link" href="${esc(original)}" target="_blank" rel="noopener noreferrer">منبع اصلی</a>` : ''}</article>`;
+  }
+
+  function newsCategoryHTML(category, detail = false) {
+    const slots = Array.isArray(category.items) ? category.items.slice(0, 3) : [];
+    while (slots.length < 3) slots.push(null);
+    const state = category.state || (slots.some(Boolean) ? 'available' : 'empty');
+    const count = Array.isArray(category.items) ? category.items.length : 0;
+    return `<section class="news-category news-category--${esc(state)} ${detail ? 'news-category--detail' : ''}" aria-labelledby="news-${esc(category.id)}"><header><div><span>${esc(category.kind || 'news')}</span><h3 id="news-${esc(category.id)}">${esc(category.name)}</h3></div>${detail ? `<span class="news-category__state">${esc(newsStateLabel(state))}</span>` : `<a href="#/news/${encodeURIComponent(category.id)}" aria-label="بازکردن دستهٔ ${esc(category.name)}">مشاهدهٔ دسته</a>`}</header><div class="news-category__items">${slots.map((item, index) => newsItemHTML(item, index, state)).join('')}</div><footer class="news-category__foot"><span>${esc(newsStateLabel(state))} · ${fa(count)} جایگاه پرشده</span><a href="#/news">همهٔ دسته‌ها</a></footer></section>`;
+  }
+
+  let newsRenderToken = 0;
+  function renderV7News(categoryId = '') {
+    const token = ++newsRenderToken;
+    const title = categoryId ? 'جزئیات دستهٔ خبر' : 'مرکز خبرها';
+    v7Shell(title, 'NEWS HUB · CANONICAL SNAPSHOT', '۱۵ دسته با سه جایگاه ثابت. منبع زنده و زمان‌بندی شبانه تا زمان تأیید منبع مجاز و زیرساخت سروری خاموش‌اند.', `<section class="news-hub"><div class="news-toolbar"><div><b id="newsSnapshotState" aria-live="polite">در حال خواندن snapshot…</b><small id="newsSnapshotMeta">درخواست فقط‌خواندنی؛ بدون دریافت از feed بیرونی</small></div><div><span id="newsScheduleState">هر شب ۲۳:۰۰ · Asia/Tehran · زمان‌بندی خاموش</span><button class="btn btn--small btn--ghost" id="newsRefresh" type="button">بازخوانی دستی</button>${categoryId ? '<a class="btn btn--small btn--solid" href="#/news">بازگشت به همهٔ دسته‌ها</a>' : ''}</div></div><div class="news-grid" id="newsGrid" aria-live="polite"><div class="v7-empty">در حال بارگذاری دسته‌ها…</div></div></section>`, 'news', 'SNAPSHOT / SCHEDULER OFF');
+    const grid = $('#newsGrid'); const state = $('#newsSnapshotState'); const meta = $('#newsSnapshotMeta'); const schedule = $('#newsScheduleState'); const refresh = $('#newsRefresh');
+    async function loadSnapshot(manual = false) {
+      if (!grid || token !== newsRenderToken) return;
+      if (manual) { refresh.disabled = true; refresh.textContent = 'در حال دریافت…'; }
+      state.textContent = manual ? 'بازخوانی snapshot…' : 'در حال خواندن snapshot…';
+      try {
+        const snapshot = await v7Api('/api/v1/news/snapshot');
+        if (token !== newsRenderToken) return;
+        const selected = categoryId ? snapshot.categories.find((category) => category.id === categoryId) : null;
+        if (categoryId && !selected) grid.innerHTML = '<div class="news-route-error" role="status"><b>این دسته در فهرست ثابت News Hub نیست.</b><a class="btn btn--small btn--solid" href="#/news">بازگشت به مرکز خبرها</a></div>';
+        else grid.innerHTML = selected ? newsCategoryHTML(selected, true) : snapshot.categories.map((category) => newsCategoryHTML(category)).join('');
+        state.className = `news-snapshot-state news-snapshot-state--${esc(snapshot.state || 'unknown')}`;
+        state.textContent = `${newsStateLabel(snapshot.state)} · ${snapshot.state === 'demo' ? 'خبر واقعی نمایش داده نمی‌شود' : snapshot.state === 'unavailable' ? 'خبر ساختگی ساخته نشده' : 'وضعیت snapshot'}`;
+        const lastAt = snapshot.lastSuccessAt || snapshot.generatedAt;
+        meta.textContent = lastAt ? `آخرین snapshot${snapshot.lastSuccessAt?' موفق':''}: ${new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: snapshot.schedule?.timeZone || 'Asia/Tehran' }).format(new Date(lastAt))} · ${snapshot.scope || 'scope نامشخص'}` : 'زمان آخرین snapshot موجود نیست';
+        if (snapshot.schedule) schedule.textContent = `برنامهٔ طراحی‌شده: ${fa(snapshot.schedule.hour).padStart(2, '۰')}:${fa(snapshot.schedule.minute).padStart(2, '۰')} · ${esc(snapshot.schedule.timeZone)} · ${snapshot.schedule.enabled ? 'فعال' : 'خاموش'}`;
+      } catch (error) {
+        if (token !== newsRenderToken) return;
+        state.textContent = 'snapshot در دسترس نیست';
+        meta.textContent = 'اتصال به endpoint خبر انجام نشد؛ نمایش دادهٔ ساختگی یا خبر قدیمی ساخته نمی‌شود.';
+        grid.innerHTML = '<div class="v7-empty">منبع خبر در این محیط موجود نیست. هر ۱۵ دسته خالی می‌مانند تا منبع مجاز متصل شود.</div>';
+      } finally {
+        if (refresh && manual) { refresh.disabled = false; refresh.textContent = 'بازخوانی دستی'; }
+      }
+    }
+    refresh?.addEventListener('click', () => loadSnapshot(true));
+    loadSnapshot(false);
+  }
+
+  function renderV7Command() {
+    v7Shell('میلاد کامند','MILAD COMMAND · EXISTING WINDOWS CLIENT','این پیوند به مقصد داخلی پورتال می‌آید. برنامهٔ Windows یک محصول مستقل است و در این Preview پل جفت‌سازی یا receipt معتبر آن در دسترس نیست.', `<div class="v7-grid"><section class="v7-card v7-card--wide v7-blocked"><h3>اتصال Command</h3><p>برای جلوگیری از ساخت اتصال موازی، deep-link یا BroadcastChannel حدس‌زده اجرا نمی‌شود. وضعیت فعلی: برنامهٔ میزبان جداگانه، جفت‌سازی نشده در این Preview.</p><div class="v7-actions"><a class="btn btn--solid" href="#/news">بازکردن News Hub در پورتال</a><a class="btn btn--ghost" href="#/connections">مشاهدهٔ وضعیت Gateway</a></div></section>${v7Card('حالت اتصال','<p><span class="v7-chip">UNAVAILABLE / RECEIPT REQUIRED</span></p><p>دادهٔ News از snapshot مشترک پورتال می‌آید؛ انتقال به Command تا ثبت receipt از کلاینت موجود انجام نمی‌شود.</p>')}</div>`, 'command', 'EXISTING CLIENT / NOT PAIRED');
+  }
 
   /* --------------------------------- router -------------------------------- */
   let routeKey = null;
@@ -1796,7 +1922,12 @@ function renderRegistry(selectedAgent = '') {
       renderV7Catalog('prompt-hub');
     } else if (parts[0] === 'tools') {
       renderV7Catalog('tools');
+    } else if (parts[0] === 'news') {
+      renderV7News(parts[1] || '');
+    } else if (parts[0] === 'command') {
+      renderV7Command();
     } else if (parts[0] === 'music') {
+      musicLibraryAll = parts[1] === 'all';
       renderV7Studio('music');
     } else if (parts[0] === 'film') {
       renderV7Studio('film');
@@ -1810,6 +1941,111 @@ function renderRegistry(selectedAgent = '') {
     if(prevKey!==key)window.scrollTo(0,0);resumeVisibleVideos();
   }
 
+  function installMusicIntakeForm() {
+    const panel = $('.music-intake');
+    if (!panel) return;
+    const musicOptions = S.projects
+      .filter(project => project.kind === 'music' && project.specialtyId === 'music' && !project.sample)
+      .slice(0, 80)
+      .map(project => `<option value="${esc(project.id)}">${esc(project.title)}</option>`)
+      .join('');
+    const publicDemo = window.__PORTAL_PUBLIC_DEMO__ === true;
+    panel.innerHTML = `<summary><b>ساخت یا تکمیل draft موسیقی</b><small>ثبت در مرورگر · بدون dispatch یا هزینه</small></summary>
+      <form id="musicProjectForm" class="music-intake__form">
+        <div class="music-intake__fields">
+          <label>عنوان اثر *<input class="input" name="title" required maxlength="200" placeholder="عنوان کاری"></label>
+          <label>پروژهٔ کانونی موجود (اختیاری)<select class="select" name="linkedProjectId"><option value="">ساخت کار تازه</option>${musicOptions}</select></label>
+          <label>دستهٔ پیشنهادی<input class="input" name="categoryProposal" maxlength="80" placeholder="پیشنهاد؛ هنوز به دستهٔ کانونی نگاشت نشده"></label>
+          <label>سازنده / عامل مبدأ<input class="input" name="sourceCreator" maxlength="100" placeholder="نام واقعی یا unknown"></label>
+          <label>عامل مقصد / مجری<input class="input" name="targetExecutor" maxlength="100" placeholder="نام مقصد یا manual"></label>
+          <label>نوع درخواست<select class="select" name="generationType" required><option value="create">ساخت اثر تازه</option><option value="cover" disabled>Cover — در این فرم پشتیبانی نمی‌شود</option><option value="extend" disabled>Extend — در این فرم پشتیبانی نمی‌شود</option><option value="remaster" disabled>Remaster — در این فرم پشتیبانی نمی‌شود</option></select></label>
+        </div>
+        <fieldset class="music-intake__workflow"><legend>مسیر کار — انتخاب صریح الزامی است</legend>
+          <label class="music-intake__choice"><input type="radio" name="workflow" value="production_only" required><span><b>production_only</b><small>ساختار و بستهٔ آمادهٔ تولید؛ بدون بازنویسی خودکار</small></span></label>
+          <label class="music-intake__choice"><input type="radio" name="workflow" value="full_songcraft" required><span><b>full_songcraft</b><small>فرآیند کامل با نسخه‌ها، بررسی و gateهای تأیید</small></span></label>
+        </fieldset>
+        <div class="music-intake__fields">
+          <label class="music-intake__wide">هدف، داستان و جهت احساسی<textarea class="textarea" name="objective" maxlength="10000" placeholder="ایده و خواستهٔ اصلی را بنویسید…"></textarea></label>
+          <label class="music-intake__wide">متن خام V0 — بدون ویرایش خودکار<textarea class="textarea" name="lyricsV0" maxlength="30000" dir="auto" placeholder="متن اصلی را دقیقاً همان‌طور که نوشته‌اید وارد کنید…"></textarea></label>
+          <label class="music-intake__wide">متن بخش‌بندی‌شده / نسخهٔ پیشنهادی<textarea class="textarea" name="sectionedLyrics" maxlength="30000" dir="auto" placeholder="[Verse]، [Chorus] و متن هر بخش؛ تأیید Gate A هنوز pending است."></textarea></label>
+          <label>Style prompt<textarea class="textarea" name="stylePrompt" maxlength="999" dir="auto" placeholder="درخواست سبک؛ تا ۹۹۹ نویسه"></textarea></label>
+          <label>Exclude / موارد ممنوع<textarea class="textarea" name="negativePrompt" maxlength="2000" placeholder="جدا از Style ثبت می‌شود…"></textarea></label>
+          <label>مرجع صوتی — URL<input class="input" name="audioReferenceUrl" type="url" maxlength="2048" placeholder="https://…"></label>
+          <label>هدف مرجع و حق استفاده<input class="input" name="referencePurpose" maxlength="300" placeholder="مثلاً ریتم، تلفظ یا رنگ صدا"></label>
+          <label>مجوز مرجع<select class="select" name="referencePermission"><option value="unknown">نامشخص — dispatch متوقف</option><option value="owner">اثر متعلق به خودم</option><option value="licensed">مجوز معتبر دارم</option><option value="explicit-permission">اجازهٔ صریح صاحب اثر</option></select></label>
+          <label>مدل درخواستی<select class="select" name="requestedModel" required><option value="">انتخاب کنید</option><option value="suno-v6">Suno v6 — entitlement هنوز تأیید نشده</option><option value="suno-v6.1">Suno v6.1 — entitlement هنوز تأیید نشده</option><option value="unknown">نامشخص / manual</option></select></label>
+          <label>Persona / voice ID<input class="input" name="voiceId" maxlength="160" placeholder="خالی بماند تا ID واقعی بررسی شود"></label>
+          <label>Tempo برآوردی (BPM)<input class="input" name="tempoEstimate" type="number" min="20" max="320" step="1" placeholder="اختیاری؛ اندازه‌گیری‌شده نیست"></label>
+          <label>گام برآوردی<input class="input" name="keyEstimate" maxlength="40" placeholder="اختیاری؛ اندازه‌گیری‌شده نیست"></label>
+          <label>Weirdness درخواستی (%)<input class="input" name="weirdnessPercent" type="number" min="0" max="100" step="1" placeholder="ثبت درخواست؛ تبدیل API انجام نمی‌شود"></label>
+          <label>Style Influence درخواستی (%)<input class="input" name="styleInfluencePercent" type="number" min="0" max="100" step="1" placeholder="ثبت درخواست؛ تبدیل API انجام نمی‌شود"></label>
+          <label>Audio Influence درخواستی (%)<input class="input" name="audioInfluencePercent" type="number" min="0" max="100" step="1" placeholder="اختیاری؛ تبدیل API انجام نمی‌شود"></label>
+          <label>حداکثر اعتبار درخواستی<input class="input" name="creditCeiling" type="number" min="0" max="100000" step="1" value="0"><small>۰ یعنی هیچ خرجی مجاز نیست؛ این فیلد مجوز پرداخت نیست.</small></label>
+          <label>نقش فایل‌های انتخابی<select class="select" name="attachmentRole"><option value="audio_reference">audio reference</option><option value="cover_art">cover art</option><option value="structure">structure / lyrics</option><option value="attachment">سند همراه</option></select><input class="input" name="attachments" type="file" multiple aria-describedby="musicAttachmentNotice"></label>
+          <p id="musicAttachmentNotice" class="music-intake__notice music-intake__wide">فایل‌های انتخابی فقط metadata محلی (نام، اندازه و نوع) می‌گیرند؛ bytes آپلود یا به provider فرستاده نمی‌شود. audio و cover فقط از مسیرهای upload مجاز موجود قابل ثبت‌اند.</p>
+          <label class="music-intake__wide">محدودیت‌ها و یادداشت‌ها<textarea class="textarea" name="constraints" maxlength="4000" placeholder="مثلاً یک خواننده، بدون فریاد، متن قفل‌شده…"></textarea></label>
+        </div>
+        <p class="music-intake__notice" role="note">Gateهای متن، جهت موسیقی و تولید جدا باقی می‌مانند. ذخیرهٔ این draft به‌معنی تأیید متن، فراخوانی agent/provider یا اجازهٔ هزینه نیست.</p>
+        <button class="btn btn--solid" type="submit">ثبت draft و حفظ نسخهٔ intake</button>
+      </form>
+      <p class="v7-empty" id="musicIntakeResult" aria-live="polite">${publicDemo ? 'نمونهٔ عمومی فقط در حافظهٔ همین صفحه می‌ماند.' : 'این draft در state مرورگر ذخیره می‌شود؛ به سرور خصوصی یا provider ارسال نمی‌شود.'}</p>`;
+
+    const form = $('#musicProjectForm', panel);
+    form?.addEventListener('submit', event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const values = new FormData(form);
+      const raw = name => String(values.get(name) ?? '');
+      const trimmed = name => raw(name).trim();
+      const at = new Date().toISOString();
+      const requestedCredit = trimmed('creditCeiling');
+      const selectedFiles = values.getAll('attachments')
+        .filter(file => file instanceof File && file.name && file.size > 0)
+        .map(file => ({ name: file.name, sizeBytes: file.size, mimeType: file.type || 'application/octet-stream', role: trimmed('attachmentRole'), transferStatus: 'not_uploaded' }));
+      const existingId = trimmed('linkedProjectId');
+      let project = existingId ? projectById(existingId) : null;
+      if (existingId && (!project || project.sample || project.kind !== 'music')) {
+        toast('پروژهٔ مقصد معتبر نیست؛ draft ذخیره نشد.', 'warn');
+        return;
+      }
+      const revision = (project?.musicIntake?.revision || 0) + 1;
+      const intake = {
+        schemaVersion: 'milad-music-intake/1', revision, state: 'draft', dispatchState: 'manual_required',
+        title: trimmed('title'), linkedProjectId: existingId || null, categoryProposal: trimmed('categoryProposal'), categoryMapping: 'unmapped',
+        sourceCreator: trimmed('sourceCreator') || 'unknown', targetExecutor: trimmed('targetExecutor') || 'manual',
+        workflow: trimmed('workflow'), generationType: trimmed('generationType'), requestedModel: trimmed('requestedModel'), modelEntitlement: 'unverified',
+        objective: raw('objective'), lyricsV0: raw('lyricsV0'), sectionedLyrics: raw('sectionedLyrics'), lyricsFinalApproval: 'pending',
+        stylePrompt: raw('stylePrompt'), negativePrompt: raw('negativePrompt'),
+        audioReference: { url: trimmed('audioReferenceUrl') || null, purpose: trimmed('referencePurpose') || null, permission: trimmed('referencePermission') || 'unknown' },
+        voice: { personaId: trimmed('voiceId') || null, voiceCount: 1 },
+        settings: {
+          tempoEstimateBpm: trimmed('tempoEstimate') ? Number(trimmed('tempoEstimate')) : null,
+          keyEstimate: trimmed('keyEstimate') || null,
+          weirdnessPercentRequested: trimmed('weirdnessPercent') ? Number(trimmed('weirdnessPercent')) : null,
+          styleInfluencePercentRequested: trimmed('styleInfluencePercent') ? Number(trimmed('styleInfluencePercent')) : null,
+          audioInfluencePercentRequested: trimmed('audioInfluencePercent') ? Number(trimmed('audioInfluencePercent')) : null,
+          apiUnitConversion: 'not_applied', creditCeilingRequested: requestedCredit === '' ? null : Number(requestedCredit),
+        },
+        pendingAttachments: selectedFiles, constraints: raw('constraints'),
+        approvals: { lyricGate: 'pending', directionGate: 'pending', generation: 'not_authorized' },
+        source: 'manual-intake', createdAt: project?.musicIntake?.createdAt || at, updatedAt: at,
+      };
+      if (!project) {
+        project = { id: D.uid('prj'), slug: '', title: intake.title, kind: 'music', specialtyId: 'music', assigneeId: 'manual', status: 'idea', priority: 'normal', progress: 0, manualProgress: 0, verifiedProductionCompletion: null, workflow: intake.workflow, versions: [], sample: publicDemo, registryRecord: true, createdAt: at, updatedAt: at, source: publicDemo ? 'public-demo-session' : 'Music Studio intake', notes: 'Evidence required before verified completion.' };
+        S.projects.unshift(project);
+      }
+      project.title = intake.title;
+      project.workflow = intake.workflow;
+      project.musicIntake = intake;
+      project.musicIntakeHistory = Array.isArray(project.musicIntakeHistory) ? project.musicIntakeHistory : [];
+      project.musicIntakeHistory.push({ revision, savedAt: at, snapshot: intake });
+      project.updatedAt = at;
+      save();
+      toast(publicDemo ? 'draft نمونه فقط برای همین صفحه ثبت شد؛ persistence انجام نشد.' : 'draft intake و نسخهٔ آن در state مرورگر ثبت شد؛ dispatch انجام نشد.', 'ok');
+      renderV7Studio('music');
+    }, true);
+  }
+
   if(window.__PORTAL_V6_TEST__)window.__PORTAL_V6_TEST_EXPORTS__={dateForDisplay,dateKeyInZone,pParts,localDateKey,isVideoVisible,stripBackupSecrets,validDateOnly,validateBackup,mergeBackupState,pageForStableId,verifyBackupBinaries,audioEstimateSummary,fa};
   /* ---------------------------------- init --------------------------------- */
   let resizeTimer = null;
@@ -1821,7 +2057,7 @@ function renderRegistry(selectedAgent = '') {
     $('#dataToolsBtn') && $('#dataToolsBtn').addEventListener('click', openImportHelp);
     $('#nightToggle') && $('#nightToggle').addEventListener('click', toggleNight);
     $('#motionToggle') && $('#motionToggle').addEventListener('click', toggleMotion);
-    const stored = (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
+    const stored = window.__PORTAL_PUBLIC_DEMO__ === true ? null : (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
     if (!stored && window.matchMedia('(prefers-reduced-motion: reduce)').matches) S.settings.motion = false;
     applySettings();
     render();

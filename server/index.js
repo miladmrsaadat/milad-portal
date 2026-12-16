@@ -11,6 +11,7 @@ const { createCoverArtApi } = require('./cover-art-api');
 const { runAstraAudioAnalysis } = require('./openai-astra-audio');
 const { createPersianMusicApi, catalogSnapshot: pimiCatalogSnapshot } = require('./persian-music-intelligence');
 const { publicDemoDb } = require('./public-demo-data');
+const News = require('./news-hub');
 
 const PORT = Number(process.env.PORT || 4173);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -101,6 +102,7 @@ function applySecurityHeaders(res) {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
   res.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+  if (PUBLIC_DEMO_MODE) res.setHeader('content-security-policy', "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'");
 }
 function servePublicDemoIndex(res, target) {
   fs.readFile(target, 'utf8', (err, html) => {
@@ -108,6 +110,8 @@ function servePublicDemoIndex(res, target) {
     const injected = html
       .replace('<head>', '<head>\n<script>window.__PORTAL_PUBLIC_DEMO__=true;</script>')
       .replace('<script src="assets/js/data.js"></script>', '<script src="assets/js/public-demo-data.js"></script>')
+      .replaceAll('assets/brand/logo-256.png', 'assets/public-demo/portal-mark.svg')
+      .replaceAll('assets/brand/logo.png', 'assets/public-demo/portal-mark.svg')
       .replace('<body class="route-home">', '<body class="route-home"><div class="public-demo-banner" role="status">دموی عمومی Portal V7 · همهٔ رکوردها ساختگی‌اند · تغییرات فقط در حافظهٔ موقت این صفحه می‌مانند · آپلود و تماس بیرونی غیرفعال است.</div>')
       .replace('پورتال ایده پردازی  برنامه‌ریزی مدیریت پروژه مالی میلاد سعادت', 'پورتال عمومی V7 — نسخهٔ نمایشی')
       .replace('مرکز فرماندهی شخصی میلاد سعادت', 'دموی عمومی پورتال')
@@ -123,7 +127,17 @@ function servePublicDemoIndex(res, target) {
 }
 function publicDemoStaticAllowed(target) {
   const rel = path.relative(STATIC_ROOT, target).split(path.sep).join('/');
-  return rel === 'index.html' || rel === 'manus-routes.json' || (rel.startsWith('assets/') && rel !== 'assets/js/data.js');
+  const safeAssets = new Set([
+    'assets/css/portal.css',
+    'assets/fonts/Vazirmatn.ttf',
+    'assets/fonts/Orbitron.ttf',
+    'assets/js/app.js',
+    'assets/js/cover-art-lab.js',
+    'assets/js/persian-music-intelligence.js',
+    'assets/js/public-demo-data.js',
+    'assets/public-demo/portal-mark.svg',
+  ]);
+  return rel === 'index.html' || rel === 'manus-routes.json' || safeAssets.has(rel);
 }
 function serveStatic(req, res) {
   const target = safePath(req.url || '/'); if (!target) return text(res, 400, 'bad path');
@@ -495,8 +509,15 @@ async function api(req, res) {
   if (PUBLIC_DEMO_MODE && p === '/api/v1/openapi.json') return json(res, 404, { error: 'not_found' });
   if (p === '/api/v1/openapi.json' && req.method === 'GET') return json(res, 200, openapi);
   if (p === '/api/v1/health' && req.method === 'GET') { try { const x = loadDb(); return json(res, 200, { ok: true, schema: x.db.schema, revision: x.db.revision, emergencyStop: x.db.emergencyStop, storageRecovered: x.recovered, serverTime: now(), ...(PUBLIC_DEMO_MODE ? { mode: 'public-demo', readOnly: true, syntheticDataOnly: true } : {}) }); } catch (e) { return apiError(res, e); } }
+  if (p === '/api/v1/news/snapshot' && req.method === 'GET') {
+    if (PUBLIC_DEMO_MODE) return json(res, 200, News.makeDemoSnapshot(now()));
+  }
   if (p === '/api/v1/auth/session' && req.method === 'POST') { if (!SYNTHETIC_MODE || !SYNTHETIC_TOKEN) throw error('auth_not_configured', 'Synthetic sessions are disabled. Configure explicit development mode for tests.', 503); const input = await readJsonBody(req); if (input.purpose !== 'automated-test' || req.headers['x-milad-synthetic'] !== '1') throw error('synthetic_auth_proof_required', 'Synthetic authentication requires an explicit test proof header and purpose.', 401); return json(res, 200, { token: SYNTHETIC_TOKEN, user: { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers] }, expiresIn: 900, synthetic: true }); }
   const user = authenticate(req, res); if (!user) return;
+  if (p === '/api/v1/news/snapshot' && req.method === 'GET') {
+    requireScope(user, SCOPES.read);
+    return json(res, 200, News.makeUnavailableSnapshot(now()));
+  }
   if (PUBLIC_DEMO_MODE && p === '/api/v1/music/persian-intelligence/catalog' && req.method === 'GET') return json(res, 200, { version: 'public-demo-catalog/1', sourceSha256: null, styles: [], criteria: [], sections: {}, sample: true });
   if (p.startsWith('/api/v1/music/covers')) { const handled = await coverArtApi.handle(req, res, user, p, url); if (handled) return; }
   if (p.startsWith('/api/v1/music/persian-intelligence')) { const handled = await persianMusicApi.handle(req, res, user, p, url); if (handled) return; }
@@ -552,6 +573,7 @@ const openapi = { openapi: '3.0.3', info: { title: 'Milad Unified Workspace V7 A
 openapi.components.securitySchemes.ownerBearer = { type: 'http', scheme: 'bearer', description: 'Explicit owner token required for emergency stop; service token is insufficient.' };
 openapi.components.schemas.TaskCreate = { type: 'object', required: ['title', 'expectedRevision'], properties: { id: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$' }, title: { type: 'string', maxLength: 300 }, expectedRevision: { type: 'integer', minimum: 0 }, projectId: { type: 'string', nullable: true }, sourceProjectId: { type: 'string', nullable: true, description: 'Original local ID; accepted only when an explicit server alias maps it to projectId.' }, kind: { type: 'string', enum: ['task', 'note', 'event'] }, status: { type: 'string', enum: ['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled'] }, category: { type: 'string', maxLength: 80 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] }, responsibleAgent: { type: 'string', maxLength: 80, nullable: true }, source: { type: 'string', enum: ['calendar', 'quick_capture'] }, dueDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', nullable: true }, attachments: { type: 'array', maxItems: 20, items: { type: 'object', required: ['name', 'size'], properties: { name: { type: 'string', maxLength: 255 }, size: { type: 'integer', minimum: 0, maximum: 26214400 }, type: { type: 'string' }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' } } } }, notes: { type: 'string', maxLength: 2000, nullable: true } } };
 openapi.paths['/api/v1/tasks'] = { get: { responses: { '200': { description: 'Persistent shared task registry' }, '401': errorResponses['401'], '403': errorResponses['403'] } }, post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/TaskCreate' } } } }, responses: { '201': { description: 'Task plus receipt' }, ...errorResponses } } };
+openapi.paths['/api/v1/news/snapshot'] = { get: { description: 'Canonical read-only daily snapshot. Live feeds and recurring scheduler are disabled until authorized and configured; public-demo returns labelled synthetic fixtures only.', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Snapshot with source state, categories, freshness, and the disabled 23:00 Asia/Tehran schedule contract' }, '401': errorResponses['401'], '403': errorResponses['403'] } } };
 
 openapi.components.schemas.TaskUpdate = { type: 'object', required: ['expectedRevision'], minProperties: 2, additionalProperties: false, properties: { expectedRevision: { type: 'integer', minimum: 0 }, status: { type: 'string', enum: ['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled'] }, responsibleAgent: { type: 'string', maxLength: 80, nullable: true }, title: { type: 'string', minLength: 1, maxLength: 300 }, category: { type: 'string', minLength: 1, maxLength: 80 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] }, dueDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', nullable: true }, notes: { type: 'string', maxLength: 2000, nullable: true } } };
 openapi.components.schemas.TaskUpdateResponse = { type: 'object', required: ['task', 'receipt', 'revision'], properties: { task: { type: 'object' }, receipt: { type: 'object' }, revision: { type: 'integer', minimum: 0 }, replayed: { type: 'boolean' } } };

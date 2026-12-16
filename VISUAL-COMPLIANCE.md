@@ -1,56 +1,39 @@
-# انطباق بصری Portal V7 — بررسی ۱۶ دسامبر ۲۰۲۶
+# انطباق بصری Portal V7 — ۱۷ دسامبر ۲۰۲۶
 
-## نتیجهٔ پذیرش
+## وضعیت پذیرش
 
-**وضعیت کل Visual Lock: `NOT ACCEPTED`.** پانزده تصویر تمام‌صفحه از Home، Dashboard و Music در پنج viewport ثبت شدند. در این مجموعه overflow افقی مشاهده نشد. این بررسی ثبت وضعیت فعلی است؛ screenshot و نبود overflow به‌تنهایی تأیید composition یا sign-off مالک نیست.
+**Visual Lock: `NOT ACCEPTED`.** چهار مرجع مصوب Home، Dashboard landscape، Dashboard portrait و Music library با تصاویر تازهٔ Preview بررسی شدند. ساختار Home، Dashboard و Music هنوز با مرجع‌ها اختلاف قابل‌توجه دارد. تأیید بصری مالک pending است.
 
-چهار تصویر مصوب composition مرجع هستند: Home سینمایی با stage و هویت‌های اصلی؛ Dashboard در حالت landscape و portrait؛ و Music recent-library با کارت‌های کاورمحور. بررسی فعلی تفاوت‌های ساختاری قابل‌مشاهده دارد:
+Preview از پالت navy، blue و teal استفاده می‌کند و در viewportهای آزموده‌شده overflow افقی ندارد. این‌ها نکات مثبت بصری/فنی‌اند، اما جایگزین هم‌خوانی composition نیستند.
 
-- **Home:** عناصر هویتی موجودند، اما چیدمان hero، جایگاه stage و نسبت فضای متن/تصویر با تصویر مصوب هم‌خوان نیست. این صفحه composition و focal point تصویر مصوب را بازتولید نمی‌کند.
-- **Dashboard افقی:** بعضی کارت‌ها و قابلیت‌های dashboard موجودند، اما چینش پنل‌ها، تقویم/ساعت، کارت‌های ماژول و فضای Sara با مرجع فرق دارد.
-- **Dashboard عمودی:** در screenshot عمودی ساختار desktop-like و sidebar راست حفظ شده است. تصویر مصوب برای portrait نوار ناوبری و چینش فشردهٔ دو ستونه دارد؛ این دو ساختار همسان نیستند.
-- **Music:** صفحه بسیار طولانی و فرم‌محور است. کتابخانهٔ فشرده با grid چندردیفهٔ کاورها و کنترل‌های library مطابق مرجع دیده نمی‌شود؛ فرم‌های ساخت و بخش‌های دیگر در همان مسیر، نسبت کتابخانه را کم‌رنگ کرده‌اند.
+## مقایسهٔ چهار مرجع
 
-## Screenshotهای تمام‌صفحه
+| مرجع | آنچه در composition مصوب دیده می‌شود | وضعیت Preview |
+|---|---|---|
+| Home | آسمان سینمایی، stage مرکزی عوامل، عنوان و CTA نزدیک به مرکز، ردیف کارت‌های مستقیم و نوار شاخص‌ها | stage با محتوای ساختگی نمایش داده می‌شود، اما نسبت hero، تراکم، سطح‌بندی و focal point مصوب را بازسازی نمی‌کند. در دموی عمومی از تصویر خصوصی/هویت‌های واقعی استفاده نشده و نشان خنثی جایگزین است. |
+| Dashboard landscape | sidebar راست، کارت Sara در بالا، شبکهٔ ماژول‌ها، تقویم و ثبت سریع هم‌سطح، آمار و فهرست‌های فشرده | ابزارها و نمودارها موجودند، اما ترتیب، تراکم و نسبت‌های شبکه با مرجع یکسان نیست؛ چیدمان فعلی طولانی و کم‌تراکم‌تر است. |
+| Dashboard portrait | نوار ناوبری افقی بالا، Sara و کارت‌های ماژول در دو ستون، ردیف‌های آماری و پروژه‌ای عمودی | در تصویر 1080×1920 نوار ناوبری ظاهر می‌شود، اما ساختار کارت‌ها، تراکم، اولویت محتوا و الگوی دو ستونهٔ مرجع کامل بازتولید نشده است. |
+| Music library | خلاصهٔ پخش، شمارنده‌ها، جست‌وجو و فیلترها، و شبکهٔ چندردیفهٔ کارت‌های کاورمحور | صفحه فعلی طولانی‌تر و فرم‌محور است. Grid فشردهٔ کاورهای مصوب دیده نمی‌شود؛ مسیر New Music و دو workflow نگه داشته شده‌اند. |
 
-همهٔ تصویرها از local synthetic state گرفته شده‌اند. فایل‌ها و جزئیات viewport/ابعاد در [`manifest.json`](reports/screenshots/full-page/manifest.json) ثبت شده‌اند. برای هر route پنج اندازه وجود دارد.
+## شواهد route و responsive
 
-### Home
+آزمون `server/test-preview-route-acceptance.js` در ۱۷ دسامبر ۲۰۲۶ روی Preview اجرا شد. ۳۰ ترکیب شش route و پنج viewport همگی PASS بودند. همهٔ ۱۵ دستهٔ News قابل بازشدن بودند. Tab focus قابل‌مشاهده بود و `prefers-reduced-motion` فعال شد. در این suite درخواست بیرونی یا asset خصوصی مشاهده نشد و هیچ routeای overflow افقی نداشت.
 
-- [1920×1080](reports/screenshots/full-page/HOME-FULL-1920x1080.png)
-- [1440×900](reports/screenshots/full-page/HOME-FULL-1440x900.png)
-- [1080×1920](reports/screenshots/full-page/HOME-FULL-1080x1920.png)
-- [390×844](reports/screenshots/full-page/HOME-FULL-390x844.png)
-- [360×800](reports/screenshots/full-page/HOME-FULL-360x800.png)
+خروجی تفصیلی در [`preview-route-acceptance.json`](reports/test-runs/2026-12-17/preview-route-acceptance.json) است. آزمون مرورگر جداسازی Public Demo در [`public-demo-browser.json`](reports/test-runs/2026-12-17/public-demo-browser.json) ثبت شده است.
 
-### Dashboard
+### Screenshots
 
-- [1920×1080 — landscape](reports/screenshots/full-page/DASHBOARD-FULL-1920x1080.png)
-- [1440×900 — landscape](reports/screenshots/full-page/DASHBOARD-FULL-1440x900.png)
-- [1080×1920 — portrait](reports/screenshots/full-page/DASHBOARD-FULL-1080x1920.png)
-- [390×844 — mobile](reports/screenshots/full-page/DASHBOARD-FULL-390x844.png)
-- [360×800 — mobile](reports/screenshots/full-page/DASHBOARD-FULL-360x800.png)
+- Home: [1920×1080](reports/preview-acceptance/HOME-1920x1080-FULL.png) · [1440×900](reports/preview-acceptance/HOME-1440x900-FULL.png) · [1080×1920](reports/preview-acceptance/HOME-1080x1920-FULL.png) · [390×844](reports/preview-acceptance/HOME-390x844-FULL.png) · [360×800](reports/preview-acceptance/HOME-360x800-FULL.png)
+- Dashboard: [1920×1080](reports/preview-acceptance/DASHBOARD-1920x1080-FULL.png) · [1440×900](reports/preview-acceptance/DASHBOARD-1440x900-FULL.png) · [1080×1920](reports/preview-acceptance/DASHBOARD-1080x1920-FULL.png) · [390×844](reports/preview-acceptance/DASHBOARD-390x844-FULL.png) · [360×800](reports/preview-acceptance/DASHBOARD-360x800-FULL.png)
+- News: [1440×900](reports/preview-acceptance/NEWS-1440x900-FULL.png) · [390×844](reports/preview-acceptance/NEWS-390x844-FULL.png)
+- Command: [1440×900](reports/preview-acceptance/COMMAND-1440x900-FULL.png) · [390×844](reports/preview-acceptance/COMMAND-390x844-FULL.png)
+- Music: [1920×1080](reports/preview-acceptance/MUSIC-1920x1080-FULL.png) · [1440×900](reports/preview-acceptance/MUSIC-1440x900-FULL.png) · [1080×1920](reports/preview-acceptance/MUSIC-1080x1920-FULL.png) · [390×844](reports/preview-acceptance/MUSIC-390x844-FULL.png) · [360×800](reports/preview-acceptance/MUSIC-360x800-FULL.png)
 
-### Music
+## کار لازم برای visual acceptance
 
-- [1920×1080](reports/screenshots/full-page/MUSIC-FULL-1920x1080.png)
-- [1440×900](reports/screenshots/full-page/MUSIC-FULL-1440x900.png)
-- [1080×1920](reports/screenshots/full-page/MUSIC-FULL-1080x1920.png)
-- [390×844](reports/screenshots/full-page/MUSIC-FULL-390x844.png)
-- [360×800](reports/screenshots/full-page/MUSIC-FULL-360x800.png)
+1. اصلاح ساختاری بر پایهٔ همین چهار مرجع در برنامهٔ فعلی؛ بدون ساخت اپ موازی و بدون از دست دادن مسیرهای News و workflowهای Music.
+2. حفظ نشان و دادهٔ خنثی/ساختگی در Public Demo و نگه‌داشتن assetهای خصوصی فقط در حالت خصوصی.
+3. اجرای screenshot comparison و تعامل مجدد در پنج viewport.
+4. بازبینی تصاویر از سوی مالک و ثبت تأیید صریح؛ تا آن زمان وضعیت `NOT ACCEPTED` باقی می‌ماند.
 
-## پنل‌های Music Studio
-
-آزمون‌های responsive جداگانه نیز پنج viewport را برای Astra و Cover Art بررسی کردند. این پنل‌ها با دادهٔ محلی و synthetic اجرا شدند؛ هیچ اتصال provider انجام نشد.
-
-- [Astra — 1920×1080](reports/astra-audio/ASTRA-panel-1920x1080.png) · [1440×900](reports/astra-audio/ASTRA-panel-1440x900.png) · [1080×1920](reports/astra-audio/ASTRA-panel-1080x1920.png) · [390×844](reports/astra-audio/ASTRA-panel-390x844.png) · [360×800](reports/astra-audio/ASTRA-panel-360x800.png)
-- [Cover Art — 1920×1080](reports/cover-art-lab/COVER-ART-LAB-1920x1080.png) · [1440×900](reports/cover-art-lab/COVER-ART-LAB-1440x900.png) · [1080×1920](reports/cover-art-lab/COVER-ART-LAB-1080x1920.png) · [390×844](reports/cover-art-lab/COVER-ART-LAB-390x844.png) · [360×800](reports/cover-art-lab/COVER-ART-LAB-360x800.png)
-- [Cover Art candidate/current preview — 1920×1080](reports/cover-art-lab/COVER-ART-PREVIEW-1920x1080.png) · [1440×900](reports/cover-art-lab/COVER-ART-PREVIEW-1440x900.png) · [1080×1920](reports/cover-art-lab/COVER-ART-PREVIEW-1080x1920.png) · [390×844](reports/cover-art-lab/COVER-ART-PREVIEW-390x844.png) · [360×800](reports/cover-art-lab/COVER-ART-PREVIEW-360x800.png)
-
-پیش‌نمایش Cover Art از candidate/current ساختگی برای نشان‌دادن مقایسه است؛ artwork زنده یا انتخاب مالک نیست. Astra و Cover Art screenshots وضعیت پنل‌ها را نشان می‌دهند و جای تصویرهای تمام‌صفحهٔ سه route را نمی‌گیرند.
-
-## آزمون و کار باقیمانده
-
-manifest screenshotها ۱۵/۱۵ مورد را `PASS` ثبت می‌کند؛ عرض سند از عرض viewport بیشتر نشد. suiteهای Astra و Cover Art در هر پنج viewport نیز بدون overflow افقی گذشتند. آزمون تعامل کامل، keyboard/focus، screen reader، touch واقعی، reduced-motion، performance و visual review مالک در این نوبت اجرا نشدند.
-
-برای پذیرش باید composition هر چهار مرجع با حفظ هویت و قابلیت‌های موجود اصلاح شود، سپس interaction و accessibility/device QA اجرا و مالک sign-off بدهد. تا آن زمان Visual Lock کل پورتال `NOT ACCEPTED` باقی می‌ماند.
+آزمون screen reader، touch روی دستگاه واقعی، performance/GPU و native application QA در این اجرا انجام نشدند.

@@ -40,3 +40,14 @@
 ## مرز تکمیل
 
 این checkpoint چند slice محلیِ قابل‌آزمون را بهبود می‌دهد، اما کل مأموریت V7 را تکمیل یا برای انتشار آماده نمی‌کند. اقدام‌های دستی، اتصال‌های بیرونی و بخش‌های اجرا‌نشده در [`REMAINING-TASKS.md`](REMAINING-TASKS.md) آمده‌اند. پذیرش بصری کل پورتال همچنان `NOT ACCEPTED` است.
+
+
+## Closeout Preview و route acceptance — ۱۷ دسامبر ۲۰۲۶
+
+- مخزن ادامه روی `integration/manus-unified-v7` است؛ پایهٔ closeout هنگام آغاز `e870db9672c0278160e0723c8ddbf02f904ae092` بود.
+- WebDev Preview با حالت `public-demo` روی پورت 3000 پاسخ می‌دهد. `auto_publish=false` و analytics/database غیرفعال‌اند. فایل‌های اجرایی کلیدی با workspace مربوط به Preview تطبیق داده شدند.
+- `server/test-preview-route-acceptance.js` در ۳۰ ترکیب شش مسیر و پنج viewport PASS شد. همهٔ ۱۵ دستهٔ News و ۴۵ آیتم ساختگی بررسی شدند؛ دستهٔ نامعتبر محافظت شد. focus صفحه‌کلید، reduced-motion، عدم overflow، عدم asset خصوصی و صفر درخواست بیرونی PASS شدند.
+- `test-news-hub.js`، `test-private-news-route.js`، `test-public-demo.js` و `test-public-demo-browser.js` PASS شدند. Public Demo هیچ Storage read/write، فراخوانی provider، asset خصوصی یا canary خصوصی نشان نداد. روش‌های mutation سروری رد شدند.
+- suiteهای quality gate، task update، V6 regression، Astra mock، Cover Art target-v2 و Persian Music Intelligence مجدداً PASS شدند. آزمون‌های responsive Astra و Cover Art/Music در پنج viewport PASS شدند.
+- مقایسهٔ بصری چهار مرجع مصوب با screenshots تازه انجام شد. Home، Dashboard landscape/portrait و Music هنوز اختلاف ساختاری دارند؛ وضعیت کل `NOT ACCEPTED` و sign-off مالک `PENDING` است.
+- فهرست آزمون و نتایج ساختاریافته در `TEST-RESULTS.json` و گزارش فارسی در `PORTAL-V7-FINAL-ACCEPTANCE-FA.md` است. Screenshots تازه در `reports/preview-acceptance/` هستند.

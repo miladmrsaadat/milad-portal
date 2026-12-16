@@ -24,6 +24,8 @@ async function main() {
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
     assert.match(response.headers.get('permissions-policy') || '', /camera=\(\)/);
+    assert.match(response.headers.get('content-security-policy') || '', /connect-src 'self'/);
+    assert.match(response.headers.get('content-security-policy') || '', /img-src 'self' data: blob:/);
     assert.equal(response.headers.get('access-control-allow-origin'), null);
   };
 
@@ -46,6 +48,16 @@ async function main() {
       assert.match(content, /synthetic-public-demo|نمونهٔ ساختگی|ساختگی|دادهٔ نمایشی/);
     }
 
+    const newsSnapshot = await get('/api/v1/news/snapshot');
+    assert.equal(newsSnapshot.status, 200);
+    assertHeaders(newsSnapshot);
+    const news = await newsSnapshot.json();
+    assert.equal(news.state, 'demo');
+    assert.equal(news.schedule.enabled, false);
+    assert.equal(news.schedule.timeZone, 'Asia/Tehran');
+    assert.equal(news.categories.length, 15);
+    assert.ok(news.categories.every((category) => category.items.length === 3 && category.items.every((item) => item.originalUrl === null && item.itemType === 'synthetic-placeholder')));
+
     for (const route of ['/api/v1/music/audio/capabilities', '/api/v1/music/audio/assets', '/api/v1/music/audio/analyses', '/api/v1/music/covers/capabilities', '/api/v1/music/covers', '/api/v1/music/persian-intelligence/catalog', '/api/v1/music/persian-intelligence/preflights']) {
       const response = await get(route);
       assert.equal(response.status, 200, route);
@@ -61,12 +73,22 @@ async function main() {
     assert.match(html, /دموی عمومی Portal V7/);
     assert.match(html, /public-demo-data\.js/);
     assert.doesNotMatch(html, /<script src="assets\/js\/data\.js"><\/script>/);
+    assert.doesNotMatch(html, /assets\/brand\//);
+    assert.match(html, /assets\/public-demo\/portal-mark\.svg/);
     assert.equal(banned.test(html), false);
 
     for (const [route, expected] of [
       ['/assets/js/public-demo-data.js', 200],
+      ['/assets/css/portal.css', 200],
+      ['/assets/public-demo/portal-mark.svg', 200],
       ['/assets/js/data.js', 404],
       ['/assets/js/data.js?cache=1', 404],
+      ['/assets/brand/logo-256.png', 404],
+      ['/assets/girls/01.webp', 404],
+      ['/assets/media/sara.webp', 404],
+      ['/assets/media/01-tech-developer-poster.webp', 404],
+      ['/assets/media/01-tech-developer.mp4', 404],
+      ['/assets/js/app.js.map', 404],
       ['/MIGRATION-REPORT.md', 404],
       ['/README.md', 404],
       ['/docs/AUDIO-ASTRA-INTEGRATION.md', 404],
@@ -94,6 +116,7 @@ async function main() {
       ['POST', '/api/v1/music/audio/analyses'],
       ['POST', '/api/v1/music/covers/assets'],
       ['POST', '/api/v1/music/persian-intelligence/preflights'],
+      ['POST', '/api/v1/news/snapshot'],
     ];
     for (const [method, route] of mutationCases) {
       const response = await fetch(base + route, { method, headers: { 'content-type': 'application/octet-stream' }, body: method === 'OPTIONS' ? undefined : 'synthetic-test-body' });

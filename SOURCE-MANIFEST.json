@@ -3,7 +3,7 @@
   "branch": "integration/manus-unified-v7",
   "reviewedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
   "originalV7CheckpointInHistory": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
-  "date": "2026-12-16",
+  "date": "2026-12-17",
   "scope": "Continue existing V7 integration: Astra lifecycle evidence, Cover Art target-v2, Persian Music Intelligence regression, full-page visual evidence and Persian reports; no rebuild or separate app",
   "latestMilestone": {
     "testedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
@@ -86,7 +86,8 @@
     "VISUAL-COMPLIANCE.md",
     "REMAINING-TASKS.md",
     "NEXT-AGENT-HANDOFF.md",
-    "INTEGRATION-REPORT-FA.md"
+    "INTEGRATION-REPORT-FA.md",
+    "PORTAL-V7-FINAL-ACCEPTANCE-FA.md"
   ],
   "externalReferencesReviewed": [
     "https://openai.com/index/introducing-gpt-6-3-astra/",
@@ -119,8 +120,18 @@
     "fullPageScreenshots": {
       "manifest": "reports/screenshots/full-page/manifest.json",
       "count": 15,
-      "routes": ["HOME", "DASHBOARD", "MUSIC"],
-      "viewports": ["1920x1080", "1440x900", "1080x1920", "390x844", "360x800"],
+      "routes": [
+        "HOME",
+        "DASHBOARD",
+        "MUSIC"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
       "syntheticStateOnly": true,
       "visualSignoff": "NOT ACCEPTED"
     }
@@ -338,5 +349,69 @@
       "publicDeployment": false,
       "mainMerge": false
     }
+  },
+  "latestContinuation": {
+    "baseCommit": "e870db9672c0278160e0723c8ddbf02f904ae092",
+    "branch": "integration/manus-unified-v7",
+    "newsHub": "15 synthetic public categories; private endpoint authenticated and unavailable without private data",
+    "publicDemo": "mode public-demo; read-only; no storage, provider calls, private assets or external requests in browser test; auto_publish=false",
+    "routeAcceptance": {
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-preview-route-acceptance.js",
+      "status": "PASS",
+      "cases": 30,
+      "routes": [
+        "home",
+        "dashboard",
+        "news",
+        "news-invalid",
+        "command",
+        "music"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "newsCategories": 15,
+      "newsItems": 45,
+      "horizontalOverflow": false,
+      "externalRequests": 0,
+      "privateAssets": 0,
+      "visualSignoff": "PENDING"
+    },
+    "visualReview": {
+      "status": "NOT ACCEPTED",
+      "references": [
+        "approved Home",
+        "approved Dashboard landscape",
+        "approved Dashboard portrait",
+        "approved Music Library"
+      ],
+      "report": "VISUAL-COMPLIANCE.md",
+      "previewScreenshots": "reports/preview-acceptance/"
+    },
+    "preview": {
+      "origin": "https://8328-iqnu062bakuhmjqh0mbie-b8c0db24.us5.manus.computer",
+      "port": 3000,
+      "mode": "public-demo",
+      "autoPublish": false,
+      "securityScan": "BLOCKED_UPGRADE_REQUIRED"
+    },
+    "productionDeployment": false,
+    "mainMerge": false,
+    "privateDataTransfer": false,
+    "liveProviderCalls": 0
+  },
+  "continuationEvidence": {
+    "tests": [
+      "reports/test-runs/2026-12-17/preview-route-acceptance.json",
+      "reports/test-runs/2026-12-17/public-demo-browser.json"
+    ],
+    "screenshots": "reports/preview-acceptance/",
+    "screenshotsInGit": true,
+    "screenshotContent": "Synthetic public-demo state only; no real identity/artwork/media data.",
+    "ownerVisualSignoff": "PENDING"
   }
 }

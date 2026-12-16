@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-16",
+  "date": "2026-12-17",
   "language": "fa",
   "repository": "miladmrsaadat/milad-portal",
   "branch": "integration/manus-unified-v7",
@@ -7,7 +7,7 @@
   "testedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
   "checkpointCommit": "94822685d940571da7e9397940b16ecb647cdf85",
   "pushedToRemote": true,
-  "workingTreeChanges": "Committed and pushed to integration/manus-unified-v7; the worktree was clean at verification.",
+  "workingTreeChanges": "Closeout in progress on integration/manus-unified-v7; pending commit/push.",
   "pullRequest": {
     "number": 7,
     "url": "https://github.com/miladmrsaadat/milad-portal/pull/7",
@@ -18,11 +18,11 @@
   },
   "environment": {
     "runtime": "Node.js local synthetic Gateway",
-    "browser": "Headless Chromium over CDP for responsive suites and full-page captures",
+    "browser": "Headless Chromium 156 over CDP; synthetic-only Preview",
     "testData": "Synthetic project state and generated image/audio fixtures; no private media uploaded",
     "providerNetwork": "No live Suno, Astra/OpenAI, Google or other provider request",
     "providerCalls": 0,
-    "preview": "http://127.0.0.1:4188; /api/v1/health returned HTTP 200"
+    "preview": "https://8328-iqnu062bakuhmjqh0mbie-b8c0db24.us5.manus.computer; local target http://127.0.0.1:3000"
   },
   "passed": [
     {
@@ -148,19 +148,154 @@
       "url": "http://127.0.0.1:4188/api/v1/health",
       "httpStatus": 200,
       "schema": "milad-v7-server/2"
+    },
+    {
+      "name": "news-hub-contract",
+      "status": "PASS",
+      "command": "node server/test-news-hub.js",
+      "checks": [
+        "15 fixed categories",
+        "public synthetic fixture separated from private unavailable snapshot",
+        "schedule disabled",
+        "retry cap and idempotency",
+        "source URL allowlist"
+      ]
+    },
+    {
+      "name": "private-news-route-auth-scope",
+      "status": "PASS",
+      "command": "node server/test-private-news-route.js",
+      "checks": [
+        "unauthenticated request 401",
+        "invalid token 401",
+        "authorized private response unavailable with empty categories",
+        "no demo fixture in private response"
+      ]
+    },
+    {
+      "name": "public-demo-backend-boundary",
+      "status": "PASS",
+      "command": "node server/test-public-demo.js",
+      "checks": [
+        "14 mutation methods rejected",
+        "synthetic GET contract",
+        "static asset allowlist",
+        "security headers",
+        "zero persistence"
+      ]
+    },
+    {
+      "name": "public-demo-browser-isolation",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-public-demo-browser.js",
+      "checks": [
+        "no local/session storage reads or writes",
+        "no private canary",
+        "no private assets",
+        "no external/provider requests",
+        "no runtime persistence"
+      ],
+      "evidence": "reports/test-runs/2026-12-17/public-demo-browser.json"
+    },
+    {
+      "name": "preview-route-acceptance",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-preview-route-acceptance.js",
+      "routeViewportCases": 30,
+      "routes": [
+        "home",
+        "dashboard",
+        "news",
+        "news-invalid",
+        "command",
+        "music"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "newsCategories": 15,
+      "newsItems": 45,
+      "horizontalOverflow": false,
+      "keyboardFocusVisible": true,
+      "reducedMotion": true,
+      "externalRequests": 0,
+      "privateAssetsRequested": 0,
+      "evidence": "reports/test-runs/2026-12-17/preview-route-acceptance.json",
+      "screenshots": "reports/preview-acceptance/",
+      "visualOwnerSignoff": "PENDING"
+    },
+    {
+      "name": "cover-art-and-music-intake-responsive",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-cover-art-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "workflowOptions": 2,
+      "revisionHistory": true,
+      "creditCap": 0,
+      "providerRequests": 0
+    },
+    {
+      "name": "astra-responsive-regression",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-audio-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "consentLifecycle": [
+        "storage consent invalidated on file change",
+        "provider consent rejected without asset"
+      ],
+      "providerRequests": 0
+    },
+    {
+      "name": "core-and-music-regressions-2026-12-17",
+      "status": "PASS",
+      "commands": [
+        "node server/test-quality-gate.js",
+        "node server/test-task-update.js",
+        "node server/test-v6-regressions.js",
+        "node server/test-audio-intelligence.js",
+        "node server/test-cover-art.js",
+        "node server/test-persian-music-intelligence.js",
+        "node --check server/index.js",
+        "node --check server/news-hub.js",
+        "node --check v6/assets/js/app.js",
+        "git diff --check"
+      ],
+      "checks": "quality-gate 15; task update suite; V6 regressions 10; Astra mock; Cover Art target-v2; Persian Music Intelligence 15",
+      "liveProviderCalls": 0
     }
   ],
   "visualCompliance": {
     "status": "NOT ACCEPTED",
-    "reason": "Current Home, Dashboard landscape/portrait and Music compositions differ materially from the four owner-approved references; screenshots document the state, not approval.",
-    "report": "VISUAL-COMPLIANCE.md"
+    "reason": "Four approved references were inspected side-by-side with full-page Preview images. Home, dashboard landscape/portrait and Music retain material composition differences. Public demo uses a neutral synthetic mark instead of protected/private identities. Owner visual sign-off remains pending.",
+    "report": "VISUAL-COMPLIANCE.md",
+    "evidence": "reports/preview-acceptance/"
   },
   "blocked": [
     "Suno provider/MCP, live generation/edit/library sync and real credit balances are unavailable or unverified.",
     "Production auth, TLS, encryption, durable storage, retention and cross-device recovery were not tested.",
     "Film Studio authorized source and code-use rights are unresolved; no external source code was copied.",
     "Work/Codex dispatch/import and optional Google/OpenAI account entitlements remain unconfigured or UNKNOWN.",
-    "Owner visual approval, accessibility/device QA, reduced-motion and performance measurements remain outstanding."
+    "Visual composition work remains incomplete; owner sign-off is pending.",
+    "WebDev security scan reports BLOCKED_UPGRADE_REQUIRED; no publication or bypass.",
+    "Production auth/TLS/storage and device/native module acceptance remain untested.",
+    "Provider entitlements and runtime schemas are unverified; no live calls were made.",
+    "Film Studio source rights remain unresolved."
   ],
   "notRun": [
     "Any live provider request, paid call, account connection/change or credit lookup",
@@ -168,7 +303,8 @@
     "Sara native/mobile/desktop, Milad Command physical-device, Film Studio render, Prompt Hub, Tool Center and private registry import suites",
     "Full keyboard/focus/screen-reader/touch/reduced-motion/performance QA",
     "Two-client offline/restart/replay tests for all task/calendar modules",
-    "End-to-end comparison against the four approved visual references with owner sign-off"
+    "Owner visual sign-off; screen-reader and real touch/device acceptance; performance/GPU testing.",
+    "Native Sara/Command and Film Studio render acceptance; production service integration."
   ],
   "safety": {
     "paidProviderCalls": false,
@@ -181,7 +317,8 @@
     "forcePush": false,
     "visualSignoffClaimed": false,
     "autoPublish": false,
-    "analyticsEnabled": false
+    "analyticsEnabled": false,
+    "privateDataTransferred": false
   },
   "publicDemo": {
     "status": "PREVIEW_READY_NOT_PUBLISHED",
@@ -204,7 +341,10 @@
       "/assets/js/data.js inaccessible with 404",
       "security headers present",
       "13 mutation methods rejected",
-      "browser confirms demo flag, IndexedDB disabled, no file inputs or external links"
+      "browser confirms demo flag, IndexedDB disabled, no file inputs or external links",
+      "news snapshot is synthetic-only; private route requires auth and remains unavailable",
+      "30 route/viewport acceptance cases; zero external requests and private asset requests",
+      "storage remains unchanged through UI startup and music intake"
     ]
   }
 }

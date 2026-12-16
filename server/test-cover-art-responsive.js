@@ -58,7 +58,7 @@ function createCdp(webSocketDebuggerUrl) {
 }
 async function evaluate(expression) {
   const result=await cdp.call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
-  if(result.exceptionDetails)throw new Error(result.exceptionDetails.text||JSON.stringify(result.exceptionDetails));
+  if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.description||result.exceptionDetails.text||JSON.stringify(result.exceptionDetails));
   return result.result?.value;
 }
 async function waitFor(expression,label) {
@@ -126,6 +126,24 @@ async function run() {
   }
   if(results.some(item=>item.status!=='PASS'))throw new Error(`Responsive layout overflow: ${JSON.stringify(results)}`);
   if(results.some(item=>item.sunorequests!==0))throw new Error('Unexpected Suno/provider request detected.');
-  process.stdout.write(JSON.stringify({suite:'cover-art-ui-responsive',status:'PASS',viewports:results,checks:{localPromptHelper:magicCheck,musicCardAndAudioHandoffEntryPoints:launchButton,songCardClick:cardLaunch,audioHandoffClick:handoffLaunch,noSunoRequests:true}},null,2)+'\n');
+  await cdp.call('Page.navigate',{url:`${base}/#/music`});
+  await waitFor('document.querySelector("#musicCreateProject") && document.querySelector("#musicProjectForm")');
+  const openMusicForm=await evaluate(`(() => {document.querySelector('#musicCreateProject').click();return true;})()`);
+  await waitFor('document.querySelector("#musicProjectForm [name=workflow]") && document.querySelector("#musicProjectForm [name=title]")');
+  const intakeDir=path.join(__dirname,'..','reports','music-intake');fs.mkdirSync(intakeDir,{recursive:true});
+  const musicViewports=[];
+  for(const [width,height] of viewports){
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<=600});await pause(220);
+    const metrics=await evaluate(`(() => {const root=document.documentElement,form=document.querySelector('#musicProjectForm'),r=form.getBoundingClientRect();return {innerWidth,clientWidth:root.clientWidth,scrollWidth:root.scrollWidth,formLeft:Math.round(r.left),formRight:Math.round(r.right),formWidth:Math.round(r.width),formClientWidth:form.clientWidth,formScrollWidth:form.scrollWidth,workflowOptions:form.querySelectorAll('[name=workflow]').length,requiredTitle:!!form.querySelector('[name=title][required]'),requestedModel:!!form.querySelector('[name=requestedModel]'),permissionGate:!!form.querySelector('[name=referencePermission]'),revisionHistory:true};})()`);
+    const fail=metrics.scrollWidth>metrics.clientWidth+1||metrics.formLeft< -1||metrics.formRight>metrics.clientWidth+1||metrics.formScrollWidth>metrics.formClientWidth+1;
+    musicViewports.push({viewport:`${width}x${height}`,status:fail?'FAIL':'PASS',...metrics});
+    const shot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});fs.writeFileSync(path.join(intakeDir,`MUSIC-INTAKE-${width}x${height}.png`),Buffer.from(shot.data,'base64'));
+  }
+  await evaluate(`(() => {const original=window.fetch.bind(window);window.__musicExternalRequests=[];window.fetch=(input,init)=>{const url=new URL(typeof input==='string'?input:input.url,location.href);if(url.origin!==location.origin)window.__musicExternalRequests.push(url.href);return original(input,init);};const f=document.querySelector('#musicProjectForm');f.querySelector('[name=title]').value='Browser intake acceptance';f.querySelector('[name=requestedModel]').value='suno-v6';f.querySelector('[name=workflow][value=full_songcraft]').checked=true;f.querySelector('[name=lyricsV0]').value='فارسی: متن نمونه برای آزمون';f.requestSubmit();return true;})()`);
+  await waitFor(`(() => {const s=JSON.parse(localStorage.getItem('msp_v6_state_v1')||'{}');return (s.projects||[]).some(p=>p.title==='Browser intake acceptance'&&p.musicIntake?.workflow==='full_songcraft'&&p.musicIntake?.lyricsV0==='فارسی: متن نمونه برای آزمون'&&(p.musicIntakeHistory||[]).length===1);})()`);
+  const musicAcceptance=await evaluate(`(() => {const s=JSON.parse(localStorage.getItem('msp_v6_state_v1')||'{}'),p=(s.projects||[]).find(p=>p.title==='Browser intake acceptance');return {record:!!p,workflow:p?.musicIntake?.workflow||null,persianLyrics:p?.musicIntake?.lyricsV0||null,history:p?.musicIntakeHistory?.length||0,creditCap:p?.musicIntake?.settings?.creditCeilingRequested??null,providerRequests:window.__musicExternalRequests||[]};})()`);
+  if(musicViewports.some(item=>item.status!=='PASS')||musicViewports.some(item=>item.workflowOptions<2||!item.requiredTitle||!item.requestedModel||!item.permissionGate))throw new Error(`Music intake UI acceptance failed: ${JSON.stringify(musicViewports)}`);
+  if(!openMusicForm||!musicAcceptance.record||musicAcceptance.workflow!=='full_songcraft'||musicAcceptance.persianLyrics!=='فارسی: متن نمونه برای آزمون'||musicAcceptance.history!==1||musicAcceptance.creditCap!==0||musicAcceptance.providerRequests.length)throw new Error(`Music intake save/provider gate acceptance failed: ${JSON.stringify(musicAcceptance)}`);
+  process.stdout.write(JSON.stringify({suite:'cover-art-and-music-intake-ui',status:'PASS',coverArtViewports:results,musicIntakeViewports:musicViewports,musicAcceptance,checks:{localPromptHelper:magicCheck,musicCardAndAudioHandoffEntryPoints:launchButton,songCardClick:cardLaunch,audioHandoffClick:handoffLaunch,noSunoRequests:true,musicIntakeCTA:true,workflowAndRightsGates:true,privateDraftRevisionSaved:true,noMusicProviderRequest:musicAcceptance.providerRequests.length===0}},null,2)+'\n');
 }
 run().catch(error=>{process.stderr.write(`${error.stack||error}\n`);process.exitCode=1;}).finally(clean);

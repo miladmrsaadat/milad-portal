@@ -39,3 +39,14 @@
 5. compositionهای تصویری را بازبینی کند؛ تا پایان visual، accessibility و device QA، وضعیت `NOT ACCEPTED` باقی بماند.
 
 هیچ پرداخت، provider زنده، انتقال رسانهٔ خصوصی، deployment عمومی، merge به `main`، تغییر مجوز یا force-push انجام نشده است.
+
+
+## بازبینی closeout — ۱۷ دسامبر ۲۰۲۶
+
+آزمون route acceptance، News Hub، مسیر خصوصی News و جداسازی مرورگر Public Demo در Preview اجرا شدند و PASS شدند. شواهد تازه در `reports/test-runs/2026-12-17/` ثبت شده است. پنج viewport نیز برای Home، Dashboard، News، Command و Music بررسی شدند.
+
+Visual Lock هنوز `NOT ACCEPTED` است. مقایسهٔ مستقیم چهار مرجع با screenshots تازه نشان می‌دهد که Home و ساختار دو حالت Dashboard و Music به composition مصوب نرسیده‌اند. مالک هنوز screenshots را تأیید نکرده است.
+
+Preview حالت `public-demo` دارد و `auto_publish=false` است. امنیت scan پلتفرم `BLOCKED_UPGRADE_REQUIRED` مانده است؛ انتشار یا دورزدن scan انجام نشود. آزمون production auth/TLS/storage، دستگاه‌های واقعی و native Sara/Command، دسترس‌پذیری screen reader و performance/GPU همچنان اجرا نشده‌اند. مجوز سورس Film Studio و entitlement providerهای بیرونی نیز باز هستند.
+
+ترتیب ادامه: رفع شکاف‌های composition در برنامهٔ موجود، اجرای visual/accessibility QA، درخواست تأیید تصویری مالک، و جداگانه رسیدگی به scan و الزامات زیرساختی پیش از هر انتشار عمومی.
