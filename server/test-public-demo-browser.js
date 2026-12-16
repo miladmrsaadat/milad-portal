@@ -1,0 +1,46 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+let browser = null;
+let cdp = null;
+let server = null;
+let tempRoot = null;
+async function getJson(url) { const response = await fetch(url); if (!response.ok) throw new Error(`${response.status} ${url}`); return response.json(); }
+async function freePort() { return new Promise((resolve,reject) => { const net=require('node:net'),s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(e=>e?reject(e):resolve(p));}); }); }
+async function waitForCdp(port) { for(let i=0;i<100;i++){try{return await getJson(`http://127.0.0.1:${port}/json/version`);}catch{await pause(100);}}throw new Error('Chromium CDP did not become ready.'); }
+function createCdp(url) { return new Promise((resolve,reject) => { const ws=new WebSocket(url),pending=new Map();let seq=0;ws.onerror=()=>reject(new Error('CDP WebSocket failed'));ws.onopen=()=>resolve({call(method,params={}){return new Promise((ok,fail)=>{const id=++seq;pending.set(id,{ok,fail});ws.send(JSON.stringify({id,method,params}));});},close(){ws.close();}});ws.onmessage=e=>{const m=JSON.parse(e.data);if(!m.id)return;const p=pending.get(m.id);if(!p)return;pending.delete(m.id);m.error?p.fail(new Error(JSON.stringify(m.error))):p.ok(m.result||{});}; }); }
+async function evaluate(expression) { const r=await cdp.call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw new Error(r.exceptionDetails.exception?.description||r.exceptionDetails.description||r.exceptionDetails.text||JSON.stringify(r.exceptionDetails));return r.result?.value; }
+async function waitFor(expression,label) { for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await pause(100);}throw new Error(`${label} did not become ready.`); }
+async function clean() { if(cdp){try{cdp.close();}catch{}cdp=null;}if(browser&&browser.exitCode==null){browser.kill('SIGTERM');await pause(150);if(browser.exitCode==null)browser.kill('SIGKILL');}browser=null;if(server){await new Promise(resolve=>server.close(resolve));server=null;}if(tempRoot)fs.rmSync(tempRoot,{recursive:true,force:true}); }
+async function run() {
+  tempRoot=fs.mkdtempSync(path.join(os.tmpdir(),'portal-v7-public-demo-browser-'));
+  process.env.NODE_ENV='production';process.env.MILAD_V7_MODE='public-demo';process.env.MILAD_RUNTIME_DIR=path.join(tempRoot,'runtime-must-not-exist');process.env.HOST='127.0.0.1';process.env.PORT='0';
+  const { start }=require('./index');server=start();await new Promise((resolve,reject)=>{server.once('listening',resolve);server.once('error',reject);});
+  const base=`http://127.0.0.1:${server.address().port}`,cdpPort=await freePort();
+  browser=spawn('chromium',['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage',`--remote-debugging-port=${cdpPort}`,'--remote-allow-origins=*',`--user-data-dir=${path.join(tempRoot,'chrome')}`,'--no-first-run','about:blank'],{stdio:'ignore'});
+  await waitForCdp(cdpPort);const targets=await getJson(`http://127.0.0.1:${cdpPort}/json/list`),target=targets.find(x=>x.type==='page');assert.ok(target,'Chromium page target');
+  cdp=await createCdp(target.webSocketDebuggerUrl);await cdp.call('Page.enable');await cdp.call('Runtime.enable');
+  const canary='PRIVATE-LOCALSTORAGE-LEAK-CANARY';
+  const privateState={version:6,projects:[{id:'private_canary_project',slug:'private-canary-project',title:canary,kind:'music',specialtyId:'music',status:'active',priority:'high',progress:0,manualProgress:0,workflow:'full_songcraft',versions:[],sample:false,registryRecord:true,notes:'synthetic test canary only'}],tasks:[],settings:{night:false,motion:true,showSample:true,financeUnlocked:false}};
+  const source=`(() => {window.__demoStorageReads=[];window.__demoStorageWrites=[];window.__demoExternalRequests=[];const get=Storage.prototype.getItem,set=Storage.prototype.setItem,remove=Storage.prototype.removeItem,clear=Storage.prototype.clear;Storage.prototype.getItem=function(k){window.__demoStorageReads.push(String(k));return get.apply(this,arguments)};Storage.prototype.setItem=function(k,v){window.__demoStorageWrites.push(String(k));return set.apply(this,arguments)};Storage.prototype.removeItem=function(k){window.__demoStorageWrites.push(String(k));return remove.apply(this,arguments)};Storage.prototype.clear=function(){window.__demoStorageWrites.push('*');return clear.apply(this,arguments)};const f=window.fetch.bind(window);window.fetch=(input,init)=>{const u=new URL(typeof input==='string'?input:input.url,location.href);if(u.origin!==location.origin)window.__demoExternalRequests.push(u.href);return f(input,init)};})();`;
+  await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source});await cdp.call('Page.navigate',{url:`${base}/#/music`});
+  await waitFor(`window.__PORTAL_PUBLIC_DEMO__===true && !!window.PORTAL_DATA && !!document.querySelector('#musicCreateProject') && document.readyState==='complete'`,'public demo music route');
+  const startup=await evaluate(`(() => ({reads:[...window.__demoStorageReads],writes:[...window.__demoStorageWrites],demoFlag:window.__PORTAL_PUBLIC_DEMO__===true,allSeedProjectsSynthetic:window.PORTAL_DATA.seedState().projects.every(p=>p.sample===true),privateAssetRequests:performance.getEntriesByType('resource').map(x=>x.name).filter(x=>x.includes('/assets/brand/')||x.includes('/assets/girls/')||x.includes('/assets/media/'))}))()`);
+  assert.deepEqual(startup.reads,[],'public app must not read localStorage during startup');assert.deepEqual(startup.writes,[],'public app must not mutate localStorage during startup');assert.equal(startup.demoFlag,true);assert.equal(startup.allSeedProjectsSynthetic,true);assert.deepEqual(startup.privateAssetRequests,[]);
+  const privateStorageBaseline=JSON.stringify(privateState);
+  const seeded=await evaluate(`(() => {localStorage.setItem('msp_v6_state_v1',${JSON.stringify(privateStorageBaseline)});window.__demoStorageReads.length=0;window.__demoStorageWrites.length=0;const raw=localStorage.getItem('msp_v6_state_v1'),reads=[...window.__demoStorageReads];reads.pop();window.__demoStorageReads.length=0;window.__demoStorageWrites.length=0;return raw===${JSON.stringify(privateStorageBaseline)}&&reads.length===0;})()`);
+  assert.equal(seeded,true,'same-origin private canary storage must be seeded before user interaction');
+  const canaryVisibleBefore=await evaluate(`document.body.innerText.includes(${JSON.stringify(canary)})`);assert.equal(canaryVisibleBefore,false,'private storage canary must not render in public demo');
+  await evaluate(`(() => {document.querySelector('#musicCreateProject').click();return true;})()`);await waitFor('!!document.querySelector("#musicProjectForm [name=title]")','public demo music intake form');
+  await evaluate(`(() => {const f=document.querySelector('#musicProjectForm');f.querySelector('[name=title]').value='Public demo temporary intake';f.querySelector('[name=requestedModel]').value='suno-v6';f.querySelector('[name=workflow][value=full_songcraft]').checked=true;f.querySelector('[name=lyricsV0]').value='نمونهٔ فقط-در-حافظه';f.requestSubmit();return true;})()`);await pause(350);
+  const afterSubmit=await evaluate(`(() => {const raw=localStorage.getItem('msp_v6_state_v1'),reads=[...window.__demoStorageReads];reads.pop();return {storageMatches:raw===${JSON.stringify(privateStorageBaseline)},reads,writes:[...window.__demoStorageWrites],canaryVisible:document.body.innerText.includes(${JSON.stringify(canary)}),externalRequests:[...window.__demoExternalRequests],privateAssetRequests:performance.getEntriesByType('resource').map(x=>x.name).filter(x=>x.includes('/assets/brand/')||x.includes('/assets/girls/')||x.includes('/assets/media/'))};})()`);
+  assert.equal(afterSubmit.storageMatches,true,'private storage must be byte-for-byte unchanged by demo interaction');assert.deepEqual(afterSubmit.reads,[]);assert.deepEqual(afterSubmit.writes,[]);assert.equal(afterSubmit.canaryVisible,false);assert.deepEqual(afterSubmit.externalRequests,[]);assert.deepEqual(afterSubmit.privateAssetRequests,[]);
+  assert.ok(!fs.existsSync(path.join(tempRoot,'runtime-must-not-exist')),'public demo must not create runtime persistence directory');
+  process.stdout.write(JSON.stringify({suite:'public-demo-browser-isolation',status:'PASS',startup,afterSubmit,checks:{doesNotReadLocalStorageOnStartupOrInteraction:startup.reads.length===0&&afterSubmit.reads.length===0,doesNotWriteLocalStorageOnStartupOrInteraction:startup.writes.length===0&&afterSubmit.writes.length===0,privateCanaryHidden:!canaryVisibleBefore&&!afterSubmit.canaryVisible,storageUnchangedAcrossIntake:afterSubmit.storageMatches,privateAssetsNotRequested:startup.privateAssetRequests.length===0&&afterSubmit.privateAssetRequests.length===0,noExternalProviderRequests:afterSubmit.externalRequests.length===0,noRuntimePersistence:true}},null,2)+'\n');
+}
+run().catch(error=>{process.stderr.write(`${error.stack||error}\n`);process.exitCode=1;}).finally(clean);

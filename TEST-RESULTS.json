@@ -1,0 +1,353 @@
+{
+  "date": "2026-12-17",
+  "language": "fa",
+  "repository": "miladmrsaadat/milad-portal",
+  "branch": "integration/manus-unified-v7",
+  "verifiedHistoricalCheckpoint": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
+  "testedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
+  "checkpointCommit": "94822685d940571da7e9397940b16ecb647cdf85",
+  "pushedToRemote": true,
+  "workingTreeChanges": "Committed and pushed to origin/integration/manus-unified-v7; final closeout documentation follows the tested code/evidence commit b6f1ecdf6853c027d168d29a8df40fc9dfda2b15.",
+  "pullRequest": {
+    "number": 7,
+    "url": "https://github.com/miladmrsaadat/milad-portal/pull/7",
+    "state": "OPEN",
+    "draft": true,
+    "base": "main",
+    "merged": false
+  },
+  "environment": {
+    "runtime": "Node.js local synthetic Gateway",
+    "browser": "Headless Chromium 156 over CDP; synthetic-only Preview",
+    "testData": "Synthetic project state and generated image/audio fixtures; no private media uploaded",
+    "providerNetwork": "No live Suno, Astra/OpenAI, Google or other provider request",
+    "providerCalls": 0,
+    "preview": "https://8328-iqnu062bakuhmjqh0mbie-b8c0db24.us5.manus.computer; local target http://127.0.0.1:3000"
+  },
+  "passed": [
+    {
+      "name": "v7-quality-gate",
+      "status": "PASS",
+      "command": "node server/test-quality-gate.js",
+      "checks": 15,
+      "evidence": "reports/test-runs/2026-12-16/quality.log"
+    },
+    {
+      "name": "task-update-api",
+      "status": "PASS",
+      "command": "node server/test-task-update.js",
+      "evidence": "reports/test-runs/2026-12-16/task-update.log"
+    },
+    {
+      "name": "v6-regressions",
+      "status": "PASS",
+      "command": "node server/test-v6-regressions.js",
+      "checks": 10,
+      "evidence": "reports/test-runs/2026-12-16/v6-regressions.log"
+    },
+    {
+      "name": "astra-audio-intelligence",
+      "status": "PASS",
+      "command": "node server/test-audio-intelligence.js",
+      "adapter": "MOCK",
+      "checks": [
+        "synthetic upload/consent/scope/idempotency and fail-closed behavior",
+        "native-shaped input_audio request to mock adapter",
+        "dated model/rate-card calculations and unknown-rate behavior",
+        "usage metadata, insufficient budget rejection and OpenAPI contract",
+        "zero live API calls"
+      ],
+      "costCaveat": "estimateInputCostUsd is input-only; request/UI total estimate also accounts for the configured output ceiling. No estimate is actual billing.",
+      "evidence": "reports/test-runs/2026-12-16/audio-intelligence.log"
+    },
+    {
+      "name": "astra-responsive-ui",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=reports/astra-audio node server/test-audio-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "horizontalOverflow": false,
+      "liveProviderCalls": 0,
+      "evidence": "reports/test-runs/2026-12-16/audio-responsive.log"
+    },
+    {
+      "name": "cover-art-api-workflow-target-v2",
+      "status": "PASS",
+      "command": "node server/test-cover-art.js",
+      "checks": [
+        "target-bound song/project/provider/account/audio-version/asset identity",
+        "target-bound consent and checksum validation",
+        "per-target approval, apply, history and replacement isolation",
+        "revision/idempotency, upload validation and private asset mode",
+        "zero Suno requests"
+      ],
+      "liveProviderCalls": 0,
+      "evidence": "reports/test-runs/2026-12-16/cover-art-api.log"
+    },
+    {
+      "name": "cover-art-responsive-ui-target-v2",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 COVER_ART_SCREENSHOT_DIR=reports/cover-art-lab node server/test-cover-art-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "horizontalOverflow": false,
+      "liveSunoRequests": 0,
+      "evidence": "reports/test-runs/2026-12-16/cover-art-responsive.log"
+    },
+    {
+      "name": "persian-music-intelligence",
+      "status": "PASS",
+      "command": "node server/test-persian-music-intelligence.js",
+      "checks": 15,
+      "scope": "Local catalog, source/provenance fields, preflight/QA contracts and exact lyric preservation; not live listening or provider execution.",
+      "evidence": "reports/test-runs/2026-12-16/persian-music.log"
+    },
+    {
+      "name": "full-page-visual-captures",
+      "status": "PASS",
+      "command": "node -e manifest validation in reports/screenshots/full-page/manifest.json",
+      "captures": 15,
+      "routes": [
+        "HOME",
+        "DASHBOARD",
+        "MUSIC"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "horizontalOverflow": false,
+      "syntheticStateOnly": true,
+      "acceptance": "Capture/render and width check only; visual owner sign-off NOT ACCEPTED.",
+      "manifest": "reports/screenshots/full-page/manifest.json"
+    },
+    {
+      "name": "syntax-and-diff-check",
+      "status": "PASS",
+      "commands": [
+        "node --check on every changed JavaScript file",
+        "git diff --check"
+      ]
+    },
+    {
+      "name": "preview-health",
+      "status": "PASS",
+      "url": "http://127.0.0.1:4188/api/v1/health",
+      "httpStatus": 200,
+      "schema": "milad-v7-server/2"
+    },
+    {
+      "name": "news-hub-contract",
+      "status": "PASS",
+      "command": "node server/test-news-hub.js",
+      "checks": [
+        "15 fixed categories",
+        "public synthetic fixture separated from private unavailable snapshot",
+        "schedule disabled",
+        "retry cap and idempotency",
+        "source URL allowlist"
+      ]
+    },
+    {
+      "name": "private-news-route-auth-scope",
+      "status": "PASS",
+      "command": "node server/test-private-news-route.js",
+      "checks": [
+        "unauthenticated request 401",
+        "invalid token 401",
+        "authorized private response unavailable with empty categories",
+        "no demo fixture in private response"
+      ]
+    },
+    {
+      "name": "public-demo-backend-boundary",
+      "status": "PASS",
+      "command": "node server/test-public-demo.js",
+      "checks": [
+        "14 mutation methods rejected",
+        "synthetic GET contract",
+        "static asset allowlist",
+        "security headers",
+        "zero persistence"
+      ]
+    },
+    {
+      "name": "public-demo-browser-isolation",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-public-demo-browser.js",
+      "checks": [
+        "no local/session storage reads or writes",
+        "no private canary",
+        "no private assets",
+        "no external/provider requests",
+        "no runtime persistence"
+      ],
+      "evidence": "reports/test-runs/2026-12-17/public-demo-browser.json"
+    },
+    {
+      "name": "preview-route-acceptance",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-preview-route-acceptance.js",
+      "routeViewportCases": 30,
+      "routes": [
+        "home",
+        "dashboard",
+        "news",
+        "news-invalid",
+        "command",
+        "music"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "newsCategories": 15,
+      "newsItems": 45,
+      "horizontalOverflow": false,
+      "keyboardFocusVisible": true,
+      "reducedMotion": true,
+      "externalRequests": 0,
+      "privateAssetsRequested": 0,
+      "evidence": "reports/test-runs/2026-12-17/preview-route-acceptance.json",
+      "screenshots": "reports/preview-acceptance/",
+      "visualOwnerSignoff": "PENDING"
+    },
+    {
+      "name": "cover-art-and-music-intake-responsive",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-cover-art-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "workflowOptions": 2,
+      "revisionHistory": true,
+      "creditCap": 0,
+      "providerRequests": 0
+    },
+    {
+      "name": "astra-responsive-regression",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-audio-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "consentLifecycle": [
+        "storage consent invalidated on file change",
+        "provider consent rejected without asset"
+      ],
+      "providerRequests": 0
+    },
+    {
+      "name": "core-and-music-regressions-2026-12-17",
+      "status": "PASS",
+      "commands": [
+        "node server/test-quality-gate.js",
+        "node server/test-task-update.js",
+        "node server/test-v6-regressions.js",
+        "node server/test-audio-intelligence.js",
+        "node server/test-cover-art.js",
+        "node server/test-persian-music-intelligence.js",
+        "node --check server/index.js",
+        "node --check server/news-hub.js",
+        "node --check v6/assets/js/app.js",
+        "git diff --check"
+      ],
+      "checks": "quality-gate 15; task update suite; V6 regressions 10; Astra mock; Cover Art target-v2; Persian Music Intelligence 15",
+      "liveProviderCalls": 0
+    }
+  ],
+  "visualCompliance": {
+    "status": "NOT ACCEPTED",
+    "reason": "Four approved references were inspected side-by-side with full-page Preview images. Home, dashboard landscape/portrait and Music retain material composition differences. Public demo uses a neutral synthetic mark instead of protected/private identities. Owner visual sign-off remains pending.",
+    "report": "VISUAL-COMPLIANCE.md",
+    "evidence": "reports/preview-acceptance/"
+  },
+  "blocked": [
+    "Suno provider/MCP, live generation/edit/library sync and real credit balances are unavailable or unverified.",
+    "Production auth, TLS, encryption, durable storage, retention and cross-device recovery were not tested.",
+    "Film Studio authorized source and code-use rights are unresolved; no external source code was copied.",
+    "Work/Codex dispatch/import and optional Google/OpenAI account entitlements remain unconfigured or UNKNOWN.",
+    "Visual composition work remains incomplete; owner sign-off is pending.",
+    "WebDev security scan reports BLOCKED_UPGRADE_REQUIRED; no publication or bypass.",
+    "Production auth/TLS/storage and device/native module acceptance remain untested.",
+    "Provider entitlements and runtime schemas are unverified; no live calls were made.",
+    "Film Studio source rights remain unresolved."
+  ],
+  "notRun": [
+    "Any live provider request, paid call, account connection/change or credit lookup",
+    "Production identity/TLS/storage and real private-file transfer",
+    "Sara native/mobile/desktop, Milad Command physical-device, Film Studio render, Prompt Hub, Tool Center and private registry import suites",
+    "Full keyboard/focus/screen-reader/touch/reduced-motion/performance QA",
+    "Two-client offline/restart/replay tests for all task/calendar modules",
+    "Owner visual sign-off; screen-reader and real touch/device acceptance; performance/GPU testing.",
+    "Native Sara/Command and Film Studio render acceptance; production service integration."
+  ],
+  "safety": {
+    "paidProviderCalls": false,
+    "liveProviderCalls": 0,
+    "sunoRequests": 0,
+    "privateMediaUploaded": false,
+    "externalPrivateDataTransfer": false,
+    "publicDeployment": false,
+    "mainMerge": false,
+    "forcePush": false,
+    "visualSignoffClaimed": false,
+    "autoPublish": false,
+    "analyticsEnabled": false,
+    "privateDataTransferred": false
+  },
+  "publicDemo": {
+    "status": "PREVIEW_READY_NOT_PUBLISHED",
+    "manusPreview": "https://8328-iqnu062bakuhmjqh0mbie-b8c0db24.us5.manus.computer",
+    "readOnlyApi": true,
+    "syntheticDataOnly": true,
+    "persistentStorage": false,
+    "uploadsDisabled": true,
+    "externalProviderCallsDisabled": true,
+    "originalDataJsPresentInWebDevWorkspace": false,
+    "analyticsEnabled": false,
+    "databaseEnabled": false,
+    "autoPublish": false,
+    "securityScan": "BLOCKED_UPGRADE_REQUIRED",
+    "checks": [
+      "HTTP preview shell and Persian synthetic-data banner",
+      "/manus-routes.json is valid JSON",
+      "/api/v1/health reports public-demo/readOnly/syntheticDataOnly",
+      "POST /api/v1/tasks rejected with 405",
+      "/assets/js/data.js inaccessible with 404",
+      "security headers present",
+      "13 mutation methods rejected",
+      "browser confirms demo flag, IndexedDB disabled, no file inputs or external links",
+      "news snapshot is synthetic-only; private route requires auth and remains unavailable",
+      "30 route/viewport acceptance cases; zero external requests and private asset requests",
+      "storage remains unchanged through UI startup and music intake"
+    ]
+  },
+  "closeoutCommit": "b6f1ecdf6853c027d168d29a8df40fc9dfda2b15",
+  "verifiedRemoteIntegration": "b6f1ecdf6853c027d168d29a8df40fc9dfda2b15",
+  "verifiedRemoteMain": "5fbb09ff3801ac406e06293a040ddc73ef7da162"
+}
