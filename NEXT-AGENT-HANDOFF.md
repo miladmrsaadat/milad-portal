@@ -1,44 +1,54 @@
-# Handoff — Cover Art Lab در Portal V7
+# Handoff — Portal V7، ادامهٔ یکپارچه تا checkpoint نهایی
 
-ادغام Cover Art Lab در مخزن `miladmrsaadat/milad-portal` و شاخهٔ `integration/manus-unified-v7` انجام شده است. پیش از تغییر، HEAD محلی و remote برابر `deae77dec080736b07ab33f37a17912a98a5bb55` بود. checkpoint مورد درخواست `c43166e30997c8b6f02c7083499e0ba40f0c69d6` در تاریخچهٔ شاخه حفظ شده است. remote با `origin` تنظیم شده است.
+تاریخ: ۱۶ دسامبر ۲۰۲۶. ادامه در repository `miladmrsaadat/milad-portal`، شاخهٔ `integration/manus-unified-v7` انجام شد. پایهٔ محلی و remote هنگام شروع این milestone `fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe` بود. checkpoint تاریخی `c43166e30997c8b6f02c7083499e0ba40f0c69d6` حفظ شده است. PR #7 به `main` اشاره می‌کند و باز و Draft است؛ merge نکنید.
 
-PR موجود [#7](https://github.com/miladmrsaadat/milad-portal/pull/7) باز و Draft است. شاخهٔ مقصد آن `main` است؛ merge نکنید. تاریخچه را reset یا force-push نکنید. برای کار بعدی ابتدا `git fetch origin`، `git status --short --branch` و `git ls-remote origin refs/heads/integration/manus-unified-v7` را بررسی کنید.
+## تغییرهای این milestone
 
-## فایل‌های Cover Art
+- `server/cover-art.js`, `server/cover-art-api.js` و routeهای `server/index.js` قرارداد Cover Art را به `milad-cover-art/2` رساندند.
+- هدف کاور از project جداست و شامل song/provider/account/song ID، نسخهٔ صوت، asset و SHA-256 است. رضایت upload و checksum به target وابسته‌اند؛ approval، apply و history برای هر target مجزا هستند.
+- `v6/assets/js/cover-art-lab.js` target audio version/provider و مقایسهٔ candidate/current را در رابط نشان می‌دهد.
+- `server/test-cover-art.js` و `server/test-cover-art-responsive.js` برای target-v2 تکمیل شدند.
+- screenshotهای تمام‌صفحهٔ Home، Dashboard و Music در پنج اندازه، manifest آن‌ها، و candidate/current preview مصنوعی ثبت شدند.
+- شواهد provider lifecycle در `SOURCE-MANIFEST.json` نگهداری می‌شود؛ مستندات رسمی بیانگر runtime یا entitlement نیستند.
 
-- `server/cover-art.js`: قرارداد داده، modeها، نسبت‌ها، reference roles و اعتبارسنجی تصویر.
-- `server/cover-art-api.js`: capabilities، upload رضایت‌محور، draft/candidate، approval، apply و history.
-- `server/index.js`: scope `music:covers`، routeها، registry مرکزی و OpenAPI.
-- `server/test-cover-art.js`: suite synthetic برای auth، consent، validation، workflow، versioning، idempotency و عدم فراخوانی provider.
-- `server/test-cover-art-responsive.js`: مرورگر headless پنج viewport و screenshot.
-- `v6/assets/js/cover-art-lab.js`: پنل Cover Art، prompt/helper، گالری و کنترل‌های workflow.
-- `v6/assets/js/app.js`, `v6/assets/css/portal.css`, `v6/index.html`: اتصال پنل و entry pointهای Music Studio، song card، audio handoff، registry و ترتیب script.
-- `v6/docs/SUNO-VISUALS-CAPABILITY-VERIFICATION.md`: مرز اتصال Suno و منابع رسمی.
-- screenshotها: `reports/cover-art-lab/COVER-ART-LAB-*.png`.
+## آزمون‌های اجراشده
 
-مدل داده در registry مرکزی شامل `coverAssets`، `coverCandidates` و `coverApplications` است. Apply فقط پس از تأیید انجام می‌شود و pointer افزایشی `coverArtCoverId` می‌سازد. ویرایش candidate تازه می‌سازد و اصل را overwrite نمی‌کند. تصویرهای واردشده پس از رضایت صریح، بررسی decode و اتصال به پروژهٔ canonical ذخیره می‌شوند.
-
-## آزمون‌های موفق
+در ۱۶ دسامبر ۲۰۲۶ همهٔ این suiteها دوباره اجرا شدند و PASS دادند:
 
 ```bash
-node server/test-cover-art.js
-COVER_ART_SCREENSHOT_DIR=/home/ubuntu/work/portal-v7-worktree/reports/cover-art-lab node server/test-cover-art-responsive.js
-node server/test-audio-intelligence.js
 node server/test-quality-gate.js
-node --check server/index.js
-node --check server/cover-art.js
-node --check server/cover-art-api.js
-node --check server/test-cover-art.js
-node --check server/test-cover-art-responsive.js
-node --check v6/assets/js/app.js
-node --check v6/assets/js/cover-art-lab.js
+node server/test-audio-intelligence.js
+PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=reports/astra-audio node server/test-audio-responsive.js
+node server/test-cover-art.js
+PORTAL_PREVIEW_URL=http://127.0.0.1:4188 COVER_ART_SCREENSHOT_DIR=reports/cover-art-lab node server/test-cover-art-responsive.js
+node server/test-task-update.js
+node server/test-v6-regressions.js
+node server/test-persian-music-intelligence.js
+node --check <each changed JavaScript file>
 git diff --check
 ```
 
-خروجی‌ها: `cover-art-lab PASS`، `cover-art-ui-responsive PASS` در `1920×1080`، `1440×900`، `1080×1920`، `390×844` و `360×800`، `AUDIO_INTELLIGENCE_TEST_PASS` و `QUALITY_GATE_PASS`. UI در هر viewport overflow افقی نداشت؛ تعداد درخواست Suno صفر بود.
+Quality gate دارای ۱۵ کنترل است؛ V6 regression ده مورد و Persian Music Intelligence پانزده مورد دارد. هر دو responsive suite در `1920×1080`، `1440×900`، `1080×1920`، `390×844` و `360×800` گذشتند. provider زنده، پرداخت و آپلود دادهٔ خصوصی صفر بود. لاگ‌های suiteها در `reports/test-runs/2026-12-16/` و screenshotها در `reports/` قرار دارند.
 
-## محدودیت‌ها و ادامهٔ مجاز
+## Preview و وضعیت Visual Lock
 
-Suno MCP/provider به این نشست وصل نیست. generation/edit واقعی، sync کتابخانه و balance اعتبار unavailable هستند. هیچ درخواست provider، پرداخت، انتقال موسیقی خصوصی، deployment یا merge انجام نشده است. اتصال واقعی فقط پس از فراهم‌شدن connector/runtime و مجوز مستقل حساب مجاز است.
+Preview جاری `http://127.0.0.1:4188` است و `/api/v1/health`، HTTP 200 می‌دهد. روی ماشین دیگری این loopback URL به آن preview وصل نمی‌شود. برای راه‌اندازی محلی با دادهٔ تازه، از ریشهٔ repo در development اجرا کنید:
 
-Screenshotهای Cover Art فقط panel UI را پوشش می‌دهند؛ Visual Lock کل V7 همچنان `NOT ACCEPTED` است. Production identity، TLS، storage پایدار، retention و cross-device access در این اجرای محلی بررسی نشدند. جزئیات در `INTEGRATION-REPORT-FA.md`، `IMPLEMENTATION-STATUS.md`، `TEST-RESULTS.json`، `REMAINING-TASKS.md` و `VISUAL-COMPLIANCE.md` است.
+```bash
+NODE_ENV=development MILAD_V7_MODE=synthetic MILAD_SYNTHETIC_TOKEN=local-preview PORT=4173 node server/index.js
+```
+
+Visual Lock کل پورتال `NOT ACCEPTED` است. ۱۵ تصویر full-page فقط render و نبود overflow را اثبات می‌کنند. Home، Dashboard افقی/عمودی و Music با compositionهای تصویری مصوب هم‌خوان نیستند. ارزیابی، تصویرها و blockerها در `VISUAL-COMPLIANCE.md` و `REMAINING-TASKS.md` ثبت شده‌اند.
+
+## پیش از push/checkpoint نهایی
+
+در این handoff snapshot، تغییرهای کد، مستندات و screenshot هنوز باید بازبینی و commit شوند. قبل از push، `git status --short --branch` و `git ls-remote origin refs/heads/integration/manus-unified-v7` را بررسی کنید؛ فقط همان شاخه را push کنید. SHA جدید و state واقعی PR #7 را پس از push در این فایل و `TEST-RESULTS.json` ثبت کنید. force-push نکنید و PR را merge نکنید.
+
+## ادامهٔ امن
+
+- رفع تفاوت composition با چهار مرجع و نگه‌داشتن sign-off `NOT ACCEPTED` تا تأیید مالک.
+- اتصال Suno/Astra/Work یا Google فقط پس از فراهم‌شدن runtime/schema، entitlement و مجوز جدا؛ هیچ fallback خودکار یا پرداختی فعال نکنید.
+- بررسی دسترسی و مجوز سورس Film Studio پیش از هر انتقال کد؛ این milestone هیچ سورس بیرونی را کپی نکرد.
+- آزمون‌های production auth/TLS/storage، دو-client/offline، Sara/Command/Film/Prompt Hub/Tool Center و accessibility/device/performance اجرا نشده‌اند.
+
+هیچ provider زنده، انتقال موسیقی خصوصی، deployment عمومی، merge به `main` یا force-push انجام نشده است.

@@ -1,10 +1,21 @@
 {
   "repository": "miladmrsaadat/milad-portal",
   "branch": "integration/manus-unified-v7",
-  "reviewedBaseCommit": "05bea2d33b741fc6ffea8f5a5a9bdee082368ff7",
+  "reviewedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
   "originalV7CheckpointInHistory": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
   "date": "2026-12-16",
-  "scope": "Astra Audio Intelligence integration into existing V7 Music Studio; no rebuild or separate app",
+  "scope": "Continue existing V7 integration: Astra lifecycle evidence, Cover Art target-v2, Persian Music Intelligence regression, full-page visual evidence and Persian reports; no rebuild or separate app",
+  "latestMilestone": {
+    "testedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
+    "branch": "integration/manus-unified-v7",
+    "changesCommittedAtManifestUpdate": false,
+    "coverArtContract": "milad-cover-art/2; target-bound song/provider/account/audio-version/asset/checksum; consent, approval, apply and history isolated per target",
+    "persianMusic": "LOCAL TESTED; 15 checks; no live listening or provider request",
+    "fullPageEvidence": "15 synthetic-state screenshots; Home, Dashboard and Music at five viewport sizes; visual sign-off NOT ACCEPTED",
+    "providerLiveCalls": 0,
+    "publicDeployment": false,
+    "mainMerge": false
+  },
   "codeFiles": [
     {
       "path": "server/audio-intelligence.js",
@@ -18,7 +29,7 @@
     },
     {
       "path": "server/index.js",
-      "scope": "scoped audio Gateway routes, consent-bound private asset storage, immutable checksum, audit/history/idempotency, Responses request accounting, OpenAPI and prepare-only Smart Cover"
+      "scope": "scoped audio Gateway routes, consent-bound private asset storage, immutable checksum, audit/history/idempotency, Responses request accounting, OpenAPI and prepare-only Smart Cover; later routes include Cover Art and Persian Music APIs"
     },
     {
       "path": "server/test-audio-intelligence.js",
@@ -35,12 +46,41 @@
     {
       "path": "v6/assets/css/portal.css",
       "scope": "Astra panel styling with existing V7 tokens and root horizontal clipping for decorative transformed backgrounds"
+    },
+    {
+      "path": "server/cover-art.js",
+      "scope": "milad-cover-art/2 target normalization, exact target identity and target-bound integrity checks"
+    },
+    {
+      "path": "server/cover-art-api.js",
+      "scope": "consent/checksum binding, per-target approval/apply/history and replacement isolation"
+    },
+    {
+      "path": "v6/assets/js/cover-art-lab.js",
+      "scope": "selected audio version/provider target controls and current/candidate comparison"
+    },
+    {
+      "path": "server/test-cover-art.js",
+      "scope": "synthetic target-v2 API/workflow tests, consent/hash binding and per-target isolation"
+    },
+    {
+      "path": "server/test-cover-art-responsive.js",
+      "scope": "five-viewport UI regression, target selection and provider-offline proof"
+    },
+    {
+      "path": "server/persian-music-intelligence.js and server/data/persian-music-knowledge-v0.1.json",
+      "scope": "existing local Persian music catalog and preflight/QA contract; sourced material is not a live expert or listening validation"
+    },
+    {
+      "path": "reports/screenshots/full-page/",
+      "scope": "15 full-page screenshots with manifest for Home, Dashboard and Music; synthetic state only"
     }
   ],
   "documentationFiles": [
     "v6/docs/AUDIO-ASTRA-INTEGRATION.md",
     "IMPLEMENTATION-STATUS.md",
     "TEST-RESULTS.json",
+    "SOURCE-MANIFEST.json",
     "VISUAL-COMPLIANCE.md",
     "REMAINING-TASKS.md",
     "NEXT-AGENT-HANDOFF.md",
@@ -49,8 +89,17 @@
   "externalReferencesReviewed": [
     "https://openai.com/index/introducing-gpt-6-3-astra/",
     "https://developers.openai.com/api/docs/guides/audio-understanding",
+    "https://developers.openai.com/api/docs/models/chat-latest",
     "https://developers.openai.com/api/reference/resources/responses/methods/create",
     "https://developers.openai.com/api/docs/models/gpt-6-3-astra",
+    "https://developers.openai.com/api/docs/pricing",
+    "https://aistudio.google.com/docs/changelog",
+    "https://aistudio.google.com/docs/pricing",
+    "https://aistudio.google.com/docs/caching",
+    "https://aistudio.google.com/docs/models/gemini-4-live",
+    "https://aistudio.google.com/docs/models/gemini-transcribe-live-1",
+    "https://aistudio.google.com/docs/models/gemini-transcribe-1",
+    "https://aistudio.google.com/docs/models/gemini-nano-banana-3",
     "https://help.suno.com/en/articles/14551361",
     "https://help.suno.com/en/articles/15140993",
     "https://help.suno.com/en/articles/6141377"
@@ -62,8 +111,20 @@
     "privateAudioData": false,
     "temporaryFilesRemoved": true
   },
+  "additionalSyntheticEvidence": {
+    "coverArt": "Synthetic image/current-candidate preview only; no Suno request or private image upload.",
+    "persianMusic": "Local catalog and synthetic audio bytes used only by tests; no external provider call.",
+    "fullPageScreenshots": {
+      "manifest": "reports/screenshots/full-page/manifest.json",
+      "count": 15,
+      "routes": ["HOME", "DASHBOARD", "MUSIC"],
+      "viewports": ["1920x1080", "1440x900", "1080x1920", "390x844", "360x800"],
+      "syntheticStateOnly": true,
+      "visualSignoff": "NOT ACCEPTED"
+    }
+  },
   "responsiveBrowserTest": {
-    "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=/home/ubuntu/screenshots node server/test-audio-responsive.js",
+    "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=reports/astra-audio node server/test-audio-responsive.js",
     "result": "ASTRA_RESPONSIVE_PASS",
     "viewports": [
       "1920x1080",
@@ -80,8 +141,8 @@
     "browser": "Headless Chromium 156 over CDP"
   },
   "screenshots": {
-    "storedInGit": false,
-    "storage": "local-only in /home/ubuntu/screenshots",
+    "storedInGit": true,
+    "storage": "reports/astra-audio/",
     "files": [
       "ASTRA-panel-1920x1080.png",
       "ASTRA-panel-1440x900.png",
@@ -90,7 +151,7 @@
       "ASTRA-panel-360x800.png"
     ],
     "contentNote": "Preview UI may show project/version labels; no private audio bytes or real music fixture is embedded.",
-    "publicArtifact": false
+    "publicArtifact": "Synthetic UI evidence only; no private audio bytes are present."
   },
   "providerCalls": {
     "openaiLive": 0,
@@ -103,7 +164,9 @@
     "Suno runtime schema/entitlement and dispatch",
     "Work/Codex result import",
     "production auth and durable private storage validation",
-    "V7 visual comparison/sign-off and non-Astra module/device acceptance"
+    "V7 visual sign-off remains NOT ACCEPTED after the full-page comparison",
+    "Film Studio source ownership/license is unresolved; no external code was copied",
+    "non-Astra module/device acceptance and full accessibility/performance QA"
   ],
   "providerLifecycleVerification": {
     "checkedOn": "2026-12-16",

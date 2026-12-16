@@ -1,0 +1,30 @@
+AUDIO_INTELLIGENCE_TEST_PASS
+{
+  "pure": {
+    "wavBytes": 32044,
+    "plannedSegments": 2,
+    "nativePayloadType": "input_audio",
+    "rateEstimateKind": "input_only_estimated",
+    "effectiveModelId": null
+  },
+  "adapter": {
+    "mockedRequests": 3,
+    "nativeInputType": "input_audio",
+    "cleanupComplete": true,
+    "liveProviderCalls": 0
+  },
+  "gateway": {
+    "projectStatus": 201,
+    "assetStatus": 201,
+    "analysisStatus": "mock",
+    "historyCount": 1,
+    "generationRequestsUsed": 0,
+    "liveProviderCalls": 0
+  },
+  "consent": {
+    "invalidConsentAt": "budget_exceeded",
+    "staleConsent": true,
+    "providerCalls": 0,
+    "scopedServiceDenied": true
+  }
+}

@@ -22,7 +22,8 @@
     { id: 'photographic', label: 'Photographic portrait', value: 'photographic portrait, natural skin texture, editorial lighting, no artificial text' },
   ];
   const state = {
-    projectId: '', capabilities: null, capabilityState: 'loading', covers: [], assets: [], applications: [], revision: 0,
+    projectId: '', capabilities: null, capabilityState: 'loading', covers: [], assets: [], applications: [], audioTargets: [], revision: 0,
+    selectedAudioVersionId: '', canonicalSongId: '', providerId: 'portal-local', providerAccountId: '', providerSongId: '',
     loadedFor: '', busy: false, notice: 'پیش‌نویس prompt فقط در Portal ساخته می‌شود؛ Suno متصل نیست.',
     fields: Object.fromEntries(FIELDS.map(([key]) => [key, ''])), includeText: false, includeLogo: false,
     prompt: '', refinedPrompt: '', mode: 'Standard', aspectRatio: '1:1', generationType: 'new', parentCoverId: '',
@@ -33,10 +34,39 @@
   function escapeHtml(value) { return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
   function q(selector, root = document) { return root.querySelector(selector); }
   function qa(selector, root = document) { return [...root.querySelectorAll(selector)]; }
-  function selectedProject(projects = state.ctx?.projects || []) { return projects.find(p => p.id === state.projectId) || projects[0] || null; }
+  function selectedProject(projects = state.ctx?.projects || []) { const music = projects.filter(p => p.kind === 'music'); return music.find(p => p.id === state.projectId) || music[0] || null; }
   function roleLabel(role) { return (ROLES.find(item => item[0] === role) || [role, role])[1]; }
   function candidateStatus(status) { return ({ draft: 'پیش‌نویس', candidate: 'کاندید', approved: 'تأییدشده', applied: 'اعمال‌شده' })[status] || status || 'نامشخص'; }
   function clearConsent() { state.consent = null; const box = q('#coverStorageConsent'); if (box) box.checked = false; }
+  function selectedAudioTarget() { return state.audioTargets.find(asset => asset.projectId === state.projectId && asset.id === state.selectedAudioVersionId) || null; }
+  function selectedConsentFiles() { return [...state.refs.map(ref => ({ file: ref.file, role: 'reference' })), ...(state.candidateFile ? [{ file: state.candidateFile, role: 'candidate' }] : [])]; }
+  async function sha256File(file) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join(''); }
+  function targetFor(project) {
+    const audio = selectedAudioTarget();
+    if (!audio || audio.projectId !== project?.id) throw new Error('نسخهٔ صوتی دقیق را از فهرست انتخاب کنید.');
+    const canonicalSongId = state.canonicalSongId.trim();
+    if (!canonicalSongId) throw new Error('شناسهٔ مستقل آهنگ در Portal را وارد کنید.');
+    const providerId = state.providerId || 'portal-local';
+    const providerAccountId = state.providerAccountId.trim() || null;
+    const providerSongId = state.providerSongId.trim() || null;
+    if (providerId !== 'portal-local' && (!providerAccountId || !providerSongId)) throw new Error('برای هدف provider، شناسهٔ حساب و آهنگ هر دو لازم‌اند.');
+    return { canonicalSongId, audioVersionId: audio.audioVersionId, audioAssetId: audio.id, audioSha256: audio.sourceSha256, providerId, providerAccountId, providerSongId };
+  }
+  function targetMatchesSelection(cover) {
+    const target = cover?.target; const audio = selectedAudioTarget();
+    return !!(target && audio && cover.projectId === state.projectId && target.canonicalSongId === state.canonicalSongId.trim() && target.audioVersionId === audio.audioVersionId && target.audioAssetId === audio.id && target.audioSha256 === audio.sourceSha256 && target.providerId === state.providerId && (target.providerAccountId || '') === state.providerAccountId.trim() && (target.providerSongId || '') === state.providerSongId.trim());
+  }
+  async function targetFingerprint(project, target) {
+    const binding = { canonicalSongId: target.canonicalSongId, projectId: project.id, audioVersionId: target.audioVersionId, audioAssetId: target.audioAssetId, audioSha256: target.audioSha256, providerId: target.providerId, providerAccountId: target.providerAccountId, providerSongId: target.providerSongId };
+    const bytes = new TextEncoder().encode(JSON.stringify(binding));
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('');
+  }
+  function targetControlsMarkup(project) {
+    const choices = state.audioTargets.filter(item => item.projectId === project?.id);
+    const options = choices.map((item, index) => `<option value="${escapeHtml(item.id)}" ${item.id === state.selectedAudioVersionId ? 'selected' : ''}>نسخهٔ ${index + 1} · ${escapeHtml(item.filename || 'فایل صوتی')} · ${(item.sizeBytes / 1024).toFixed(0)} KB</option>`).join('');
+    return `<div class="cover-lab__target" aria-labelledby="coverTargetTitle"><div><b id="coverTargetTitle">هدف دقیق کاور</b><small>پروژه، آهنگ، حساب provider و نسخهٔ صوتی به هم bind می‌شوند. نسخهٔ تازه به‌صورت خودکار انتخاب نمی‌شود.</small></div><label>نسخهٔ صوتی دقیق<select id="coverAudioVersion" class="select"><option value="">یک نسخه را انتخاب کنید</option>${options}</select></label><label>شناسهٔ مستقل آهنگ در Portal<input id="coverCanonicalSongId" class="input" maxlength="80" value="${escapeHtml(state.canonicalSongId)}" placeholder="مثلاً song_record_01"></label><label>Provider<select id="coverTargetProvider" class="select"><option value="portal-local" ${state.providerId === 'portal-local' ? 'selected' : ''}>فقط Portal · بدون sync بیرونی</option><option value="suno" ${state.providerId === 'suno' ? 'selected' : ''}>Suno · شناسه‌ها دستی و تأییدنشده</option></select></label><label>شناسهٔ حساب provider<input id="coverProviderAccountId" class="input" maxlength="80" value="${escapeHtml(state.providerAccountId)}" placeholder="برای Portal خالی بماند"></label><label>شناسهٔ آهنگ provider<input id="coverProviderSongId" class="input" maxlength="80" value="${escapeHtml(state.providerSongId)}" placeholder="برای Portal خالی بماند"></label><small class="cover-lab__target-note">نسخه‌های صوتی: ${choices.length} · تصویر و صوت پیش از approval/apply از نظر وجود و checksum بازبینی می‌شوند. اتصال Suno فعال نیست.</small></div>`;
+  }
   function clearReferenceFiles() {
     state.refs.forEach(ref => { if (ref.url) URL.revokeObjectURL(ref.url); }); state.refs = [];
     const input = q('#coverReferences'); if (input) input.value = '';
@@ -70,11 +100,12 @@
   }
   function fileSignature() {
     const projectId = q('#coverProject')?.value || state.projectId;
-    return JSON.stringify({ projectId, refs: state.refs.map(ref => [ref.file.name, ref.file.size, ref.file.lastModified, ref.role]), candidate: state.candidateFile ? [state.candidateFile.name, state.candidateFile.size, state.candidateFile.lastModified, 'candidate'] : null });
+    return JSON.stringify({ projectId, audioVersionId: q('#coverAudioVersion')?.value || state.selectedAudioVersionId, canonicalSongId: q('#coverCanonicalSongId')?.value || state.canonicalSongId, providerId: q('#coverTargetProvider')?.value || state.providerId, providerAccountId: q('#coverProviderAccountId')?.value || state.providerAccountId, providerSongId: q('#coverProviderSongId')?.value || state.providerSongId, refs: state.refs.map(ref => [ref.file.name, ref.file.size, ref.file.lastModified, ref.role]), candidate: state.candidateFile ? [state.candidateFile.name, state.candidateFile.size, state.candidateFile.lastModified, 'candidate'] : null });
   }
   function consentValid() {
     const consent = state.consent; const at = Date.parse(consent?.confirmedAt || '');
-    return !!(consent && consent.signature === fileSignature() && Number.isFinite(at) && Math.abs(Date.now() - at) <= 5 * 60 * 1000);
+    const selectedFiles = selectedConsentFiles();
+    return !!(consent && consent.signature === fileSignature() && Array.isArray(consent.files) && consent.files.length === selectedFiles.length && consent.files.every((item, index) => item.file === selectedFiles[index].file && item.role === selectedFiles[index].role && /^[a-f0-9]{64}$/.test(item.sha256)) && Number.isFinite(at) && Math.abs(Date.now() - at) <= 5 * 60 * 1000);
   }
   function promptFromFields() {
     const labels = Object.fromEntries(FIELDS.map(([key, label]) => [key, label]));
@@ -104,7 +135,7 @@
   }
   function assetById(assetId) { return state.assets.find(a => a.id === assetId); }
   function projectChoices(projects) {
-    return projects.map(project => `<option value="${escapeHtml(project.id)}" ${project.id === state.projectId ? 'selected' : ''}>${escapeHtml(project.title)} · ${escapeHtml(project.id)}</option>`).join('');
+    return projects.map(project => `<option value="${escapeHtml(project.id)}" ${project.id === state.projectId ? 'selected' : ''}>${escapeHtml(project.title)}</option>`).join('');
   }
   function referencesMarkup() {
     if (!state.refs.length) return '<p class="cover-lab__muted" id="coverReferenceSummary">هنوز تصویر مرجعی انتخاب نشده است؛ حداکثر چهار مرجع مجاز است.</p>';
@@ -112,10 +143,17 @@
   }
   function galleryMarkup() {
     if (!state.covers.length) return '<div class="v7-empty">هنوز draft یا candidate تصویری در registry مرکزی این آهنگ ثبت نشده است.</div>';
-    return state.covers.slice().sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt))).slice(0, 8).map(cover => {
+    const activeApplication = state.applications.slice().reverse().find(item => item.active && targetMatchesSelection(item));
+    const currentCover = activeApplication && state.covers.find(item => item.id === activeApplication.coverId);
+    const selected = selectedCover();
+    const comparison = `<div class="cover-lab__comparison"><section><small>کاور فعلی برای همین هدف</small>${currentCover && assetById(currentCover.coverAssetId || currentCover.thumbnailAssetId) ? `<img data-cover-asset="${escapeHtml(currentCover.coverAssetId || currentCover.thumbnailAssetId)}" alt="کاور فعلی ${escapeHtml(currentCover.songTitle || '')}" loading="lazy"><b>${escapeHtml(currentCover.songTitle || 'کاور فعلی')}</b>` : '<div class="cover-lab__comparison-empty">برای این آهنگ/نسخه کاور فعالی ثبت نشده است.</div>'}</section><section><small>کاندید انتخاب‌شده برای مقایسه</small>${selected && targetMatchesSelection(selected) && assetById(selected.coverAssetId || selected.thumbnailAssetId) ? `<img data-cover-asset="${escapeHtml(selected.coverAssetId || selected.thumbnailAssetId)}" alt="کاندید انتخاب‌شده ${escapeHtml(selected.songTitle || '')}" loading="lazy"><b>${escapeHtml(selected.songTitle || 'کاندید')}</b>` : '<div class="cover-lab__comparison-empty">برای preview، یک تصویر را از گالری انتخاب کنید.</div>'}</section></div>`;
+    return comparison + state.covers.slice().sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt))).slice(0, 8).map(cover => {
       const asset = assetById(cover.coverAssetId || cover.thumbnailAssetId);
       const selected = cover.id === state.selectedCoverId;
-      return `<article class="cover-lab__candidate ${selected ? 'is-selected' : ''}" data-cover-card="${escapeHtml(cover.id)}"><button class="cover-lab__thumb" type="button" data-cover-select="${escapeHtml(cover.id)}" aria-label="انتخاب کاندید ${escapeHtml(cover.songTitle || '')}">${asset ? `<img data-cover-asset="${escapeHtml(asset.id)}" alt="کاور ${escapeHtml(cover.songTitle || '')}" loading="lazy">` : '<span>پیش‌نمایش ندارد</span>'}</button><div class="cover-lab__candidate-info"><div class="cover-lab__candidate-title"><b>${escapeHtml(cover.songTitle || 'بدون عنوان')}</b><span class="cover-lab__status cover-lab__status--${escapeHtml(cover.status)}">${candidateStatus(cover.status)}</span></div><small>${escapeHtml(cover.mode)} · ${escapeHtml(cover.aspectRatio)} · ${escapeHtml(cover.generationType)}</small><small>${cover.sourceProvider === 'manual-import' ? (cover.sourceClaim === 'suno-visuals' ? 'ورود دستی · ادعای Suno تأییدنشده' : 'ورود دستی · بدون sync') : 'prompt draft · تولید نشده'}</small><small>${escapeHtml(cover.updatedAt || cover.createdAt || '')}</small><div class="cover-lab__candidate-actions"><button type="button" class="btn btn--small btn--ghost" data-cover-edit="${escapeHtml(cover.id)}">ساخت نسخهٔ ویرایش</button>${cover.status === 'candidate' ? `<button type="button" class="btn btn--small btn--ghost" data-cover-approve="${escapeHtml(cover.id)}">تأیید</button>` : ''}${cover.status === 'approved' ? `<button type="button" class="btn btn--small btn--solid" data-cover-apply="${escapeHtml(cover.id)}">اعمال به آهنگ</button>` : ''}</div></div></article>`;
+      const targetText = cover.target ? `نسخهٔ صوتی مشخص · ${cover.target.providerId === 'portal-local' ? 'فقط Portal' : 'هدف provider با شناسهٔ دستی'}` : 'هدف قدیمی/نامشخص · اقدام مسدود';
+      const targetMatches = targetMatchesSelection(cover);
+      const rawTarget = cover.target ? `${cover.projectId} · ${cover.target.canonicalSongId} · ${cover.target.audioVersionId} · ${cover.target.audioAssetId} · ${cover.target.providerId} · ${cover.target.providerAccountId || 'local'} · ${cover.target.providerSongId || 'local'} · ${cover.target.audioSha256} · ${cover.targetKey || ''}` : 'legacy-unresolved';
+      return `<article class="cover-lab__candidate ${selected ? 'is-selected' : ''}" data-cover-card="${escapeHtml(cover.id)}"><button class="cover-lab__thumb" type="button" data-cover-select="${escapeHtml(cover.id)}" aria-label="انتخاب کاندید ${escapeHtml(cover.songTitle || '')}">${asset ? `<img data-cover-asset="${escapeHtml(asset.id)}" alt="کاور ${escapeHtml(cover.songTitle || '')}" loading="lazy">` : '<span>پیش‌نمایش ندارد</span>'}</button><div class="cover-lab__candidate-info"><div class="cover-lab__candidate-title"><b>${escapeHtml(cover.songTitle || 'بدون عنوان')}</b><span class="cover-lab__status cover-lab__status--${escapeHtml(cover.status)}">${candidateStatus(cover.status)}</span></div><small>${escapeHtml(cover.mode)} · ${escapeHtml(cover.aspectRatio)} · ${escapeHtml(cover.generationType)}</small><small>هدف: ${escapeHtml(targetText)}</small><small>${cover.sourceProvider === 'manual-import' ? (cover.sourceClaim === 'suno-visuals' ? 'ورود دستی · ادعای Suno تأییدنشده' : 'ورود دستی · بدون sync') : 'prompt draft · تولید نشده'}</small><small>${escapeHtml(cover.updatedAt || cover.createdAt || '')}</small><details class="cover-lab__ids"><summary>جزئیات فنی و شناسه‌های دقیق</summary><code>${escapeHtml(rawTarget)} · candidate=${escapeHtml(cover.id)}</code></details><div class="cover-lab__candidate-actions"><button type="button" class="btn btn--small btn--ghost" data-cover-target="${escapeHtml(cover.id)}">انتخاب همین هدف</button><button type="button" class="btn btn--small btn--ghost" data-cover-edit="${escapeHtml(cover.id)}">ساخت نسخهٔ ویرایش</button>${cover.status === 'candidate' ? `<button type="button" class="btn btn--small btn--ghost" data-cover-approve="${escapeHtml(cover.id)}" ${targetMatches ? '' : 'disabled'}>تأیید</button>` : ''}${cover.status === 'approved' ? `<button type="button" class="btn btn--small btn--solid" data-cover-apply="${escapeHtml(cover.id)}" ${targetMatches ? '' : 'disabled'}>اعمال به همین هدف</button>` : ''}</div>${targetMatches ? '' : '<small class="cover-lab__target-warning">برای اقدام، هدف دقیق این رکورد را انتخاب کنید.</small>'}</div></article>`;
     }).join('');
   }
   function statusSummary(project) {
@@ -123,14 +161,24 @@
     const provider = state.capabilities?.provider;
     const visualCredits = state.capabilities?.credits?.visual?.balance;
     const songCredits = state.capabilities?.credits?.song?.balance;
-    return `<div class="cover-lab__summary"><div><small>Provider / MCP</small><b>${escapeHtml(provider?.connectionStatus || 'not_connected')}</b></div><div><small>Visual credits</small><b>${visualCredits == null ? 'ناموجود' : escapeHtml(visualCredits)}</b><small>${visualCredits == null ? 'حساب متصل نیست' : 'موجودی گزارش‌شده'}</small></div><div><small>Song credits</small><b>${songCredits == null ? 'ناموجود' : escapeHtml(songCredits)}</b><small>${songCredits == null ? 'حساب متصل نیست' : 'موجودی گزارش‌شده'}</small></div><div><small>آخرین sync</small><b>${escapeHtml(provider?.lastSyncAt || 'هرگز')}</b></div><div><small>Registry</small><b>${escapeHtml(String(state.revision || '—'))} · ${escapeHtml(project?.id || 'بدون آهنگ')}</b></div><div><small>جریان</small><b>${count('draft')} draft · ${count('candidate')} candidate · ${count('approved')} approved · ${count('applied')} applied</b></div></div>`;
+    return `<div class="cover-lab__summary"><div><small>Provider / MCP</small><b>${escapeHtml(provider?.connectionStatus || 'not_connected')}</b></div><div><small>Visual credits</small><b>${visualCredits == null ? 'ناموجود' : escapeHtml(visualCredits)}</b><small>${visualCredits == null ? 'حساب متصل نیست' : 'موجودی گزارش‌شده'}</small></div><div><small>Song credits</small><b>${songCredits == null ? 'ناموجود' : escapeHtml(songCredits)}</b><small>${songCredits == null ? 'حساب متصل نیست' : 'موجودی گزارش‌شده'}</small></div><div><small>آخرین sync</small><b>${escapeHtml(provider?.lastSyncAt || 'هرگز')}</b></div><div><small>Registry / پروژه</small><b>${escapeHtml(String(state.revision || '—'))} · ${escapeHtml(project?.title || 'بدون پروژه')}</b></div><div><small>جریان</small><b>${count('draft')} draft · ${count('candidate')} candidate · ${count('approved')} approved · ${count('applied')} applied</b></div></div>`;
+  }
+  function applicationHistoryMarkup() {
+    if (!state.applications.length) return '<small>هنوز کاوری روی هدف انتخاب‌شده اعمال نشده است.</small>';
+    return state.applications.slice().reverse().slice(0, 5).map(item => {
+      const cover = state.covers.find(record => record.id === item.coverId);
+      const target = item.target || {};
+      const raw = `${item.projectId} · ${item.songId} · ${target.audioVersionId || ''} · ${target.providerId || ''} · ${target.providerAccountId || ''} · ${target.providerSongId || ''} · ${item.coverId} · ${item.targetKey || ''}`;
+      return `<div><b>${item.active ? 'کاور فعلی' : 'نسخهٔ تاریخی'} · ${escapeHtml(cover?.songTitle || 'بدون عنوان')}</b><span>${escapeHtml(item.syncState === 'provider_not_connected' ? 'فقط در registry خصوصی Portal' : item.syncState === 'portal_registry_only' ? 'فقط Portal' : 'وضعیت ثبت‌شده')} · ${escapeHtml(item.appliedAt || '')}</span><details class="cover-lab__ids"><summary>شناسه‌های دقیق هدف</summary><code>${escapeHtml(raw)}</code></details></div>`;
+    }).join('');
   }
   function render(projects = []) {
     const project = selectedProject(projects);
     if (project && !state.projectId) state.projectId = project.id;
     return `<section class="v7-card v7-card--wide cover-lab" id="coverArtLab" aria-labelledby="coverArtLabTitle"><div class="cover-lab__header"><div><div class="v7-kicker">COVER ART LAB · SUNO VISUALS</div><h3 id="coverArtLabTitle">آزمایشگاه کاور موسیقی</h3><p>Prompt draft، ورود دستی تصویر، تأیید و اتصال به رکورد مرکزی آهنگ. تولید و sync واقعی Suno در این محیط در دسترس نیست.</p></div><span class="cover-lab__provider-badge">${state.capabilityState === 'ready' ? 'MANUAL / PROVIDER OFFLINE' : 'LOCAL REGISTRY · CHECKING'}</span></div>
       <div class="cover-lab__connection" id="coverConnectionSummary">${statusSummary(project)}</div>
-      <div class="cover-lab__toolbar"><label>آهنگ / پروژهٔ canonical<select id="coverProject" class="select" ${projects.length ? '' : 'disabled'}>${projectChoices(projects) || '<option value="">پروژهٔ موسیقی ثبت نشده است</option>'}</select></label><button type="button" class="btn btn--small btn--solid" id="coverNew">New Cover</button><a class="btn btn--small btn--ghost" href="https://suno.com/create" target="_blank" rel="noopener noreferrer">ادامهٔ دستی در Suno</a><button type="button" class="btn btn--small btn--ghost" id="coverExportPrompt">خروجی prompt</button></div>
+      <div class="cover-lab__toolbar"><label>پروژهٔ موسیقی مادر<select id="coverProject" class="select" ${projects.length ? '' : 'disabled'}>${projectChoices(projects) || '<option value="">پروژهٔ موسیقی ثبت نشده است</option>'}</select></label><button type="button" class="btn btn--small btn--solid" id="coverNew">کاور تازه</button><a class="btn btn--small btn--ghost" href="https://suno.com/create" target="_blank" rel="noopener noreferrer">ادامهٔ دستی در Suno</a><button type="button" class="btn btn--small btn--ghost" id="coverExportPrompt">خروجی prompt</button></div>
+      <div id="coverTargetControls">${targetControlsMarkup(project)}</div>
       <div class="cover-lab__notice" id="coverLabNotice" role="status" aria-live="polite">${escapeHtml(state.notice)}</div>
       <div class="cover-lab__layout"><div class="cover-lab__builder"><div class="cover-lab__section-head"><div><h4>ساخت prompt</h4><small>Magic Prompt فقط فیلدهای واردشده را محلی ترکیب می‌کند؛ مدل زبانی یا provider فراخوانی نمی‌شود.</small></div><div class="cover-lab__actions"><button type="button" class="btn btn--small btn--ghost" id="coverMagic">Magic Prompt</button><button type="button" class="btn btn--small btn--ghost" id="coverUseContext">Use latest song context</button><button type="button" class="btn btn--small btn--ghost" id="coverApprovedPreset">استفاده از سبک تأییدشده</button></div></div>
         <div class="cover-lab__fields">${FIELDS.map(([key, label, placeholder]) => `<label>${label}<input class="input" data-cover-field="${key}" maxlength="500" value="${escapeHtml(state.fields[key])}" placeholder="${escapeHtml(placeholder)}"></label>`).join('')}</div>
@@ -144,7 +192,7 @@
         <label class="cover-lab__consent"><input type="checkbox" id="coverStorageConsent"> اجازه می‌دهم فایل‌های تصویریِ همین انتخاب، با نام و اندازهٔ فعلی، فقط در registry خصوصی Portal و زیر پروژهٔ انتخابی ذخیره شوند. هیچ فایلی به Suno ارسال نمی‌شود.</label>
         <div class="cover-lab__actions cover-lab__submit"><button type="button" class="btn btn--solid" id="coverSaveDraft">ثبت prompt به‌صورت Draft</button><button type="button" class="btn btn--ghost" id="coverImportCandidate">ثبت تصویر به‌صورت Candidate</button><button type="button" class="btn btn--ghost" id="coverGenerate" disabled aria-disabled="true" title="Suno Visuals متصل نیست؛ تولید در Portal غیرفعال است.">Generate · unavailable</button><button type="button" class="btn btn--ghost" id="coverEditSelected">ساخت edit draft از کاور انتخابی</button></div>
         <p class="cover-lab__provider-note">Suno MCP: <b>not connected</b> · generation/edit/library sync: unavailable · visual/song credits: unavailable · live requests sent: 0. برای کار دستی، prompt را خروجی بگیرید و هر هزینه‌ای را داخل حساب Suno خودتان بررسی کنید.</p></div>
-        <aside class="cover-lab__gallery"><div class="cover-lab__section-head"><div><h4>Candidate gallery & history</h4><small>تاریخچهٔ ثبت‌شده از registry مرکزی؛ originalهای قبلی حذف یا overwrite نمی‌شوند.</small></div><span class="cover-lab__count">${state.covers.length}</span></div><div id="coverGallery" class="cover-lab__gallery-list">${galleryMarkup()}</div><div class="cover-lab__applications"><h4>Song cover state</h4><div id="coverApplicationHistory">${state.applications.length ? state.applications.slice().reverse().slice(0,5).map(item => `<div><b>${item.active ? 'فعلی' : 'تاریخی'}</b><span>${escapeHtml(item.coverId)} · ${escapeHtml(item.appliedAt || '')}</span></div>`).join('') : '<small>هنوز cover روی song اعمال نشده است.</small>'}</div></div></aside></div></section>`;
+        <aside class="cover-lab__gallery"><div class="cover-lab__section-head"><div><h4>گالری و تاریخچهٔ کاورها</h4><small>تصویر فعلی و کاندید انتخاب‌شده کنار هم؛ اصل‌های قبلی حفظ می‌شوند.</small></div><span class="cover-lab__count">${state.covers.length}</span></div><div id="coverGallery" class="cover-lab__gallery-list">${galleryMarkup()}</div><div class="cover-lab__applications"><h4>وضعیت اعمال به آهنگ</h4><div id="coverApplicationHistory">${applicationHistoryMarkup()}</div></div></aside></div></section>`;
   }
 
   function updateNotice(message, bad = false) {
@@ -157,7 +205,7 @@
   function paintStatus() { const host = q('#coverConnectionSummary'); const project = selectedProject(); if (host) host.innerHTML = statusSummary(project); }
   async function paintGallery() {
     const host = q('#coverGallery'); if (host) host.innerHTML = galleryMarkup();
-    const history = q('#coverApplicationHistory'); if (history) history.innerHTML = state.applications.length ? state.applications.slice().reverse().slice(0, 5).map(item => `<div><b>${item.active ? 'فعلی' : 'تاریخی'}</b><span>${escapeHtml(item.coverId)} · ${escapeHtml(item.appliedAt || '')}</span></div>`).join('') : '<small>هنوز cover روی song اعمال نشده است.</small>';
+    const history = q('#coverApplicationHistory'); if (history) history.innerHTML = applicationHistoryMarkup();
     const count = q('.cover-lab__count'); if (count) count.textContent = String(state.covers.length);
     bindGalleryActions(); await hydrateGallery();
   }
@@ -184,37 +232,65 @@
     try {
       const data = await state.ctx.v7Api(`/api/v1/music/covers?projectId=${encodeURIComponent(project.id)}`);
       if (state.projectId !== project.id) return;
-      state.covers = data.covers || []; state.assets = data.assets || []; state.applications = data.applications || []; state.revision = data.revision || 0;
-      paintStatus(); await paintGallery();
+      state.covers = data.covers || []; state.assets = data.assets || []; state.applications = data.applications || []; state.audioTargets = data.audioTargets || []; state.revision = data.revision || 0;
+      paintTargetControls(project); paintStatus(); await paintGallery();
     } catch (error) { state.loadedFor = ''; state.covers = []; state.assets = []; state.applications = []; updateNotice(`خواندن registry متوقف شد: ${error.data?.error || error.message}`, true); paintGallery(); }
   }
   function bindGalleryActions() {
     qa('[data-cover-select]').forEach(button => button.addEventListener('click', () => { state.selectedCoverId = button.dataset.coverSelect; paintGallery(); }));
+    qa('[data-cover-target]').forEach(button => button.addEventListener('click', () => { const cover = state.covers.find(item => item.id === button.dataset.coverTarget); if (cover) selectCoverTarget(cover); }));
     qa('[data-cover-edit]').forEach(button => button.addEventListener('click', () => startEdit(button.dataset.coverEdit)));
     qa('[data-cover-approve]').forEach(button => button.addEventListener('click', () => approve(button.dataset.coverApprove)));
     qa('[data-cover-apply]').forEach(button => button.addEventListener('click', () => apply(button.dataset.coverApply)));
+  }
+  function selectCoverTarget(cover) {
+    if (!cover.target) return updateNotice('این رکورد قدیمی target صریح ندارد؛ فقط تاریخچهٔ آن قابل مشاهده است.', true);
+    const audio = state.audioTargets.find(item => item.id === cover.target.audioAssetId && item.projectId === cover.projectId);
+    if (!audio || audio.sourceSha256 !== cover.target.audioSha256 || audio.audioVersionId !== cover.target.audioVersionId) return updateNotice('نسخه یا checksum هدف در registry صوتی موجود نیست؛ اقدام مسدود شد.', true);
+    state.selectedAudioVersionId = audio.id; state.canonicalSongId = cover.target.canonicalSongId; state.providerId = cover.target.providerId; state.providerAccountId = cover.target.providerAccountId || ''; state.providerSongId = cover.target.providerSongId || '';
+    paintTargetControls(selectedProject()); paintGallery(); updateNotice(`هدف دقیق بارگذاری شد: ${audio.audioVersionId} · ${cover.target.providerId === 'portal-local' ? 'Portal محلی' : 'شناسه‌های provider دستی و تأییدنشده'}.`);
+  }
+  function paintTargetControls(project) {
+    const host = q('#coverTargetControls'); if (!host) return;
+    host.innerHTML = targetControlsMarkup(project);
+    q('#coverAudioVersion')?.addEventListener('change', event => {
+      state.selectedAudioVersionId = event.target.value;
+      if (!state.canonicalSongId && state.selectedAudioVersionId) {
+        const source = `${state.projectId}_${state.selectedAudioVersionId}`; let hash = 2166136261;
+        for (let i = 0; i < source.length; i++) { hash ^= source.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+        state.canonicalSongId = `song_local_${(hash >>> 0).toString(16).padStart(8, '0')}`;
+      }
+      paintTargetControls(selectedProject()); clearConsent(); paintGallery();
+    });
+    q('#coverCanonicalSongId')?.addEventListener('input', event => { state.canonicalSongId = event.target.value; clearConsent(); paintGallery(); });
+    q('#coverTargetProvider')?.addEventListener('change', event => { state.providerId = event.target.value; if (state.providerId === 'portal-local') { state.providerAccountId = ''; state.providerSongId = ''; } clearConsent(); paintTargetControls(selectedProject()); paintGallery(); });
+    q('#coverProviderAccountId')?.addEventListener('input', event => { state.providerAccountId = event.target.value; clearConsent(); paintGallery(); });
+    q('#coverProviderSongId')?.addEventListener('input', event => { state.providerSongId = event.target.value; clearConsent(); paintGallery(); });
   }
   function currentRevision() { return state.ctx.v7Api('/api/v1/projects').then(result => { state.revision = result.revision; return result.revision; }); }
   async function ensureProject(project) {
     await state.ctx.ensureCanonicalMusicProject(project);
     return currentRevision();
   }
-  async function uploadImage(file, role, projectId, confirmedAt, revision) {
+  async function uploadImage(file, role, projectId, confirmedAt, revision, target, targetKey) {
+    const consentedFile = state.consent?.files?.find(item => item.file === file && item.role === role);
+    const actualSha256 = await sha256File(file);
+    if (!consentedFile || consentedFile.sha256 !== actualSha256) throw new Error('بایت‌های تصویر با checksum همان فایل مورد رضایت برابر نیستند.');
     const response = await state.ctx.v7Fetch('/api/v1/music/covers/assets', { method: 'POST', headers: {
       'content-type': 'application/octet-stream', 'Idempotency-Key': `cover-upload-${crypto.randomUUID()}`,
       'X-Cover-Project-ID': projectId, 'X-Cover-Asset-Kind': role, 'X-Expected-Revision': String(revision),
       'X-Cover-Local-Consent': 'yes', 'X-Cover-Storage-Consent-At': confirmedAt,
       'X-Cover-Storage-Consent-Project-ID': projectId, 'X-Cover-Storage-Consent-Filename': encodeURIComponent(file.name),
-      'X-Cover-Storage-Consent-Size-Bytes': String(file.size), 'X-Cover-Filename': encodeURIComponent(file.name),
+      'X-Cover-Storage-Consent-Target-Key': targetKey, 'X-Cover-Target': JSON.stringify(target),
+      'X-Cover-Storage-Consent-Size-Bytes': String(file.size), 'X-Cover-Storage-Consent-Sha256': actualSha256, 'X-Cover-Filename': encodeURIComponent(file.name),
       'X-Cover-Mime-Type': file.type,
     }, body: file });
     const data = await response.json(); state.revision = data.revision; return data.asset;
   }
-  function buildPayload(project, references, coverAssetId = null) {
+  function buildPayload(project, target, references, coverAssetId = null) {
     syncFormState();
-    const versionId = project.selectedFinalVersionId || project.approvedVersionId || null;
     return {
-      projectId: project.id, songId: project.id, audioVersionId: versionId || undefined, title: project.title,
+      projectId: project.id, target, audioVersionId: target.audioVersionId, title: project.title,
       prompt: state.prompt, refinedPrompt: state.refinedPrompt, promptParts: { ...state.fields, includeText: state.includeText, includeLogo: state.includeLogo },
       mode: state.mode, aspectRatio: state.aspectRatio, generationType: state.generationType, references,
       coverAssetId: coverAssetId || undefined, parentCoverId: state.parentCoverId || undefined,
@@ -223,9 +299,9 @@
     };
   }
   function selectedRefs() { return state.refs.map(ref => ({ assetId: ref.assetId, role: ref.role })).filter(ref => ref.assetId); }
-  async function uploadRefs(projectId, revision, confirmedAt) {
+  async function uploadRefs(projectId, revision, confirmedAt, target, targetKey) {
     for (const ref of state.refs) {
-      if (!ref.assetId) { const asset = await uploadImage(ref.file, 'reference', projectId, confirmedAt, revision); ref.assetId = asset.id; revision = state.revision; state.assets = [...state.assets.filter(a => a.id !== asset.id), asset]; }
+      if (!ref.assetId) { const asset = await uploadImage(ref.file, 'reference', projectId, confirmedAt, revision, target, targetKey); ref.assetId = asset.id; revision = state.revision; state.assets = [...state.assets.filter(a => a.id !== asset.id), asset]; }
     }
     return { references: selectedRefs(), revision };
   }
@@ -236,10 +312,11 @@
     if (state.refs.length && !consentValid()) return updateNotice('برای ذخیرهٔ مراجع، رضایت خصوصی را برای همین فایل‌ها و پروژه ثبت کنید.', true);
     state.busy = true; setBusyButtons(true); updateNotice('در حال ثبت draft در registry مرکزی…');
     try {
-      let revision = await ensureProject(project); const references = state.refs.length ? await uploadRefs(project.id, revision, state.consent.confirmedAt) : { references: [], revision };
-      state.revision = references.revision; const payload = buildPayload(project, references.references);
+      const target = targetFor(project); const targetKey = await targetFingerprint(project, target);
+      let revision = await ensureProject(project); const references = state.refs.length ? await uploadRefs(project.id, revision, state.consent.confirmedAt, target, targetKey) : { references: [], revision };
+      state.revision = references.revision; const payload = buildPayload(project, target, references.references);
       const result = await state.ctx.v7Api('/api/v1/music/covers', { method: 'POST', headers: { 'Idempotency-Key': `cover-draft-${crypto.randomUUID()}` }, body: JSON.stringify(payload) });
-      state.revision = result.revision; state.loadedFor = ''; await loadRegistry(true); updateNotice(`Draft ثبت شد: ${result.cover.id} · فقط Portal registry؛ تولید یا ارسال provider انجام نشد.`);
+      state.revision = result.revision; state.loadedFor = ''; await loadRegistry(true); updateNotice('پیش‌نویس prompt در registry مرکزی Portal ثبت شد؛ تولید یا ارسال به provider انجام نشد.');
       clearReferenceFiles(); clearConsent(); paintReferences(); paintCandidatePreview(); syncConsentUI();
     } catch (error) { updateNotice(`ثبت draft متوقف شد: ${error.data?.error || error.message}`, true); }
     finally { state.busy = false; setBusyButtons(false); }
@@ -250,13 +327,14 @@
     if (!consentValid()) return updateNotice('ثبت candidate به رضایت خصوصی برای همان تصویر و پروژه نیاز دارد.', true);
     state.busy = true; setBusyButtons(true); updateNotice('در حال ذخیرهٔ خصوصی تصویر و ثبت candidate در registry مرکزی…');
     try {
-      let revision = await ensureProject(project); const references = state.refs.length ? await uploadRefs(project.id, revision, state.consent.confirmedAt) : { references: [], revision };
-      revision = references.revision; const candidateAsset = await uploadImage(state.candidateFile, 'candidate', project.id, state.consent.confirmedAt, revision);
+      const target = targetFor(project); const targetKey = await targetFingerprint(project, target);
+      let revision = await ensureProject(project); const references = state.refs.length ? await uploadRefs(project.id, revision, state.consent.confirmedAt, target, targetKey) : { references: [], revision };
+      revision = references.revision; const candidateAsset = await uploadImage(state.candidateFile, 'candidate', project.id, state.consent.confirmedAt, revision, target, targetKey);
       state.assets = [...state.assets.filter(a => a.id !== candidateAsset.id), candidateAsset];
-      const payload = buildPayload(project, references.references, candidateAsset.id);
+      const payload = buildPayload(project, target, references.references, candidateAsset.id);
       const result = await state.ctx.v7Api('/api/v1/music/covers', { method: 'POST', headers: { 'Idempotency-Key': `cover-candidate-${crypto.randomUUID()}` }, body: JSON.stringify(payload) });
       state.revision = result.revision; state.loadedFor = ''; await loadRegistry(true);
-      updateNotice(`Candidate ثبت شد: ${result.cover.id}. منبع: ورود دستی${result.cover.sourceClaim ? '؛ ادعای Suno توسط کاربر و تأییدنشده' : ''}. هیچ sync یا تولیدی انجام نشده است.`);
+      updateNotice(`تصویر candidate ثبت شد. منبع: ورود دستی${result.cover.sourceClaim ? '؛ ادعای کاربر دربارهٔ Suno تأیید نشده است' : ''}. هیچ sync یا تولیدی انجام نشده است.`);
       releaseFileUrls(); state.consent = null; state.sourceClaim = ''; paintBuilder();
     } catch (error) { updateNotice(`ورود candidate متوقف شد: ${error.data?.error || error.message}`, true); }
     finally { state.busy = false; setBusyButtons(false); }
@@ -264,24 +342,26 @@
   function setBusyButtons(busy) { ['#coverSaveDraft', '#coverImportCandidate'].forEach(selector => { const button = q(selector); if (button) button.disabled = busy; }); }
   async function approve(coverId) {
     const cover = state.covers.find(item => item.id === coverId); if (!cover) return;
-    if (!global.confirm(`کاور ${coverId} را برای آهنگ «${cover.songTitle}» تأیید می‌کنید؟ این فقط approval داخل Portal است و Suno را فراخوانی نمی‌کند.`)) return;
-    try { const revision = await currentRevision(); const result = await state.ctx.v7Api(`/api/v1/music/covers/${encodeURIComponent(coverId)}/approve`, { method: 'POST', headers: { 'Idempotency-Key': `cover-approve-${crypto.randomUUID()}` }, body: JSON.stringify({ expectedRevision: revision }) }); state.revision = result.revision; state.loadedFor = ''; await loadRegistry(true); updateNotice(`Candidate تأیید شد: ${coverId}.`); }
+    if (!targetMatchesSelection(cover)) return updateNotice('ابتدا پروژه، آهنگ و نسخهٔ دقیق همین candidate را انتخاب کنید.', true);
+    if (!global.confirm(`کاور «${cover.songTitle}» برای نسخهٔ صوتی انتخاب‌شده تأیید شود؟ این فقط تأیید داخل Portal است.`)) return;
+    try { const revision = await currentRevision(); const result = await state.ctx.v7Api(`/api/v1/music/covers/${encodeURIComponent(coverId)}/approve`, { method: 'POST', headers: { 'Idempotency-Key': `cover-approve-${crypto.randomUUID()}` }, body: JSON.stringify({ expectedRevision: revision, targetKey: cover.targetKey }) }); state.revision = result.revision; state.loadedFor = ''; await loadRegistry(true); updateNotice('Candidate برای target دقیق تأیید شد؛ provider فراخوانی نشد.'); }
     catch (error) { updateNotice(`تأیید انجام نشد: ${error.data?.error || error.message}`, true); }
   }
   async function apply(coverId) {
     const cover = state.covers.find(item => item.id === coverId); if (!cover) return;
-    if (!global.confirm(`کاور تأییدشدهٔ ${coverId} را به رکورد آهنگ «${cover.songTitle}» اعمال می‌کنید؟ تاریخچهٔ قبلی حفظ می‌شود.`)) return;
+    if (!targetMatchesSelection(cover)) return updateNotice('ابتدا پروژه، آهنگ و نسخهٔ دقیق همین candidate را انتخاب کنید.', true);
+    if (!global.confirm(`کاور تأییدشدهٔ «${cover.songTitle}» را فقط به هدف ${cover.target.audioVersionId} اعمال می‌کنید؟ تاریخچه حفظ می‌شود.`)) return;
     try {
       let revision = await currentRevision();
       let result;
-      try { result = await state.ctx.v7Api(`/api/v1/music/covers/${encodeURIComponent(coverId)}/apply`, { method: 'POST', headers: { 'Idempotency-Key': `cover-apply-${crypto.randomUUID()}` }, body: JSON.stringify({ expectedRevision: revision }) }); }
+      try { result = await state.ctx.v7Api(`/api/v1/music/covers/${encodeURIComponent(coverId)}/apply`, { method: 'POST', headers: { 'Idempotency-Key': `cover-apply-${crypto.randomUUID()}` }, body: JSON.stringify({ expectedRevision: revision, targetKey: cover.targetKey }) }); }
       catch (error) {
         if (error.data?.error !== 'cover_replacement_confirmation_required' || !error.data.currentCoverId) throw error;
-        if (!global.confirm(`کاور فعلی ${error.data.currentCoverId} جایگزین می‌شود. رکورد تاریخی آن باقی می‌ماند. تأیید می‌کنید؟`)) return;
+        if (!global.confirm('کاور فعلی همین آهنگ/حساب/نسخه جایگزین می‌شود و رکورد تاریخی آن باقی می‌ماند. تأیید می‌کنید؟')) return;
         revision = await currentRevision();
-        result = await state.ctx.v7Api(`/api/v1/music/covers/${encodeURIComponent(coverId)}/apply`, { method: 'POST', headers: { 'Idempotency-Key': `cover-apply-replace-${crypto.randomUUID()}` }, body: JSON.stringify({ expectedRevision: revision, replaceCurrentCoverId: error.data.currentCoverId }) });
+        result = await state.ctx.v7Api(`/api/v1/music/covers/${encodeURIComponent(coverId)}/apply`, { method: 'POST', headers: { 'Idempotency-Key': `cover-apply-replace-${crypto.randomUUID()}` }, body: JSON.stringify({ expectedRevision: revision, targetKey: cover.targetKey, replaceCurrentCoverId: error.data.currentCoverId }) });
       }
-      state.revision = result.revision; state.loadedFor = ''; await loadRegistry(true); updateNotice(`کاور ${coverId} روی song record در Portal اعمال شد؛ Suno library به‌روزرسانی نشده است.`);
+      state.revision = result.revision; state.loadedFor = ''; await loadRegistry(true); updateNotice(`کاور «${cover.songTitle}» در registry محلی Portal روی هدف انتخاب‌شده اعمال شد؛ کتابخانهٔ Suno تغییر نکرده است.`);
     } catch (error) { updateNotice(`اعمال کاور انجام نشد: ${error.data?.error || error.message}`, true); }
   }
   function startEdit(coverId) {
@@ -298,7 +378,7 @@
     const parent = q('#coverPrompt'); if (parent) parent.value = state.prompt;
     const refined = q('#coverRefinedPrompt'); if (refined) refined.value = state.refinedPrompt;
     FIELDS.forEach(([key]) => { const input = q(`[data-cover-field="${key}"]`); if (input) input.value = state.fields[key] || ''; });
-    updateNotice(`ویرایش ${coverId} به‌صورت child draft آماده شد. اصل قبلی و تاریخچه دست‌نخورده می‌مانند؛ برای candidate تازه یک تصویر ویرایش‌شده را دستی وارد کنید.`);
+    updateNotice('فرم ویرایش به‌صورت draft فرزند آماده شد. تصویر اصلی و تاریخچه دست‌نخورده می‌مانند؛ برای candidate تازه یک تصویر ویرایش‌شده را وارد کنید.');
     q('#coverArtLab')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function fillSongContext() {
@@ -311,7 +391,7 @@
     if (!approved) return updateNotice('برای این پروژه هنوز preset تأییدشده‌ای وجود ندارد؛ از یک preset قابل‌ویرایش یا prompt تازه استفاده کنید.', true);
     state.fields.style = approved.promptParts?.style || approved.refinedPrompt || approved.prompt || '';
     const style = q('[data-cover-field="style"]'); if (style) style.value = state.fields.style;
-    updateNotice(`سبک ${approved.id} به‌عنوان متن قابل‌ویرایش بارگذاری شد؛ این کار کاور تأییدشده را تغییر نمی‌دهد.`);
+    updateNotice('متن سبک از یک preset تأییدشده بارگذاری شد و قابل‌ویرایش است؛ تصویر تأییدشده تغییر نمی‌کند.');
   }
   function exportPrompt() {
     syncFormState(); const project = selectedProject(); const prompt = state.refinedPrompt || state.prompt || promptFromFields();
@@ -333,7 +413,7 @@
     const project = selectedProject(projects); if (project && !state.projectId) state.projectId = project.id;
     const projectSelect = q('#coverProject');
     if (projectSelect) projectSelect.addEventListener('change', () => {
-      if (state.projectId !== projectSelect.value) { releaseRemoteUrls(); resetPrompt(); state.projectId = projectSelect.value; state.loadedFor = ''; state.covers = []; state.assets = []; state.applications = []; state.revision = 0; ctx.renderMusic(); }
+      if (state.projectId !== projectSelect.value) { releaseRemoteUrls(); resetPrompt(); state.projectId = projectSelect.value; state.selectedAudioVersionId = ''; state.canonicalSongId = ''; state.providerId = 'portal-local'; state.providerAccountId = ''; state.providerSongId = ''; state.loadedFor = ''; state.covers = []; state.assets = []; state.applications = []; state.audioTargets = []; state.revision = 0; ctx.renderMusic(); }
     });
     q('#coverNew')?.addEventListener('click', () => { resetPrompt(); state.loadedFor = ''; updateNotice('فرم تازه برای همین آهنگ آماده شد؛ draft قبلی حذف یا تغییر نمی‌کند.'); paintGallery(); paintStatus(); });
     q('#coverMagic')?.addEventListener('click', () => { syncFormState(); state.prompt = promptFromFields(); const prompt = q('#coverPrompt'); if (prompt) prompt.value = state.prompt; updateNotice('Magic Prompt به‌صورت محلی از فیلدهای بالا ترکیب شد؛ هیچ مدل یا provider فراخوانی نشد.'); });
@@ -365,14 +445,22 @@
       clearConsent(); paintCandidatePreview();
     });
     q('#coverSourceSuno')?.addEventListener('change', event => { state.sourceClaim = event.target.checked ? 'suno-visuals' : ''; });
-    q('#coverStorageConsent')?.addEventListener('change', event => {
+    q('#coverStorageConsent')?.addEventListener('change', async event => {
       if (!event.target.checked) { state.consent = null; return; }
       if (!state.refs.length && !state.candidateFile) { event.target.checked = false; updateNotice('ابتدا یک یا چند فایل تصویری انتخاب کنید؛ رضایت فقط برای فایل‌های حاضر ثبت می‌شود.', true); return; }
-      state.consent = { signature: fileSignature(), confirmedAt: new Date().toISOString() };
-      updateNotice('رضایت خصوصی ثبت شد و فقط به نام/اندازه/پروژهٔ فعلی محدود است؛ اعتبار آن پنج دقیقه است.');
+      try { targetFor(selectedProject()); } catch (error) { event.target.checked = false; updateNotice(error.message, true); return; }
+      const signature = fileSignature(); const files = selectedConsentFiles(); event.target.disabled = true;
+      updateNotice('در حال محاسبهٔ checksum محلی فایل‌ها؛ هیچ فایلی هنوز آپلود نشده است.');
+      try {
+        const records = await Promise.all(files.map(async item => ({ ...item, sha256: await sha256File(item.file) })));
+        if (signature !== fileSignature() || records.length !== selectedConsentFiles().length || records.some((item, index) => item.file !== selectedConsentFiles()[index].file)) throw new Error('انتخاب فایل یا target هنگام ثبت consent تغییر کرد.');
+        state.consent = { signature, confirmedAt: new Date().toISOString(), files: records };
+        updateNotice('رضایت خصوصی برای نام، اندازه، SHA-256 و target فعلی ثبت شد؛ فایل فقط به Portal خصوصی می‌رود و اعتبار consent پنج دقیقه است.');
+      } catch (error) { state.consent = null; event.target.checked = false; updateNotice(`ثبت رضایت انجام نشد: ${error.message}`, true); }
+      finally { event.target.disabled = false; }
     });
     qa('[data-cover-ref-role]').forEach(select => select.addEventListener('change', () => clearConsent()));
-    setBusyButtons(state.busy); paintStatus(); paintCandidatePreview(); paintGallery();
+    setBusyButtons(state.busy); paintTargetControls(selectedProject()); paintStatus(); paintCandidatePreview(); paintGallery();
     loadCapabilities(); loadRegistry(false);
   }
   function open(projectId) {

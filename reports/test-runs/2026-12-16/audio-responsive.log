@@ -1,0 +1,75 @@
+{
+  "viewports": [
+    {
+      "viewport": "1920x1080",
+      "status": "PASS",
+      "innerWidth": 1920,
+      "innerHeight": 1080,
+      "clientWidth": 1910,
+      "scrollWidth": 1910,
+      "panelLeft": 584,
+      "panelRight": 1632,
+      "panelWidth": 1048,
+      "panelClientWidth": 1046,
+      "panelScrollWidth": 1046
+    },
+    {
+      "viewport": "1440x900",
+      "status": "PASS",
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "clientWidth": 1430,
+      "scrollWidth": 1430,
+      "panelLeft": 104,
+      "panelRight": 1152,
+      "panelWidth": 1048,
+      "panelClientWidth": 1046,
+      "panelScrollWidth": 1046
+    },
+    {
+      "viewport": "1080x1920",
+      "status": "PASS",
+      "innerWidth": 1080,
+      "innerHeight": 1920,
+      "clientWidth": 1070,
+      "scrollWidth": 1070,
+      "panelLeft": 36,
+      "panelRight": 822,
+      "panelWidth": 786,
+      "panelClientWidth": 784,
+      "panelScrollWidth": 784
+    },
+    {
+      "viewport": "390x844",
+      "status": "PASS",
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "panelLeft": 22,
+      "panelRight": 368,
+      "panelWidth": 346,
+      "panelClientWidth": 344,
+      "panelScrollWidth": 344
+    },
+    {
+      "viewport": "360x800",
+      "status": "PASS",
+      "innerWidth": 360,
+      "innerHeight": 800,
+      "clientWidth": 360,
+      "scrollWidth": 360,
+      "panelLeft": 22,
+      "panelRight": 338,
+      "panelWidth": 316,
+      "panelClientWidth": 314,
+      "panelScrollWidth": 314
+    }
+  ],
+  "consent": {
+    "storageConsentAccepted": true,
+    "storageConsentClearedOnFileChange": true,
+    "providerConsentRejectedWithoutAsset": true
+  }
+}
+ASTRA_RESPONSIVE_PASS

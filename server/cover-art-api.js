@@ -7,7 +7,7 @@ const Cover = require('./cover-art');
 
 function createCoverArtApi(ctx) {
   const {
-    COVER_DIR, loadDb, withWriteLock, requireScope, SCOPES, requireIdempotency,
+    COVER_DIR, AUDIO_DIR, loadDb, withWriteLock, requireScope, SCOPES, requireIdempotency,
     expectedRevision, idempotent, saveIdempotency, receipt, persistDb, audit,
     now, id, json, error, safeId,
   } = ctx;
@@ -19,13 +19,32 @@ function createCoverArtApi(ctx) {
     if (project.kind !== 'music') throw error('cover_project_kind_mismatch', 'Cover Art Lab records can only attach to a canonical music project.', 422);
     return project;
   }
-  function findAsset(db, assetId, projectId, kind) {
+  function findAsset(db, assetId, projectId, kind, targetKey = null) {
     const asset = db.coverAssets.find(item => item.id === assetId);
-    if (!asset || asset.projectId !== projectId || (kind && asset.assetKind !== kind)) throw error('cover_asset_binding_invalid', 'The image asset is missing or is not bound to this project and role.', 422);
+    if (!asset || asset.projectId !== projectId || (kind && asset.assetKind !== kind) || (targetKey && asset.targetKey !== targetKey)) throw error('cover_asset_binding_invalid', 'The image asset is missing or is not bound to this project, target, and role.', 422);
+    const extension = asset.mimeType === 'image/png' ? 'png' : asset.mimeType === 'image/webp' ? 'webp' : asset.mimeType === 'image/jpeg' ? 'jpg' : null;
+    const contentPath = extension && path.join(COVER_DIR, `${asset.sourceSha256}.${extension}`);
+    if (!contentPath || !fs.existsSync(contentPath)) throw error('cover_asset_content_missing', 'The private image bytes are missing; approval and apply are blocked.', 409);
+    const bytes = fs.readFileSync(contentPath);
+    if (bytes.length !== asset.sizeBytes || crypto.createHash('sha256').update(bytes).digest('hex') !== asset.sourceSha256) throw error('cover_asset_hash_mismatch', 'The private image bytes no longer match the immutable asset checksum.', 409);
     return asset;
   }
-  function assertReferences(db, projectId, references) {
-    for (const ref of references) findAsset(db, ref.assetId, projectId, 'reference');
+  function assertAudioTarget(db, projectId, target, targetKey) {
+    if (!target || !targetKey || Cover.targetKey({ ...target, projectId }) !== targetKey) throw error('cover_target_binding_invalid', 'The target binding is missing or its exact target fingerprint does not match.', 422);
+    if (!db.projects.some(item => item.id === projectId && item.kind === 'music')) throw error('cover_project_kind_mismatch', 'The cover target must belong to a canonical music project.', 422);
+    const audio = db.audioAssets.find(item => item.id === target.audioAssetId && item.projectId === projectId && item.audioVersionId === target.audioVersionId && item.sourceSha256 === target.audioSha256);
+    if (!audio) throw error('cover_target_audio_mismatch', 'The exact audio asset/version/hash is not registered under this music project.', 422);
+    const audioPath = path.join(AUDIO_DIR, `${audio.sourceSha256}.blob`);
+    if (!fs.existsSync(audioPath)) throw error('cover_target_audio_missing', 'The bound private audio file is missing; approval and apply are blocked.', 409);
+    const bytes = fs.readFileSync(audioPath);
+    if (bytes.length !== audio.sizeBytes || crypto.createHash('sha256').update(bytes).digest('hex') !== audio.sourceSha256) throw error('cover_target_audio_hash_mismatch', 'The bound audio bytes do not match the immutable source checksum.', 409);
+    return audio;
+  }
+  function requireTargetKey(input, cover) {
+    if (typeof input.targetKey !== 'string' || input.targetKey !== cover.targetKey) throw error('cover_target_mismatch', 'The requested action is not bound to the candidate\'s exact song/account/version target.', 409, { expectedTargetKey: cover.targetKey });
+  }
+  function assertReferences(db, projectId, references, targetKey) {
+    for (const ref of references) findAsset(db, ref.assetId, projectId, 'reference', targetKey);
   }
   function consentHeaders(req, projectId) {
     const role = String(req.headers['x-cover-asset-kind'] || '');
@@ -37,11 +56,13 @@ function createCoverArtApi(ctx) {
     const confirmedAt = String(req.headers['x-cover-storage-consent-at'] || '');
     const atMs = Date.parse(confirmedAt);
     const consentProject = String(req.headers['x-cover-storage-consent-project-id'] || '');
+    const targetKey = String(req.headers['x-cover-storage-consent-target-key'] || '');
     const consentSize = Number(req.headers['x-cover-storage-consent-size-bytes']);
-    if (!['reference', 'candidate'].includes(role) || req.headers['x-cover-local-consent'] !== 'yes' || consentProject !== projectId || consentFilename !== filename || !Number.isSafeInteger(consentSize) || consentSize <= 0 || !Number.isFinite(atMs) || Math.abs(Date.now() - atMs) > 5 * 60 * 1000) {
-      throw error('cover_storage_consent_required', 'Recent storage consent must match the exact project, filename, file size, and private Portal storage purpose.', 403);
+    const consentSha256 = String(req.headers['x-cover-storage-consent-sha256'] || '');
+    if (!['reference', 'candidate'].includes(role) || req.headers['x-cover-local-consent'] !== 'yes' || consentProject !== projectId || !/^[a-f0-9]{64}$/.test(targetKey) || !/^[a-f0-9]{64}$/.test(consentSha256) || consentFilename !== filename || !Number.isSafeInteger(consentSize) || consentSize <= 0 || !Number.isFinite(atMs) || Math.abs(Date.now() - atMs) > 5 * 60 * 1000) {
+      throw error('cover_storage_consent_required', 'Recent storage consent must match the exact project, song/account/version target, filename, file size, SHA-256, and private Portal storage purpose.', 403);
     }
-    return { role, type, filename, confirmedAt, consentSize };
+    return { role, type, filename, confirmedAt, consentSize, consentSha256, targetKey };
   }
   async function receiveImage(req) {
     const maxBytes = Cover.MAX_IMAGE_BYTES;
@@ -71,17 +92,24 @@ function createCoverArtApi(ctx) {
     const consent = consentHeaders(req, projectId);
     const key = requireIdempotency(req);
     const initial = loadDb().db; canonicalProject(initial, projectId);
+    const target = initial.coverCandidates.find(item => item.targetKey === consent.targetKey)?.target;
+    let targetInput = target;
+    if (req.headers['x-cover-target']) {
+      try { targetInput = JSON.parse(String(req.headers['x-cover-target'])); }
+      catch (_) { throw error('cover_target_binding_invalid', 'The exact target consent payload is not valid JSON.', 422); }
+    }
+    assertAudioTarget(initial, projectId, targetInput, consent.targetKey);
     const upload = await receiveImage(req);
     try {
-      if (consent.consentSize !== upload.size) throw error('cover_storage_consent_mismatch', 'Uploaded size differs from the selected file covered by consent.', 403);
+      if (consent.consentSize !== upload.size || consent.consentSha256 !== upload.sha256) throw error('cover_storage_consent_mismatch', 'Uploaded bytes differ from the exact size or SHA-256 covered by consent.', 403);
       const verified = Cover.inspectImage({ filename: consent.filename, mimeType: consent.type, size: upload.size, header: upload.header });
       const dimensions = await Cover.decodeImageFile(upload.tempPath);
-      const assetId = Cover.assetId({ projectId, role: consent.role, sha256: upload.sha256 });
-      const consentRecord = { scope: 'portal_private_storage_only', confirmed: true, actorId: user.id, confirmedAt: consent.confirmedAt, receiptVersion: 'cover-storage-consent/1', projectId, assetKind: consent.role, filename: verified.filename, sizeBytes: upload.size };
-      const payload = { projectId, assetKind: consent.role, filename: verified.filename, mimeType: verified.mimeType, sha256: upload.sha256, sizeBytes: upload.size, dimensions, consentVersion: consentRecord.receiptVersion };
+      const assetId = Cover.assetId({ projectId, role: consent.role, targetKey: consent.targetKey, sha256: upload.sha256 });
+      const consentRecord = { scope: 'portal_private_storage_only', confirmed: true, actorId: user.id, confirmedAt: consent.confirmedAt, receiptVersion: 'cover-storage-consent/3', projectId, targetKey: consent.targetKey, assetKind: consent.role, filename: verified.filename, sizeBytes: upload.size, sha256: upload.sha256 };
+      const payload = { projectId, targetKey: consent.targetKey, assetKind: consent.role, filename: verified.filename, mimeType: verified.mimeType, sha256: upload.sha256, sizeBytes: upload.size, dimensions, consentVersion: consentRecord.receiptVersion };
       const result = await withWriteLock(async () => {
         const x = loadDb(); const replay = idempotent(x.db, key, payload); if (replay) return { response: replay, status: 200 };
-        expectedRevision({ expectedRevision: Number(req.headers['x-expected-revision']) }, x.db); canonicalProject(x.db, projectId);
+        expectedRevision({ expectedRevision: Number(req.headers['x-expected-revision']) }, x.db); canonicalProject(x.db, projectId); assertAudioTarget(x.db, projectId, targetInput, consent.targetKey);
         const existing = x.db.coverAssets.find(item => item.id === assetId);
         if (existing) {
           try { fs.unlinkSync(upload.tempPath); } catch (_) {}
@@ -93,7 +121,7 @@ function createCoverArtApi(ctx) {
         const storedPath = path.join(COVER_DIR, storedName);
         if (!fs.existsSync(storedPath)) fs.renameSync(upload.tempPath, storedPath); else fs.unlinkSync(upload.tempPath);
         try { fs.chmodSync(storedPath, 0o600); } catch (_) {}
-        const asset = { id: assetId, projectId, assetKind: consent.role, sourceSha256: upload.sha256, sizeBytes: upload.size, width: dimensions.width, height: dimensions.height, filename: verified.filename, mimeType: verified.mimeType, immutable: true, consent: consentRecord, contentPath: `/api/v1/music/covers/assets/${assetId}/content`, createdAt: now(), createdBy: user.id };
+        const asset = { id: assetId, projectId, targetKey: consent.targetKey, assetKind: consent.role, sourceSha256: upload.sha256, sizeBytes: upload.size, width: dimensions.width, height: dimensions.height, filename: verified.filename, mimeType: verified.mimeType, immutable: true, consent: consentRecord, contentPath: `/api/v1/music/covers/assets/${assetId}/content`, createdAt: now(), createdBy: user.id };
         x.db.coverAssets.push(asset); x.db.revision += 1;
         const r = receipt(x.db, { id: id('op'), type: 'music.cover.asset.store' }, { assetId, projectId, assetKind: consent.role, sourceSha256: upload.sha256, sizeBytes: upload.size }, 'completed');
         const response = { asset, receipt: r, revision: x.db.revision };
@@ -108,13 +136,13 @@ function createCoverArtApi(ctx) {
     const result = await withWriteLock(async () => {
       const x = loadDb(); const replay = idempotent(x.db, key, input); if (replay) return { response: replay, status: 200 };
       expectedRevision(input, x.db); const project = canonicalProject(x.db, data.projectId);
-      if (data.audioVersionId && !x.db.audioAssets.some(asset => asset.projectId === data.projectId && asset.audioVersionId === data.audioVersionId)) throw error('cover_audio_version_not_found', 'audioVersionId must reference a version already stored in the canonical music registry.', 422);
-      assertReferences(x.db, data.projectId, data.references);
-      const coverAsset = data.coverAssetId ? findAsset(x.db, data.coverAssetId, data.projectId, 'candidate') : null;
+      assertAudioTarget(x.db, data.projectId, data.target, data.targetKey);
+      assertReferences(x.db, data.projectId, data.references, data.targetKey);
+      const coverAsset = data.coverAssetId ? findAsset(x.db, data.coverAssetId, data.projectId, 'candidate', data.targetKey) : null;
       if (data.parentCoverId && !x.db.coverCandidates.some(item => item.id === data.parentCoverId && item.projectId === data.projectId)) throw error('cover_parent_not_found', 'An edit parent must be an existing cover in the same song project.', 422);
       const status = coverAsset ? 'candidate' : 'draft';
       const candidate = {
-        id: id('cover'), projectId: data.projectId, songId: data.songId, songTitle: data.title || project.title,
+        id: id('cover'), projectId: data.projectId, songId: data.songId, target: data.target, targetKey: data.targetKey, songTitle: data.title || project.title,
         audioVersionId: data.audioVersionId, prompt: data.prompt, refinedPrompt: data.refinedPrompt,
         promptParts: data.promptParts, mode: data.mode, aspectRatio: data.aspectRatio, generationType: data.generationType,
         references: data.references, parentCoverId: data.parentCoverId, coverAssetId: coverAsset?.id || null, thumbnailAssetId: coverAsset?.id || null,
@@ -140,12 +168,12 @@ function createCoverArtApi(ctx) {
       expectedRevision(input, x.db); const cover = x.db.coverCandidates.find(item => item.id === coverId);
       if (!cover) throw error('cover_not_found', 'Cover record not found.', 404);
       if (cover.status !== 'draft') throw error('cover_immutable_after_candidate', 'Candidates, approvals, and applied covers are immutable; create an edit child instead.', 409);
-      const fields = ['title', 'prompt', 'refinedPrompt', 'promptParts', 'mode', 'aspectRatio', 'generationType', 'references', 'audioVersionId', 'parentCoverId', 'notes'];
+      const fields = ['title', 'prompt', 'refinedPrompt', 'promptParts', 'mode', 'aspectRatio', 'generationType', 'references', 'audioVersionId', 'target', 'parentCoverId', 'notes'];
       const merged = { ...cover, ...Object.fromEntries(fields.filter(k => Object.prototype.hasOwnProperty.call(input, k)).map(k => [k, input[k]])), expectedRevision: input.expectedRevision };
-      const data = Cover.validateCoverInput(merged); assertReferences(x.db, cover.projectId, data.references);
-      if (data.audioVersionId && !x.db.audioAssets.some(asset => asset.projectId === cover.projectId && asset.audioVersionId === data.audioVersionId)) throw error('cover_audio_version_not_found', 'audioVersionId must reference a version stored for this music project.', 422);
+      const data = Cover.validateCoverInput(merged); assertReferences(x.db, cover.projectId, data.references, data.targetKey);
+      assertAudioTarget(x.db, cover.projectId, data.target, data.targetKey);
       if (data.parentCoverId && !x.db.coverCandidates.some(item => item.id === data.parentCoverId && item.projectId === cover.projectId)) throw error('cover_parent_not_found', 'An edit parent must be an existing cover in the same song project.', 422);
-      Object.assign(cover, { songTitle: data.title || cover.songTitle, audioVersionId: data.audioVersionId, prompt: data.prompt, refinedPrompt: data.refinedPrompt, promptParts: data.promptParts, mode: data.mode, aspectRatio: data.aspectRatio, generationType: data.generationType, references: data.references, parentCoverId: data.parentCoverId, notes: data.notes, revision: x.db.revision + 1, updatedAt: now() });
+      Object.assign(cover, { songId: data.songId, target: data.target, targetKey: data.targetKey, songTitle: data.title || cover.songTitle, audioVersionId: data.audioVersionId, prompt: data.prompt, refinedPrompt: data.refinedPrompt, promptParts: data.promptParts, mode: data.mode, aspectRatio: data.aspectRatio, generationType: data.generationType, references: data.references, parentCoverId: data.parentCoverId, notes: data.notes, revision: x.db.revision + 1, updatedAt: now() });
       x.db.revision += 1; const r = receipt(x.db, { id: id('op'), type: 'music.cover.draft.update' }, { coverId, projectId: cover.projectId, promptSha256: crypto.createHash('sha256').update(cover.prompt).digest('hex') }, 'completed');
       const response = { cover, receipt: r, revision: x.db.revision }; saveIdempotency(x.db, key, input, response); audit('music.cover.draft_updated', { actor: user.id, coverId, projectId: cover.projectId, receiptId: r.id }); persistDb(x.db); return { response, status: 200 };
     });
@@ -157,8 +185,9 @@ function createCoverArtApi(ctx) {
       const x = loadDb(); const replay = idempotent(x.db, key, input); if (replay) return { response: replay, status: 200 };
       expectedRevision(input, x.db); const cover = x.db.coverCandidates.find(item => item.id === coverId);
       if (!cover) throw error('cover_not_found', 'Cover record not found.', 404);
+      requireTargetKey(input, cover); assertAudioTarget(x.db, cover.projectId, cover.target, cover.targetKey);
       if (cover.status !== 'candidate' || !cover.coverAssetId) throw error('cover_approval_requires_candidate', 'Only a candidate with an imported image can be approved.', 409);
-      findAsset(x.db, cover.coverAssetId, cover.projectId, 'candidate');
+      findAsset(x.db, cover.coverAssetId, cover.projectId, 'candidate', cover.targetKey);
       cover.status = 'approved'; cover.approvedAt = now(); cover.approvedBy = user.id; cover.updatedAt = now(); cover.revision = x.db.revision + 1;
       x.db.revision += 1; const r = receipt(x.db, { id: id('op'), type: 'music.cover.approve' }, { coverId, projectId: cover.projectId }, 'completed');
       const response = { cover, receipt: r, revision: x.db.revision }; saveIdempotency(x.db, key, input, response); audit('music.cover.approved', { actor: user.id, coverId, projectId: cover.projectId, receiptId: r.id }); persistDb(x.db); return { response, status: 200 };
@@ -171,19 +200,21 @@ function createCoverArtApi(ctx) {
       const x = loadDb(); const replay = idempotent(x.db, key, input); if (replay) return { response: replay, status: 200 };
       expectedRevision(input, x.db); const cover = x.db.coverCandidates.find(item => item.id === coverId);
       if (!cover) throw error('cover_not_found', 'Cover record not found.', 404);
-      const project = canonicalProject(x.db, cover.projectId);
+      const project = canonicalProject(x.db, cover.projectId); requireTargetKey(input, cover); assertAudioTarget(x.db, cover.projectId, cover.target, cover.targetKey);
+      const current = [...x.db.coverApplications].reverse().find(item => item.targetKey === cover.targetKey && item.active);
+      if (cover.status === 'applied' && current?.coverId === cover.id) { findAsset(x.db, cover.coverAssetId, cover.projectId, 'candidate', cover.targetKey); const response = { cover, currentCover: current, revision: x.db.revision, unchanged: true }; saveIdempotency(x.db, key, input, response); persistDb(x.db); return { response, status: 200 }; }
       if (cover.status !== 'approved' || !cover.coverAssetId) throw error('cover_apply_requires_approval', 'Only an approved cover candidate can be applied to its song.', 409);
-      const current = [...x.db.coverApplications].reverse().find(item => item.projectId === cover.projectId && item.active);
-      if (current?.coverId === cover.id) { const response = { cover, currentCover: current, revision: x.db.revision, unchanged: true }; saveIdempotency(x.db, key, input, response); persistDb(x.db); return { response, status: 200 }; }
+      findAsset(x.db, cover.coverAssetId, cover.projectId, 'candidate', cover.targetKey);
       if (current && input.replaceCurrentCoverId !== current.coverId) throw error('cover_replacement_confirmation_required', 'A different cover is already applied. Explicitly identify it before replacing; history will be retained.', 409, { currentCoverId: current.coverId });
       if (!current && input.replaceCurrentCoverId) throw error('cover_replacement_target_stale', 'The requested replacement target is not currently applied.', 409);
       const appliedAt = now(); if (current) { current.active = false; current.replacedAt = appliedAt; }
       cover.status = 'applied'; cover.appliedToSong = true; cover.appliedAt = appliedAt; cover.updatedAt = appliedAt; cover.revision = x.db.revision + 1;
-      const application = { id: id('coverapp'), projectId: cover.projectId, songId: cover.songId, coverId: cover.id, previousCoverId: current?.coverId || null, active: true, appliedAt, appliedBy: user.id, sourceProvider: cover.sourceProvider, syncState: 'portal_registry_only' };
-      project.coverArtApplicationId = application.id; project.coverArtCoverId = cover.id; project.coverArtAssetId = cover.coverAssetId; project.coverArtAppliedAt = appliedAt;
+      const application = { id: id('coverapp'), projectId: cover.projectId, songId: cover.songId, target: cover.target, targetKey: cover.targetKey, coverId: cover.id, previousCoverId: current?.coverId || null, active: true, appliedAt, appliedBy: user.id, sourceProvider: cover.sourceProvider, syncState: cover.target.providerId === 'portal-local' ? 'portal_registry_only' : 'provider_not_connected' };
+      if (!project.coverArtApplications || typeof project.coverArtApplications !== 'object') project.coverArtApplications = {};
+      project.coverArtApplications[cover.targetKey] = { applicationId: application.id, coverId: cover.id, coverAssetId: cover.coverAssetId, audioVersionId: cover.target.audioVersionId, appliedAt };
       x.db.coverApplications.push(application); x.db.revision += 1;
-      const r = receipt(x.db, { id: id('op'), type: 'music.cover.apply' }, { coverId, projectId: cover.projectId, previousCoverId: application.previousCoverId, appliedAt }, 'completed');
-      const response = { cover, currentCover: application, receipt: r, revision: x.db.revision }; saveIdempotency(x.db, key, input, response); audit('music.cover.applied_to_song', { actor: user.id, coverId, projectId: cover.projectId, previousCoverId: application.previousCoverId, receiptId: r.id }); persistDb(x.db); return { response, status: 200 };
+      const r = receipt(x.db, { id: id('op'), type: 'music.cover.apply' }, { coverId, projectId: cover.projectId, targetKey: cover.targetKey, previousCoverId: application.previousCoverId, appliedAt }, 'completed');
+      const response = { cover, currentCover: application, receipt: r, revision: x.db.revision }; saveIdempotency(x.db, key, input, response); audit('music.cover.applied_to_song', { actor: user.id, coverId, projectId: cover.projectId, targetKey: cover.targetKey, previousCoverId: application.previousCoverId, receiptId: r.id }); persistDb(x.db); return { response, status: 200 };
     });
     return json(res, result.status, result.response);
   }
@@ -217,7 +248,7 @@ function createCoverArtApi(ctx) {
     }
     if (pathname === '/api/v1/music/covers' && req.method === 'GET') {
       requireCoverScope(user); const x = loadDb(); const projectId = url.searchParams.get('projectId') ? safeId(url.searchParams.get('projectId'), 'projectId') : null;
-      json(res, 200, { schemaVersion: Cover.SCHEMA_VERSION, revision: x.db.revision, covers: x.db.coverCandidates.filter(item => !projectId || item.projectId === projectId), assets: x.db.coverAssets.filter(item => !projectId || item.projectId === projectId), applications: x.db.coverApplications.filter(item => !projectId || item.projectId === projectId) }); return true;
+      json(res, 200, { schemaVersion: Cover.SCHEMA_VERSION, revision: x.db.revision, covers: x.db.coverCandidates.filter(item => !projectId || item.projectId === projectId), assets: x.db.coverAssets.filter(item => !projectId || item.projectId === projectId), applications: x.db.coverApplications.filter(item => !projectId || item.projectId === projectId), audioTargets: x.db.audioAssets.filter(item => !projectId || item.projectId === projectId).map(item => ({ id: item.id, projectId: item.projectId, audioVersionId: item.audioVersionId, sourceSha256: item.sourceSha256, sizeBytes: item.sizeBytes, filename: item.filename, createdAt: item.createdAt })) }); return true;
     }
     if (pathname === '/api/v1/music/covers' && req.method === 'POST') return createRecord(req, res, user).then(() => true);
     const coverMatch = pathname.match(/^\/api\/v1\/music\/covers\/([A-Za-z0-9_-]+)$/);

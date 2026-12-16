@@ -1,37 +1,41 @@
-# کارهای باقی‌مانده و blockers — Music Studio V7
+# کارهای باقی‌مانده و وابستگی‌های بیرونی Portal V7
 
-## Cover Art Lab
+تاریخ وضعیت: ۱۶ دسامبر ۲۰۲۶. وضعیت‌های این فهرست از آزمون‌های محلی و محدودیت‌های فعلی همین checkpoint استخراج شده‌اند.
 
-- اتصال Suno MCP/provider در این نشست موجود نیست. تولید و ویرایش واقعی تصویر، sync کتابخانه و credit balance واقعی unavailable هستند؛ هیچ درخواست یا هزینه‌ای انجام نشد.
-- فعال‌سازی provider به اتصال حساب مجاز، runtime/schema آزموده و مجوز مستقل نیاز دارد. تا آن زمان UI باید `not_connected` / `manual_required` نشان دهد.
-- مدل مرکزی، consent، upload خصوصی، validation/decode، revision/idempotency و چرخهٔ Draft → Candidate → Approved → Applied با suite synthetic آزموده شدند.
-- آزمون پنج viewport و screenshotهای Cover Art در `VISUAL-COMPLIANCE.md` و `reports/cover-art-lab/` ثبت شده‌اند.
-- هویت production، TLS، storage پایدار/رمزشده، retention و cross-device access در این اجرای محلی اعتبارسنجی نشدند.
+## وابستگی‌های provider و داده
 
-## Astra Audio Intelligence
+- **Suno — `BLOCKED`:** اتصال MCP/provider، schema/runtime و entitlement حساب تأیید نشده‌اند. تولید/ویرایش کاور، library sync و اعتبار واقعی فعال نیستند. هیچ درخواست یا هزینه‌ای انجام نشد.
+- **Astra/OpenAI — `MOCK` برای adapter و `UNKNOWN` برای entitlement:** suite قرارداد محلی را آزموده است؛ حساب، کلید مجاز اختصاصی، billing و inference زنده بررسی نشده‌اند. تکمیل adapter چندقطعه‌ای، بودجهٔ کامل پیش از dispatch، reconciliation و واردکردن نتیجهٔ Work/Codex مستقل باقی‌اند.
+- **Google optional models — فقط `DOCUMENTED`:** مدل‌ها، redirectها، نرخ‌ها و lifecycle از مستندات رسمی ثبت شده‌اند؛ runtime، region و دسترسی حساب `UNKNOWN` هستند. `chat-latest` alias متحرک است و مسیر مدل زنده نباید از روی نام/اشتراک فرض شود.
+- **دادهٔ خصوصی و historyهای مالک:** هیچ snapshot یا موسیقی واقعی به Git وارد نشده است. هر import به مجوز مالک، preview، hash، نگاشت stable ID و آزمون idempotency/recovery نیاز دارد.
 
-- برآورد UI از registry/rate card تاریخ‌دار، مقدار ورودی و خروجی و long-context را جدا می‌کند؛ این فقط تخمین token-cost مدل است و نرخ نامعلوم صفر فرض نمی‌شود.
-- Adapter چندقطعه‌ای وجود ندارد. سرور فقط segment/offset را طرح می‌کند؛ slicing، dispatch، جمع‌بندی timestampها و offset rebasing باید با mock و fixture طولانی آزموده شوند.
-- Direct Astra به credential اختصاصی server، policy مجاز، owner scope، رضایت تازهٔ transfer/payment و بودجهٔ کافی نیاز دارد. هیچ کلید عمومی محیط را fallback نکنید.
-- اگر provider فایل را پذیرفته باشد اما receipt قابل‌خواندن ندهد، نتیجه `unknown_after_upload` است. فایل دوردست قابل شناسایی/پاک‌کردن نیست؛ privacy review دستی لازم است و retry خودکار ممنوع است.
-- اگر حذف Files API شکست بخورد، analysis verified نمی‌شود. پیش از هر سیاست retry دستی، حذف/وضعیت remote باید بررسی شود.
-- Suno MCP runtime schema، dispatcher و entitlement واقعی موجود نیست. v6.1 فقط preference است؛ قابلیت‌های تأییدنشده فعال نشوند.
-- Work/Codex فقط manual export/reference دارد. result import، انتقال مجاز فایل و mapping نتیجه به project/version/checksum پیاده نشده‌اند.
-- تحلیل صوت واقعی، pronunciation، DSP، candidate comparison و selection در این اجرا انجام نشدند.
+## سرویس و زیرساخت
 
-## V7 و پذیرش بصری
+- **هویت و امنیت production — `NOT_RUN`:** auth واقعی، TLS، رمزنگاری، storage پایدار، retention، backup/restore در محیط production و دسترسی چنددستگاهی بررسی نشدند.
+- **Sara و کلاینت‌های native — `NOT_RUN`:** گفت‌وگوی زنده، میکروفن/صوت، دستگاه Android/Windows، reconnect، revocation و اشتراک وضعیت واقعی آزموده نشدند.
+- **Milad Command — `NOT_RUN`:** آزمون native روی دستگاه، pairing و sync با Gateway انجام نشد.
+- **Film Studio — `BLOCKED`:** سورس معتبر و مجوز استفاده/انتقال روشن نیست. نامزد مورد بررسی private است و releaseهای رسانه/checkpoint دارد، اما کد ریشه‌ای/مجوز ادغام قابل تأیید نبود؛ کپی یا ادغام انجام نشد. برای ادامه مالک باید مخزن/commit و حقوق ادغام را مشخص کند.
+- **Work/Codex، Tool Center و Prompt Hub — `NOT_RUN`:** runtimeها، نتیجهٔ remote و import مجاز در این اجرا موجود نبودند.
 
-- task/calendar/Quick Capture مسیرها از checkpointهای قبلی حفظ شده‌اند؛ این ادامه آزمون دو-client/offline/restart را دوباره انجام نداد.
-- Cover Art Lab و Astra panel در پنج viewport smoke شدند؛ این به‌تنهایی accessibility/device QA یا پذیرش بصری کل Portal نیست.
-- چهار composition مصوب Home، Dashboard landscape/portrait و Music Library باید با صفحات کامل مقایسه شوند؛ sign-off مالک باقی است و Visual Lock کلی `NOT ACCEPTED` است.
-- Sara، Mission Builder، Prompt Hub، Tool Center/Paperclip، Film/OpenMontage، native Command QA و import snapshot خصوصی خارج از تغییر Cover Art هستند.
+## Music و آزمون‌های دامنه‌ای
 
-## اقدام‌های بعدی مالک
+- **Cover Art Lab — `LOCAL TESTED`:** قرارداد target-v2، checksum و consent وابسته به target، و history/apply جدا برای هر نسخه آزموده شدند. اتصال provider و sync واقعی `BLOCKED` است.
+- **Astra — `LOCAL TESTED` با adapter `MOCK`:** تخمین UI هزینهٔ input/output را جدا نشان می‌دهد. `estimateInputCostUsd` به‌تنهایی input-only است؛ هیچ‌کدام صورتحساب واقعی نیست.
+- **Persian Music Intelligence — `LOCAL TESTED`:** catalog/preflight محلی و ۱۵ آزمون گذشتند؛ listening واقعی، داوری متخصص، تلفظ یا ارزیابی DSP انجام نشد.
+- **task/calendar چندکلاینت و offline — `NOT_RUN` در این ادامه:** suiteهای فعلی شامل quality gate/task update هستند، نه تکمیل matrix دستگاه و بازیابی offline در دو کلاینت.
 
-1. اتصال Suno را فقط پس از دسترسی connector/runtime و مجوز مستقل حساب انجام دهد؛ تا آن زمان generation/edit/sync خاموش بمانند.
-2. پیش از انتقال فایل واقعی، هویت production، TLS، storage، retention و privacy review را تأیید کند.
-3. multi-segment audio adapter و Work/Codex result import را مستقل تکمیل و بیازماید.
-4. visual comparison کل V7، accessibility/device QA و sign-off مالک را انجام دهد.
-5. suiteهای V7 و native وابسته به دستگاه/منابع مجاز را اجرا کند.
+## پذیرش بصری و دسترس‌پذیری
 
-هیچ provider زنده، پرداخت، Suno generation، انتقال موسیقی خصوصی، انتشار عمومی، merge به `main`، تغییر مجوز یا force-push انجام نشد.
+- **Visual Lock — `NOT ACCEPTED`:** ۱۵ تصویر Home، Dashboard و Music در پنج اندازه ثبت شده‌اند؛ overflow افقی دیده نشد. Home با stage/hero تصویر مصوب هم‌چینش نیست. Dashboard در landscape و portrait ترکیب و ناوبری تصویرهای مصوب را بازتولید نمی‌کند. Music همچنان صفحهٔ طولانی و فرم‌محور است، نه کتابخانهٔ فشردهٔ کاورمحور. جزئیات و تصاویر: [`VISUAL-COMPLIANCE.md`](VISUAL-COMPLIANCE.md).
+- آزمون keyboard/focus، screen reader، touch روی دستگاه واقعی، reduced-motion، contrast و performance کامل اجرا نشد.
+- sign-off نهایی مالک پس از اصلاح composition و QA واقعی لازم است.
+
+## اقدام‌های مالک برای رفع blockers
+
+1. اتصال مجاز provider و runtime/schema واقعی را فراهم کند؛ برای هر عملیات بیرونی، مجوز و سقف هزینه جدا بماند.
+2. منبع و مجوز Film Studio را به‌صورت صریح معرفی کند یا آن را خارج از ادغام نگه دارد.
+3. محیط staging/production و سیاست auth، TLS، نگهداری و retention را انتخاب و برای آزمون مجاز کند.
+4. سورس/کلاینت مجاز Sara و Command، Work/Codex bridge و dataset خصوصی را جداگانه مجاز کند.
+5. compositionهای تصویری را بازبینی کند؛ تا پایان visual، accessibility و device QA، وضعیت `NOT ACCEPTED` باقی بماند.
+
+هیچ پرداخت، provider زنده، انتقال رسانهٔ خصوصی، deployment عمومی، merge به `main`، تغییر مجوز یا force-push انجام نشده است.

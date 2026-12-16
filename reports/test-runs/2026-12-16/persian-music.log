@@ -1,0 +1,22 @@
+PERSIAN_MUSIC_INTELLIGENCE_TEST_PASS
+{
+  "checks": [
+    "catalog-16-styles-and-source-sha256",
+    "unicode-999-1000-boundary",
+    "lyrics-verbatim-preservation",
+    "v0.1-import-byte-exact-export",
+    "import-production-authorization-rejected",
+    "reference-rights-warning",
+    "manual-check-warning",
+    "idempotent-preflight-and-payload-conflict",
+    "version-checksum-bound-qa",
+    "incomplete-unknown-score",
+    "critical-failure-blocks-85-plus",
+    "cross-project-scope-rejected",
+    "restart-persistence",
+    "lyrics-redacted-from-audit",
+    "openapi-contract"
+  ],
+  "syntheticAudioBytes": 16078,
+  "sourceSha256": "30392fb3b6f40b9cd92474190c40a99a42c633a8464e2ac5209fb18463e87a50"
+}

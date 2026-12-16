@@ -1,67 +1,92 @@
-# گزارش ادغام Cover Art Lab در Music Studio موجود Portal V7
+# گزارش نهایی ادامهٔ Portal V7
 
 تاریخ: ۱۶ دسامبر ۲۰۲۶
 
-Cover Art Lab به Music Studio موجود Portal V7 اضافه شد و داده‌های کاور را در registry مرکزی پروژه نگه می‌دارد. آزمون API و UI با دادهٔ synthetic/mock گذشت. Suno در این نشست متصل نیست؛ تولید، ویرایش provider، sync کتابخانه و اعتبار واقعی ناموجود یا unavailable باقی مانده‌اند.
+این ادامه روی مخزن موجود و شاخهٔ `integration/manus-unified-v7` انجام شد؛ برنامهٔ تازه‌ای ساخته نشد. دو بخش Music به‌روزرسانی و آزموده شدند: قرارداد target-v2 در Cover Art Lab و مجموعهٔ Persian Music Intelligence. هم‌زمان suiteهای پایه، Astra، task update و responsive دوباره اجرا شدند. این گزارش **تکمیل کامل همهٔ الزامات V7 یا آمادگی انتشار را اعلام نمی‌کند**؛ ماژول‌های وابسته به provider، دستگاه، مجوز منبع یا پذیرش بصری هنوز باز هستند.
 
-## مخزن و شاخه
+## مخزن، checkpoint و preview
 
-- مخزن: `miladmrsaadat/milad-portal`
-- remote: `origin` → `https://github.com/miladmrsaadat/milad-portal.git`
+- مخزن: [`miladmrsaadat/milad-portal`](https://github.com/miladmrsaadat/milad-portal)
 - شاخه: `integration/manus-unified-v7`
-- checkpoint مورد درخواست (`c43166e30997c8b6f02c7083499e0ba40f0c69d6`) در تاریخچهٔ شاخه است.
-- پیش از این تغییر، HEAD محلی و remote برابر `deae77dec080736b07ab33f37a17912a98a5bb55` بود.
-- PR موجود [#7](https://github.com/miladmrsaadat/milad-portal/pull/7) باز و Draft است و به `main` اشاره می‌کند. این کار merge نشده است.
-- reset، force-push، deployment و merge به `main` انجام نشد.
+- پایهٔ ادامه: `fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe`؛ checkpoint تاریخی `c43166e30997c8b6f02c7083499e0ba40f0c69d6` حفظ شده است.
+- PR موجود [#7](https://github.com/miladmrsaadat/milad-portal/pull/7) باز و Draft است و به `main` هدف می‌گیرد. این کار merge نشده است.
+- preview محلی در `http://127.0.0.1:4188` اجراست. مسیر `/api/v1/health` پاسخ HTTP 200 داد. این URL loopback مربوط به Sandbox است و deployment عمومی محسوب نمی‌شود.
 
-## یکپارچگی و مدل داده
+برای اجرای محلی از ریشهٔ repository در حالت development و با registry تازه:
 
-رابط در Music Studio موجود قرار دارد. دکمهٔ **New Cover** از Music Studio، کارت آهنگ، پنل handoff صوت و registry پروژهٔ موسیقی در دسترس است. گالری داخلی تاریخچهٔ draftها و candidateها را نشان می‌دهد.
+```bash
+NODE_ENV=development MILAD_V7_MODE=synthetic MILAD_SYNTHETIC_TOKEN=local-preview PORT=4173 node server/index.js
+```
 
-سرور scope مستقل `music:covers` و مسیرهای API برای capabilities، ثبت asset، draft/candidate، تأیید و apply دارد. `coverAssets`، `coverCandidates` و `coverApplications` در مدل مرکزی نگهداری می‌شوند. metadata وضعیت، prompt اصلی و بهبودیافته، mode، نسبت تصویر، نوع کار، referenceها، timestampها، منبع، وضعیت sync و شناسهٔ آهنگ/کاور را در بر می‌گیرد.
+سپس `http://127.0.0.1:4173` را باز کنید. این حالت برای دادهٔ synthetic و آزمون رابط است، نه مجوز production یا انتقال رسانهٔ خصوصی.
 
-چرخهٔ `Draft → Candidate → Approved → Applied` با revision و idempotency کنترل می‌شود. ویرایش، candidate تازه با parent می‌سازد و اصل را overwrite نمی‌کند. Apply فقط پس از تأیید انجام می‌شود؛ تغییر آهنگ یک pointer افزایشی می‌سازد و `coverUrl` و سابقهٔ قبلی را دست‌نخورده می‌گذارد. جایگزینی کاور جاری نیازمند شناسهٔ صریح همان کاور است.
+## Cover Art Lab: target مستقل برای هر نسخه
 
-رابط prompt قابل ویرایش و helper محلی دارد. انتخاب‌ها شامل Fast، Standard و Max، نسبت‌های 1:1، 9:16 و 16:9 و حداکثر چهار reference دارای role هستند. upload فقط پس از رضایت ذخیره‌سازی و اتصال به پروژهٔ canonical پذیرفته می‌شود. آزمون، MIME/signature و extension را بررسی کرد، تصویر را با `ffprobe`/`ffmpeg` decode کرد و asset خصوصی را با مجوز `0600` نگه داشت.
+قرارداد به `milad-cover-art/2` ارتقا یافت تا project ID به‌جای song ID استفاده نشود. هر هدف کاور، پروژه، canonical song، provider/account/song ID، audio version، asset و checksum خود را دارد. رضایت ذخیره‌سازی و بررسی hash به همین target متصل است. تأیید، apply، history و replacement برای هدف‌ها جدا نگه داشته می‌شوند؛ یک نسخه نمی‌تواند ناخواسته کاور نسخهٔ دیگر را عوض کند.
 
-## وضعیت اتصال Suno
+پنل موجود، انتخاب نسخهٔ صوتی و provider و مقایسهٔ candidate/current را نشان می‌دهد. آزمون API تغییر هدف، hash/consent، جداسازی apply/history و revision/idempotency را با دادهٔ محلی بررسی کرد. suite responsive پنج اندازه را بدون overflow افقی گذراند.
 
-رابط connection، provider/MCP، وضعیت sync و زمان آخرین sync را نشان می‌دهد. شمار اعتبار واقعی در دسترس نیست و با `null`/«ناموجود» نمایش داده می‌شود. تولید، ویرایش provider و library sync روی `not_connected` / `unavailable` باقی می‌مانند. دادهٔ واردشده به‌صورت دستی نیز ادعای تأیید Suno ندارد. هیچ درخواست Suno، انتقال فایل خصوصی یا مصرف اعتباری انجام نشد.
+وضعیت: `LOCAL TESTED`. تولید یا ویرایش واقعی، اتصال Suno، library sync و تراز اعتبار در دسترس نبودند. هیچ درخواست یا هزینهٔ Suno انجام نشد.
 
-کنترل‌های mode، نسبت تصویر، تعداد referenceها، prompt helper و edit غیرمخرب با قابلیت‌های مستندشدهٔ Suno Visuals هم‌راستا هستند [1] [2]. اتصال MCP نیازمند اتصال و تأیید حساب کاربر در یک assistant پشتیبانی‌شده است [3]. جزئیات و مراجع در [یادداشت بررسی قابلیت Suno](v6/docs/SUNO-VISUALS-CAPABILITY-VERIFICATION.md) آمده است.
+## Persian Music Intelligence و Astra
 
-## آزمون و شواهد
+آزمون Persian Music Intelligence پانزده کنترل را گذراند. کاتالوگ/preflight محلی، منبع و provenance، قرارداد QA و حفظ دقیق lyrics بررسی شدند. این آزمون به معنی شنیدن آهنگ، داوری متخصص، تشخیص تلفظ، DSP یا تأیید رسمی Amard نیست.
+
+Astra Audio Intelligence و UI آزموده شدند؛ adapter آزمون‌شده `MOCK` است. نرخ‌های مدل و lifecycle از مستندات رسمی استخراج شده‌اند و runtime/account entitlement همچنان `UNKNOWN` است. `chat-latest` یک alias متحرک است و صفحهٔ مدل، audio capability برای آن اعلام نمی‌کند [1]. نرخ `gpt-6.3-astra` به طول context و tier بستگی دارد [2] [3]. تخمین هزینهٔ helper قدیمی `estimateInputCostUsd` فقط input را پوشش می‌دهد؛ برآورد کلی درخواست در UI/server سقف output را هم در نظر می‌گیرد. هیچ‌یک صورتحساب واقعی نیستند.
+
+تغییرهای مدل و cache در مستندات Google نیز ثبت شده‌اند. از جمله، redirectهای اعلام‌شده تا ۱۵ دسامبر و تغییر قیمت cache که برای ۱۲ ژانویهٔ ۲۰۲۷ اعلام شده، فقط مستندات‌اند؛ در این اجرا هیچ entitlement یا رفتار runtime تأیید نشد [4] [5] [6]. مدل‌های اختیاری Live، transcription و image generation نیز فعال نشدند [7] [8] [9] [10].
+
+## آزمون‌ها
+
+همهٔ suiteهای زیر در ۱۶ دسامبر ۲۰۲۶ اجرا شدند و PASS دادند:
 
 | آزمون | نتیجه |
 |---|---|
-| `node server/test-cover-art.js` | PASS؛ scope/auth، رضایت، decode تصویر، binding پروژه، چهار role مرجع، mode/ratio، revision/idempotency، وضعیت‌ها، apply و replacement، حفظ سابقه، مجوز asset `0600` و صفر provider call. |
-| `COVER_ART_SCREENSHOT_DIR=reports/cover-art-lab node server/test-cover-art-responsive.js` | PASS در `1920×1080`، `1440×900`، `1080×1920`، `390×844` و `360×800`؛ overflow صفر و درخواست Suno صفر. |
-| `node server/test-audio-intelligence.js` | `AUDIO_INTELLIGENCE_TEST_PASS`؛ regression قابلیت Astra موجود. |
-| `node server/test-quality-gate.js` | `QUALITY_GATE_PASS`؛ ۱۵ کنترل موجود V7. |
-| `node --check` برای فایل‌های Backend و UI، و `git diff --check` | PASS. |
+| `node server/test-quality-gate.js` | ۱۵ کنترل؛ PASS |
+| `node server/test-task-update.js` | PASS |
+| `node server/test-v6-regressions.js` | ۱۰ regression؛ PASS |
+| `node server/test-audio-intelligence.js` | PASS؛ adapter mock، صفر فراخوانی زنده |
+| `node server/test-audio-responsive.js` | پنج viewport؛ PASS، بدون overflow |
+| `node server/test-cover-art.js` | PASS؛ قرارداد target-v2 و صفر درخواست Suno |
+| `node server/test-cover-art-responsive.js` | پنج viewport؛ PASS، بدون overflow |
+| `node server/test-persian-music-intelligence.js` | ۱۵ کنترل؛ PASS |
+| `node --check` برای JavaScriptهای تغییرکرده و `git diff --check` | PASS |
+| بررسی manifest full-page | ۱۵/۱۵ تصویر؛ PASS برای render/عرض، نه visual sign-off |
 
-Screenshotها با fixture رابط synthetic ساخته شده‌اند و بخشی از شواهد UI هستند. در این شاخه ثبت می‌شوند:
+لاگ‌های خام در [`reports/test-runs/2026-12-16/`](reports/test-runs/2026-12-16/) هستند. manifest تصاویر در [`reports/screenshots/full-page/manifest.json`](reports/screenshots/full-page/manifest.json) است. نتایج machine-readable در [`TEST-RESULTS.json`](TEST-RESULTS.json) ثبت شده‌اند.
 
-- [1920×1080](reports/cover-art-lab/COVER-ART-LAB-1920x1080.png)
-- [1440×900](reports/cover-art-lab/COVER-ART-LAB-1440x900.png)
-- [1080×1920](reports/cover-art-lab/COVER-ART-LAB-1080x1920.png)
-- [390×844](reports/cover-art-lab/COVER-ART-LAB-390x844.png)
-- [360×800](reports/cover-art-lab/COVER-ART-LAB-360x800.png)
+## Screenshotها و پذیرش بصری
 
-## محدودهٔ پذیرش و blockers
+پانزده تصویر full-page از سه route ثبت شدند. برای هر route، اندازه‌های `1920×1080`، `1440×900`، `1080×1920`، `390×844` و `360×800` وجود دارد:
 
-**LOCAL TESTED:** registry، API و مسیر draft تا apply در runtime محلی synthetic؛ رابط در پنج viewport؛ آزمون‌های بالا.
+- Home: [1920×1080](reports/screenshots/full-page/HOME-FULL-1920x1080.png) · [1440×900](reports/screenshots/full-page/HOME-FULL-1440x900.png) · [1080×1920](reports/screenshots/full-page/HOME-FULL-1080x1920.png) · [390×844](reports/screenshots/full-page/HOME-FULL-390x844.png) · [360×800](reports/screenshots/full-page/HOME-FULL-360x800.png)
+- Dashboard: [1920×1080](reports/screenshots/full-page/DASHBOARD-FULL-1920x1080.png) · [1440×900](reports/screenshots/full-page/DASHBOARD-FULL-1440x900.png) · [1080×1920](reports/screenshots/full-page/DASHBOARD-FULL-1080x1920.png) · [390×844](reports/screenshots/full-page/DASHBOARD-FULL-390x844.png) · [360×800](reports/screenshots/full-page/DASHBOARD-FULL-360x800.png)
+- Music: [1920×1080](reports/screenshots/full-page/MUSIC-FULL-1920x1080.png) · [1440×900](reports/screenshots/full-page/MUSIC-FULL-1440x900.png) · [1080×1920](reports/screenshots/full-page/MUSIC-FULL-1080x1920.png) · [390×844](reports/screenshots/full-page/MUSIC-FULL-390x844.png) · [360×800](reports/screenshots/full-page/MUSIC-FULL-360x800.png)
 
-**MOCK / UNAVAILABLE:** Suno provider، production connection، تولید و ویرایش واقعی، library sync و balance اعتبار.
+ارزیابی composition همچنان **`NOT ACCEPTED`** است. Home از نظر hero/stage با تصویر مصوب فرق دارد. Dashboard افقی و عمودی ترکیب و ناوبری مرجع را بازتولید نمی‌کند. Music به‌جای کتابخانهٔ فشرده و کاورمحور، صفحه‌ای بلند و فرم‌محور است. جزئیات و پنج screenshot هر پنل در [`VISUAL-COMPLIANCE.md`](VISUAL-COMPLIANCE.md) آمده است.
 
-**MANUAL REQUIRED:** اتصال حساب مجاز Suno و آزمون زنده فقط پس از فراهم‌شدن connector/runtime واقعی و مجوز مستقل مالک.
+## Blockerهای بیرونی و کارهای اجرا‌نشده
 
-**NOT ACCEPTED در سطح کل V7:** screenshotهای این گزارش فقط پنل Cover Art را نشان می‌دهند. آن‌ها مقایسهٔ چهار composition مصوب، accessibility/device QA، performance کل Portal یا sign-off بصری مالک را ثابت نمی‌کنند. وضعیت کلی Visual Lock همچنان `NOT ACCEPTED` است.
+- اتصال و entitlement واقعی Suno، Astra/OpenAI و Google اختیاری تأیید نشده‌اند؛ عملیات provider اجرا نشد.
+- سورس Film Studio و حقوق انتقال/ادغام آن روشن نیستند؛ کدی از repository خارجی کپی نشد.
+- production auth، TLS، رمزنگاری، storage پایدار، retention، دو-client/offline و انتقال دادهٔ واقعی آزموده نشدند.
+- Sara/native clients، Milad Command، Film render، Prompt Hub، Tool Center، Work/Codex import و snapshot خصوصی آزمون پذیرش ندارند.
+- آزمون کامل keyboard/focus، screen reader، reduced-motion، دستگاه واقعی و performance اجرا نشده است.
+- visual sign-off مالک هنوز دریافت نشده است.
 
-هویت production، storage پایدار و TLS نیز در این اجرای محلی ارزیابی نشدند. جزئیات اقدام‌های بعدی در [فهرست blockers](REMAINING-TASKS.md) آمده است.
+فهرست اقدام‌های لازم در [`REMAINING-TASKS.md`](REMAINING-TASKS.md) و ادامهٔ فنی در [`NEXT-AGENT-HANDOFF.md`](NEXT-AGENT-HANDOFF.md) آمده است. خروجی مستندات رسمی مدل/قیمت نیز در [`SOURCE-MANIFEST.json`](SOURCE-MANIFEST.json) ثبت شده است.
 
-## References
+هیچ پرداخت، انتقال رسانهٔ خصوصی، انتشار عمومی، merge به `main` یا force-push انجام نشد.
 
-[1]: https://help.suno.com/en/articles/14661313 "Suno image creation, settings, prompts, references, and editing"
-[2]: https://help.suno.com/en/articles/14661121 "Suno Visuals overview and library"
-[3]: https://help.suno.com/en/articles/14551425 "Suno MCP setup"
+## منابع
+
+[1]: https://developers.openai.com/api/docs/models/chat-latest "OpenAI chat-latest model documentation"
+[2]: https://developers.openai.com/api/docs/models/gpt-6.3-astra "OpenAI GPT-6.3 Astra model documentation"
+[3]: https://developers.openai.com/api/docs/pricing "OpenAI API pricing"
+[4]: https://aistudio.google.com/docs/changelog "Google AI Studio changelog"
+[5]: https://aistudio.google.com/docs/pricing "Google AI Studio pricing"
+[6]: https://aistudio.google.com/docs/caching "Google AI Studio context caching"
+[7]: https://aistudio.google.com/docs/models/gemini-4-live "Gemini 4 Live model documentation"
+[8]: https://aistudio.google.com/docs/models/gemini-transcribe-live-1 "Gemini live transcription model documentation"
+[9]: https://aistudio.google.com/docs/models/gemini-transcribe-1 "Gemini transcription model documentation"
+[10]: https://aistudio.google.com/docs/models/gemini-nano-banana-3 "Gemini image model documentation"

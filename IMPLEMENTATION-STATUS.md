@@ -1,56 +1,42 @@
-# وضعیت پیاده‌سازی Portal V7 — Astra و ادامهٔ ماژول‌ها
+# وضعیت پیاده‌سازی یکپارچهٔ Portal V7
 
-تاریخ: ۱۶ دسامبر ۲۰۲۶
+تاریخ بازبینی: ۱۶ دسامبر ۲۰۲۶
 
 ## مخزن و checkpoint
 
-- مخزن: `miladmrsaadat/milad-portal`؛ remote: `origin`.
-- شاخه: `integration/manus-unified-v7`.
-- checkpoint `c43166e30997c8b6f02c7083499e0ba40f0c69d6` در تاریخچه حفظ شده است.
-- HEAD محلی و remote هنگام شروع این milestone برابر `d638cc25a4c7bcddcb31ba278e2903618d32b2b9` بودند.
-- PR #7 باز و Draft است؛ merge به `main` انجام نشده است.
-- در این تغییر reset، force-push، deployment یا فراخوانی provider انجام نشد.
+- مخزن: `miladmrsaadat/milad-portal`، شاخهٔ `integration/manus-unified-v7`.
+- checkpoint تاریخی `c43166e30997c8b6f02c7083499e0ba40f0c69d6` در تاریخچه حفظ شده است.
+- پایهٔ این ادامه، commit `fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe` بود؛ تغییرهای این milestone هنوز در این snapshot commit نشده‌اند.
+- PR #7 باز و Draft است و به `main` اشاره دارد. merge، force-push و deployment انجام نشده‌اند.
+- preview محلی روی `http://127.0.0.1:4188` پاسخ HTTP 200 می‌دهد. این preview از دادهٔ synthetic استفاده می‌کند.
 
-## Cover Art Lab
+## محدوده‌های آزموده‌شده
 
-Cover Art Lab در Music Studio موجود پیاده شده و به مدل مرکزی Gateway متصل است. registryهای `coverAssets`، `coverCandidates` و `coverApplications` به همراه scope `music:covers` و OpenAPI routeها افزوده شده‌اند.
-
-**WORKING VERIFIED با آزمون synthetic:** رضایت فایل و project binding، upload خصوصی، بررسی نوع/امضای تصویر و decode کامل، history مرکزی، idempotency و revision، و چرخهٔ draft/candidate/approve/apply. ویرایش به candidate تازه با parent نیاز دارد. Apply نیازمند approval است و به‌صورت افزایشی pointer می‌سازد؛ `coverUrl` و رکورد/سابقهٔ قبلی overwrite نمی‌شوند. Replacement صریح است.
-
-**LOCAL TESTED:** prompt قابل ویرایش، helper محلی، Fast/Standard/Max، نسبت‌های 1:1/9:16/16:9، چهار reference دارای role، consent، گالری و entry pointهای Music Studio/song card/audio handoff/registry در پنج viewport. screenshotها در `reports/cover-art-lab/` هستند.
-
-**MOCK / UNAVAILABLE:** Suno provider وصل نیست؛ تولید/ویرایش واقعی، sync کتابخانه، دریافت اعتبار و اتصال account unavailable است. `providerRequestSent=false` و شمار درخواست زنده صفر باقی ماندند.
-
-**BLOCKED / MANUAL REQUIRED:** اتصال Suno نیازمند connector و schema/runtime واقعی و مجوز حساب است. هویت production، TLS و storage پایدار نیز در این محیط محلی اعتبارسنجی نشدند.
-
-## Astra Audio Intelligence
-
-Gateway، registry مدل و rate card نسخه‌دار، metadata مدل/usage و نمایش estimate در Music Studio آزموده شدند. برآورد ورودی و خروجی جداست و برای نرخ ناشناخته عدد صفر گزارش نمی‌شود. هزینهٔ حساب و adjustmentها نامعلوم می‌مانند؛ هیچ inference زنده اجرا نشد. segment slicing/dispatch، Work/Codex result import و storage production همچنان مسدودند.
-
-## آزمون‌های اجراشده در این ادامه
-
-- `node server/test-cover-art.js` → PASS؛ workflow، امنیت upload و transitionها؛ provider calls = 0.
-- `COVER_ART_SCREENSHOT_DIR=/home/ubuntu/work/portal-v7-worktree/reports/cover-art-lab node server/test-cover-art-responsive.js` → PASS در پنج viewport و بدون overflow؛ درخواست Suno = 0.
-- `node server/test-audio-intelligence.js` → `AUDIO_INTELLIGENCE_TEST_PASS`؛ آزمون rate-card date, input/output, long-context, usage metadata, insufficient budget و OpenAPI.
-- `node server/test-task-update.js` → PASS؛ `node server/test-v6-regressions.js` → ۱۰ regression PASS.
-- `node server/test-quality-gate.js` → `QUALITY_GATE_PASS` با ۱۵ regression.
-- `node server/test-audio-responsive.js` → PASS در ۵ viewport؛ estimate UI و نبود overflow.
-- `node server/test-cover-art-responsive.js` → PASS در ۵ viewport.
-- `node --check` روی فایل‌های تغییرکرده، و `git diff --check` → PASS.
-- `node --check` روی فایل‌های سرور و رابط، و `git diff --check` → PASS.
-
-نتایج دقیق machine-readable در [`TEST-RESULTS.json`](TEST-RESULTS.json) ثبت شده‌اند.
-
-## وضعیت پذیرش
-
-| محدوده | وضعیت | شواهد/مرز |
+| بخش | وضعیت | شواهد و مرز |
 |---|---|---|
-| مدل و API مرکزی Cover Art | LOCAL TESTED / SYNTHETIC | suite API؛ داده و فایل ساختگی؛ asset خصوصی. |
-| workflow و UI در Music Studio | LOCAL TESTED | پنج viewport؛ screenshotها در مخزن. |
-| Suno generation/edit/library/credits | UNAVAILABLE / BLOCKED | اتصال وجود ندارد؛ هیچ درخواست یا مصرفی انجام نشده است. |
-| Astra Audio regression | LOCAL TESTED / MOCK | suite گذشت؛ بدون provider call زنده. |
-| Visual Lock کل Portal V7 | NOT ACCEPTED | این screenshotها فقط پنل Cover Art را پوشش می‌دهند؛ comparison/sign-off مالک انجام نشده است. |
-| Production identity/TLS/storage | NOT RUN | خارج از runtime محلی. |
-| Merge، deployment و پرداخت | DISABLED / NOT DONE | هیچ‌کدام انجام نشده‌اند. |
+| Gateway، storage recovery، auth/scope، task update و regressionهای V6 | `WORKING VERIFIED` در اجرای synthetic محلی | quality gate با ۱۵ کنترل، task update و ۱۰ regression؛ احراز production یا همگام‌سازی دو دستگاه آزموده نشده است. |
+| Astra Audio Intelligence و estimate | `LOCAL TESTED` / adapter آزمایشی `MOCK` | registry و rate card، consent، metadata، بودجه و UI بررسی شدند؛ هیچ API زنده فراخوانی نشد. تابع قدیمی `estimateInputCostUsd` فقط هزینهٔ input را تخمین می‌زند؛ estimate کلی UI/server سقف output را هم جداگانه لحاظ می‌کند. این اعداد billing واقعی نیستند. |
+| Cover Art Lab | `LOCAL TESTED` / provider `BLOCKED` | قرارداد `milad-cover-art/2` target را بر اساس پروژه، song/provider/account، نسخهٔ صوت، asset و checksum جدا می‌کند. consent/checksum به target وابسته است و apply/history برای هر target جداست. پنج viewport و API suite گذشتند. |
+| Persian Music Intelligence | `LOCAL TESTED` | آزمون ۱۵ موردی برای catalog، preflight/QA، حفظ lyrics و منبع/شناسه‌ها گذشت. این منبع دانش مستند است؛ listening واقعی، اعتبارسنجی متخصص Amard و provider زنده انجام نشد. |
+| Home، Dashboard و Music full-page capture | `LOCAL TESTED` فقط برای render/عرض صفحه | ۱۵ screenshot در سه route و پنج viewport ثبت شد؛ overflow افقی دیده نشد. آزمون screenshot معادل آزمون تعامل یا پذیرش visual نیست. |
+| کل Visual Lock | `NOT ACCEPTED` | composition صفحه‌های Home، Dashboard افقی/عمودی و Music با چهار تصویر مصوب فاصله دارد؛ جزئیات در `VISUAL-COMPLIANCE.md` است. |
+| Suno، Work/Codex، Google optional models و اجرای provider واقعی | `BLOCKED` یا `NOT_RUN` | اتصال، schema/runtime و entitlement حساب در دسترس یا تأیید نشده‌اند. مستند رسمی مدل/قیمت به‌تنهایی اثبات اتصال نیست. |
+| Film Studio، Sara/native clients، Command، Prompt Hub، Tool Center و import خصوصی | `NOT_RUN` در این milestone | سورس/دستگاه/مجوز یا آزمون اختصاصی لازم است؛ پیاده‌سازی موجود به‌عنوان تکمیل‌شده اعلام نمی‌شود. |
 
-برای blockers و اقدام مالک به [`REMAINING-TASKS.md`](REMAINING-TASKS.md) و برای بررسی بصری به [`VISUAL-COMPLIANCE.md`](VISUAL-COMPLIANCE.md) مراجعه شود.
+## شواهد آزمون
+
+تمام suiteهای این checkpoint در ۱۶ دسامبر ۲۰۲۶ دوباره اجرا شدند:
+
+- `node server/test-quality-gate.js` — ۱۵ کنترل؛ `PASS`.
+- `node server/test-task-update.js` — `PASS`.
+- `node server/test-v6-regressions.js` — ۱۰ مورد؛ `PASS`.
+- `node server/test-audio-intelligence.js` و `node server/test-audio-responsive.js` — `PASS`؛ صفر provider call زنده.
+- `node server/test-cover-art.js` و `node server/test-cover-art-responsive.js` — `PASS`؛ صفر درخواست Suno.
+- `node server/test-persian-music-intelligence.js` — ۱۵ کنترل؛ `PASS`.
+- `node --check` برای فایل‌های JavaScript تغییریافته، `git diff --check` و بررسی manifest پانزده screenshot — `PASS`.
+
+لاگ‌های خام در `reports/test-runs/2026-12-16/` قرار دارند. وضعیت ساختاریافته در [`TEST-RESULTS.json`](TEST-RESULTS.json) است.
+
+## مرز تکمیل
+
+این checkpoint چند slice محلیِ قابل‌آزمون را بهبود می‌دهد، اما کل مأموریت V7 را تکمیل یا برای انتشار آماده نمی‌کند. اقدام‌های دستی، اتصال‌های بیرونی و بخش‌های اجرا‌نشده در [`REMAINING-TASKS.md`](REMAINING-TASKS.md) آمده‌اند. پذیرش بصری کل پورتال همچنان `NOT ACCEPTED` است.
