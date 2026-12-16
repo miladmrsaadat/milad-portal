@@ -402,7 +402,11 @@
     "productionDeployment": false,
     "mainMerge": false,
     "privateDataTransfer": false,
-    "liveProviderCalls": 0
+    "liveProviderCalls": 0,
+    "testedEvidenceCommit": "b6f1ecdf6853c027d168d29a8df40fc9dfda2b15",
+    "pushedToRemote": true,
+    "remoteIntegrationSha": "b6f1ecdf6853c027d168d29a8df40fc9dfda2b15",
+    "mainShaUnchanged": "5fbb09ff3801ac406e06293a040ddc73ef7da162"
   },
   "continuationEvidence": {
     "tests": [

@@ -62,7 +62,8 @@ WebDev Preview در پورت `3000` سالم پاسخ می‌دهد؛ فایل�
 - Preview: [Portal V7 demo](https://8328-iqnu062bakuhmjqh0mbie-b8c0db24.us5.manus.computer)
 - مخزن: `miladmrsaadat/milad-portal`
 - شاخهٔ مجاز: `integration/manus-unified-v7`
-- HEAD شروع closeout: `e870db9672c0278160e0723c8ddbf02f904ae092`
+- commit پیاده‌سازی و شواهد آزموده‌شده، پوش‌شده به شاخهٔ مجاز: `b6f1ecdf6853c027d168d29a8df40fc9dfda2b15`
+- `origin/integration/manus-unified-v7` پس از push با SHA بالا هم‌تراز شد؛ working tree هنگام بررسی push پاک بود.
 - وضعیت remote `main` هنگام بررسی: `5fbb09ff3801ac406e06293a040ddc73ef7da162`؛ تغییر داده نشد.
 
 ## موارد باز

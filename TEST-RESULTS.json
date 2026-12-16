@@ -7,7 +7,7 @@
   "testedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
   "checkpointCommit": "94822685d940571da7e9397940b16ecb647cdf85",
   "pushedToRemote": true,
-  "workingTreeChanges": "Closeout in progress on integration/manus-unified-v7; pending commit/push.",
+  "workingTreeChanges": "Committed and pushed to origin/integration/manus-unified-v7; final closeout documentation follows the tested code/evidence commit b6f1ecdf6853c027d168d29a8df40fc9dfda2b15.",
   "pullRequest": {
     "number": 7,
     "url": "https://github.com/miladmrsaadat/milad-portal/pull/7",
@@ -346,5 +346,8 @@
       "30 route/viewport acceptance cases; zero external requests and private asset requests",
       "storage remains unchanged through UI startup and music intake"
     ]
-  }
+  },
+  "closeoutCommit": "b6f1ecdf6853c027d168d29a8df40fc9dfda2b15",
+  "verifiedRemoteIntegration": "b6f1ecdf6853c027d168d29a8df40fc9dfda2b15",
+  "verifiedRemoteMain": "5fbb09ff3801ac406e06293a040ddc73ef7da162"
 }

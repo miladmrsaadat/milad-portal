@@ -66,4 +66,4 @@ commit `94822685d940571da7e9397940b16ecb647cdf85` روی `origin/integration/man
 
 WebDev Preview روی پورت 3000 با mode=`public-demo` اجرا می‌شود و `auto_publish=false` تأیید شد. Security scan به `BLOCKED_UPGRADE_REQUIRED` می‌رسد. آن را دور نزنید و انتشار عمومی را انجام ندهید. فایل‌های کلیدی با `/home/ubuntu/portalv7` تطبیق داده شده‌اند؛ آن workspace مخزن مستقل untracked است و نباید در آن commit/merge شود.
 
-شاخهٔ مجاز فقط `integration/manus-unified-v7` است. از merge به `main`، force-push، provider زنده، پرداخت یا انتقال دادهٔ خصوصی خودداری شود. پیش از اقدام Git، remote و branch را دوباره بررسی کنید. SHA نهایی پس از commit/push تکمیل می‌شود.
+شاخهٔ مجاز فقط `integration/manus-unified-v7` است. از merge به `main`، force-push، provider زنده، پرداخت یا انتقال دادهٔ خصوصی خودداری شود. commit شواهد و کد `b6f1ecdf6853c027d168d29a8df40fc9dfda2b15` روی همان شاخه push شد؛ `origin/integration/manus-unified-v7` با این SHA هم‌تراز است. `origin/main` همچنان `5fbb09ff3801ac406e06293a040ddc73ef7da162` است و تغییر نکرده است.
