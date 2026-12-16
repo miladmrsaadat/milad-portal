@@ -6,7 +6,7 @@
 
 - مخزن: `miladmrsaadat/milad-portal`، شاخهٔ `integration/manus-unified-v7`.
 - checkpoint تاریخی `c43166e30997c8b6f02c7083499e0ba40f0c69d6` در تاریخچه حفظ شده است.
-- پایهٔ این ادامه، commit `fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe` بود؛ تغییرهای این milestone هنوز در این snapshot commit نشده‌اند.
+- پایهٔ این ادامه `fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe` بود؛ checkpoint آزموده‌شده و pushشدهٔ این milestone `94822685d940571da7e9397940b16ecb647cdf85` است.
 - PR #7 باز و Draft است و به `main` اشاره دارد. merge، force-push و deployment انجام نشده‌اند.
 - preview محلی روی `http://127.0.0.1:4188` پاسخ HTTP 200 می‌دهد. این preview از دادهٔ synthetic استفاده می‌کند.
 

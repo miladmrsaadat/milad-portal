@@ -40,9 +40,11 @@ NODE_ENV=development MILAD_V7_MODE=synthetic MILAD_SYNTHETIC_TOKEN=local-preview
 
 Visual Lock کل پورتال `NOT ACCEPTED` است. ۱۵ تصویر full-page فقط render و نبود overflow را اثبات می‌کنند. Home، Dashboard افقی/عمودی و Music با compositionهای تصویری مصوب هم‌خوان نیستند. ارزیابی، تصویرها و blockerها در `VISUAL-COMPLIANCE.md` و `REMAINING-TASKS.md` ثبت شده‌اند.
 
-## پیش از push/checkpoint نهایی
+## checkpoint نهایی
 
-در این handoff snapshot، تغییرهای کد، مستندات و screenshot هنوز باید بازبینی و commit شوند. قبل از push، `git status --short --branch` و `git ls-remote origin refs/heads/integration/manus-unified-v7` را بررسی کنید؛ فقط همان شاخه را push کنید. SHA جدید و state واقعی PR #7 را پس از push در این فایل و `TEST-RESULTS.json` ثبت کنید. force-push نکنید و PR را merge نکنید.
+commit `94822685d940571da7e9397940b16ecb647cdf85` روی `origin/integration/manus-unified-v7` push شد. پس از push، SHA محلی و remote برابر بود و ahead/behind برابر `0/0` بود؛ working tree تمیز بود. PR #7 همچنان باز و Draft است و merge نشده است.
+
+پیش از ادامهٔ تغییرها، دوباره `git fetch origin`، `git status --short --branch` و `git ls-remote origin refs/heads/integration/manus-unified-v7` را اجرا کنید. فقط همین شاخه را به‌روزرسانی کنید؛ force-push و merge به `main` ممنوع است.
 
 ## ادامهٔ امن
 

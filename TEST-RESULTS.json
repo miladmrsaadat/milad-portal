@@ -5,7 +5,9 @@
   "branch": "integration/manus-unified-v7",
   "verifiedHistoricalCheckpoint": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
   "testedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
-  "workingTreeChanges": "Cover Art target-v2 code, refreshed screenshot evidence and Persian documentation; to be committed as a tested checkpoint after review.",
+  "checkpointCommit": "94822685d940571da7e9397940b16ecb647cdf85",
+  "pushedToRemote": true,
+  "workingTreeChanges": "Committed and pushed to integration/manus-unified-v7; the worktree was clean at verification.",
   "pullRequest": {
     "number": 7,
     "url": "https://github.com/miladmrsaadat/milad-portal/pull/7",

@@ -8,7 +8,7 @@
 
 - مخزن: [`miladmrsaadat/milad-portal`](https://github.com/miladmrsaadat/milad-portal)
 - شاخه: `integration/manus-unified-v7`
-- پایهٔ ادامه: `fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe`؛ checkpoint تاریخی `c43166e30997c8b6f02c7083499e0ba40f0c69d6` حفظ شده است.
+- پایهٔ ادامه: `fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe`؛ commit این milestone `94822685d940571da7e9397940b16ecb647cdf85` روی همان شاخه push شد. checkpoint تاریخی `c43166e30997c8b6f02c7083499e0ba40f0c69d6` حفظ شده است.
 - PR موجود [#7](https://github.com/miladmrsaadat/milad-portal/pull/7) باز و Draft است و به `main` هدف می‌گیرد. این کار merge نشده است.
 - preview محلی در `http://127.0.0.1:4188` اجراست. مسیر `/api/v1/health` پاسخ HTTP 200 داد. این URL loopback مربوط به Sandbox است و deployment عمومی محسوب نمی‌شود.
 

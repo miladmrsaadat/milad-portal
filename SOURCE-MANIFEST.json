@@ -7,8 +7,10 @@
   "scope": "Continue existing V7 integration: Astra lifecycle evidence, Cover Art target-v2, Persian Music Intelligence regression, full-page visual evidence and Persian reports; no rebuild or separate app",
   "latestMilestone": {
     "testedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
+    "checkpointCommit": "94822685d940571da7e9397940b16ecb647cdf85",
     "branch": "integration/manus-unified-v7",
-    "changesCommittedAtManifestUpdate": false,
+    "changesCommittedAtManifestUpdate": true,
+    "pushedToRemote": true,
     "coverArtContract": "milad-cover-art/2; target-bound song/provider/account/audio-version/asset/checksum; consent, approval, apply and history isolated per target",
     "persianMusic": "LOCAL TESTED; 15 checks; no live listening or provider request",
     "fullPageEvidence": "15 synthetic-state screenshots; Home, Dashboard and Music at five viewport sizes; visual sign-off NOT ACCEPTED",
