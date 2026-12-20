@@ -1,3 +1,9 @@
+## Owner review 6 · 1c51fb85ff0d61f2152696b230ba3a9b5967459a
+
+Start from the verified integration branch and recheck PR 7. Use qa/v7/README.md and the private acceptance-v6.csv. Do not push old archive branches with media. Verify unaligned subtitle cues and cross-device queue recovery next. Keep Studio and stickers separate until the owner supplies exports and approves synchronization.
+
+Earlier records follow.
+
 # ادامه از 7670f7c
 
 شاخهٔ محلی checkpoint/v7-library-reports نسخهٔ قابل بازیابی محصول است. گزارش‌ها و آزمون‌های کتابخانه در qa/v7 ثبت شده‌اند. ابتدا وضعیت دور و ماتریس را دوباره بررسی کنید. به‌علت فایل صوتی خصوصی در تاریخچه، فقط پچ تجمیعی روی پایهٔ تمیز 16507a4 قابل انتقال است. کل تاریخچه را ارسال نکنید.

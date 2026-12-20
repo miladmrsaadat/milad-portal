@@ -82,6 +82,22 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
             assert card.locator('.rail.meter').get_attribute('aria-valuenow')==str(level)
             assert card.locator('.music-progress input[type=number]').input_value()==str(level)
             assert card.locator('.music-progress__track i').evaluate('el=>el.style.height')==f'{level}%'
+        # Hold a single media response to capture actual loading and failure states.
+        pending=[]
+        pattern='**/api/v1/music/audio/assets/*/content'
+        p.route(pattern,lambda r:pending.append(r))
+        focus.locator('[data-at="4"]').click()
+        status=focus.locator('.playback-status').filter(has_text='در حال بررسی').first
+        status.wait_for()
+        p.wait_for_timeout(150)
+        assert len(pending)==1
+        status.screenshot(path=out/'media-loading.png')
+        pending[0].fulfill(status=404,content_type='application/json',body='{"error":"missing"}')
+        error=focus.locator('.playback-status').filter(has_text='پخش نشد').first
+        error.wait_for()
+        error.screenshot(path=out/'media-unavailable.png')
+        assert p.evaluate('libraryAudio.paused')
+        p.unroute(pattern)
         focus.locator('[data-at="4"]').click()
         p.wait_for_function('libraryAudio.currentTime>=4 && !libraryAudio.paused')
         card.locator('[data-next]').click()

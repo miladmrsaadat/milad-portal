@@ -1,3 +1,9 @@
+## Owner review 6 · 1c51fb85ff0d61f2152696b230ba3a9b5967459a
+
+The five viewport checks found no horizontal overflow in the tested page set. Six demo axe scans passed. The owner portraits, hero lighting, cloud silhouette, dashboard density and folder geometry still differ from the approved compositions. Hover and playback cues are distinct. Geometry checks are not a pixel match or device signoff.
+
+Earlier records follow.
+
 # وضعیت فعلی 790bac1
 
 [گزارش فنی](qa/v7/README.md) و [جدول پذیرش](qa/v7/acceptance.csv) به‌روز شدند. این نسخه ورودی پنل مستقل، مقایسهٔ مسیرهای تولید، تحلیل آکوستیک و مرور کتابخانهٔ محلی را اضافه می‌کند. تصویر کلید ورود در entry، مقایسهٔ عمومی در before و after و خروجی‌های سنجش مصنوعی در synthetic بستهٔ بازبینی هستند.

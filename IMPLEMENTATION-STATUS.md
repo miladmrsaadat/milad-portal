@@ -1,3 +1,9 @@
+## Owner review 6 · 1c51fb85ff0d61f2152696b230ba3a9b5967459a
+
+The unified player now serves dashboard rows and distinguishes the playing cue from hover. Command reports active authorizations and recorded receipts. The project editor exposes evidence navigation and scene-based caption import. TOOP stores offline batches and validates its ZIP round trip. News consumes authorized local daily files on a durable schedule. Sara can filter tasks and reuse local Persian dictation when supported.
+
+Earlier records follow.
+
 # وضعیت فعلی 790bac1
 
 [گزارش فنی](qa/v7/README.md) و [جدول پذیرش](qa/v7/acceptance.csv) به‌روز شدند. این نسخه ورودی پنل مستقل، مقایسهٔ مسیرهای تولید، تحلیل آکوستیک و مرور کتابخانهٔ محلی را اضافه می‌کند. تصویر کلید ورود در entry، مقایسهٔ عمومی در before و after و خروجی‌های سنجش مصنوعی در synthetic بستهٔ بازبینی هستند.

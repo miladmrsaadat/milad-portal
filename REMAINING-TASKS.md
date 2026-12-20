@@ -1,3 +1,9 @@
+## Owner review 6 · 1c51fb85ff0d61f2152696b230ba3a9b5967459a
+
+Open gates include final owner visual signoff, screen readers and physical audio, production identity and migration rollback, provider permissions, signed returns and billing reconciliation, licensed news, unaligned subtitles and dubbing, independent engineering review, native clients and the separate Studio export. Keep Caveira disabled. No public release.
+
+Earlier records follow.
+
 # وضعیت فعلی 790bac1
 
 [گزارش فنی](qa/v7/README.md) و [جدول پذیرش](qa/v7/acceptance.csv) به‌روز شدند. این نسخه ورودی پنل مستقل، مقایسهٔ مسیرهای تولید، تحلیل آکوستیک و مرور کتابخانهٔ محلی را اضافه می‌کند. تصویر کلید ورود در entry، مقایسهٔ عمومی در before و after و خروجی‌های سنجش مصنوعی در synthetic بستهٔ بازبینی هستند.

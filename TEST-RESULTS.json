@@ -1,4 +1,137 @@
 {
+  "ownerReview6": {
+    "productSha": "1c51fb85ff0d61f2152696b230ba3a9b5967459a",
+    "base": "16507a4d7cf1b43d79ca6cf268b473225bbb7028",
+    "scope": "Incremental loopback tests across the review. No live paid or hardware tests. Earlier sections are historical.",
+    "lastExit": {
+      "run": 0,
+      "library": 0,
+      "catalog": 0,
+      "independent": 0,
+      "routes": 0,
+      "affairs": 0,
+      "news": 0,
+      "notes-pilot": 0,
+      "listening": 0,
+      "studio": 0,
+      "panels": 0,
+      "visual": 0,
+      "interaction": 0,
+      "offline": 0,
+      "pages": 0,
+      "toop": 0,
+      "package": 0,
+      "performance": 0
+    },
+    "server": {
+      "test-acoustics": {
+        "exit": 0,
+        "seconds": 1.8
+      },
+      "test-audio-intelligence": {
+        "exit": 0,
+        "seconds": 0.82
+      },
+      "test-audio-responsive": {
+        "exit": 0,
+        "seconds": 9.45
+      },
+      "test-cover-art-responsive": {
+        "exit": 0,
+        "seconds": 20.07
+      },
+      "test-cover-art": {
+        "exit": 0,
+        "seconds": 3.05
+      },
+      "test-dsp": {
+        "exit": 0,
+        "seconds": 1.55
+      },
+      "test-film-source": {
+        "exit": 0,
+        "seconds": 3.18
+      },
+      "test-film": {
+        "exit": 0,
+        "seconds": 4.36
+      },
+      "test-interruption": {
+        "exit": 0,
+        "seconds": 1.03
+      },
+      "test-news-hub": {
+        "exit": 0,
+        "seconds": 0.06
+      },
+      "test-news-schedule": {
+        "exit": 0,
+        "seconds": 0.06
+      },
+      "test-news-worker": {
+        "exit": 0,
+        "seconds": 0.16
+      },
+      "test-owner-session": {
+        "exit": 0,
+        "seconds": 0.17
+      },
+      "test-persian-music-intelligence": {
+        "exit": 0,
+        "seconds": 0.47
+      },
+      "test-preview-route-acceptance": {
+        "exit": 0,
+        "seconds": 34.0
+      },
+      "test-private-news-route": {
+        "exit": 0,
+        "seconds": 0.16
+      },
+      "test-public-demo-browser": {
+        "exit": 0,
+        "seconds": 1.75
+      },
+      "test-public-demo": {
+        "exit": 0,
+        "seconds": 0.17
+      },
+      "test-quality-gate": {
+        "exit": 0,
+        "seconds": 0.77
+      },
+      "test-snapshot": {
+        "exit": 0,
+        "seconds": 0.39
+      },
+      "test-studio": {
+        "exit": 0,
+        "seconds": 0.52
+      },
+      "test-task-update": {
+        "exit": 0,
+        "seconds": 0.26
+      },
+      "test-text-policy": {
+        "exit": 0,
+        "seconds": 0.21
+      },
+      "test-v6-regressions": {
+        "exit": 0,
+        "seconds": 0.11
+      }
+    },
+    "routes": 135,
+    "providerDestinations": 14,
+    "viewports": 5,
+    "axePages": 6,
+    "performanceMs": {
+      "min": 833,
+      "median": 1265,
+      "max": 1930
+    },
+    "reproduce": "bash qa/v7/review.sh /path/to/R3"
+  },
   "r3Current": {
     "date": "2026-12-19",
     "productSha": "790bac1f01e7bead178b84c9e99cbb607fc378cf",
