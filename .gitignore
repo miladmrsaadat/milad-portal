@@ -1,3 +1,6 @@
 .runtime/
 node_modules/
 *.log
+
+# Optional local UI sound from the owner reference
+v6/assets/media/art-mode.mp3

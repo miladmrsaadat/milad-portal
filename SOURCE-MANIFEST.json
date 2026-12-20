@@ -1,4 +1,25 @@
 {
+  "r3Current": {
+    "date": "2026-12-19",
+    "productSha": "790bac1f01e7bead178b84c9e99cbb607fc378cf",
+    "remoteSha": "16507a4d7cf1b43d79ca6cf268b473225bbb7028",
+    "pushed": false,
+    "releaseAccepted": false,
+    "coverage": "qa/v7/acceptance.csv",
+    "archiveSha256": "a118972737c9423b7b7026f4cfbc7dbb67cc4db9bbe2e97acccd0754db7c5aa6",
+    "sources": [
+      "Owner R3 external documents and references",
+      "Owner MP4 interaction studies, reference only",
+      "Existing assets reused",
+      "Phosphor font with license",
+      "Generated neutral WebP backgrounds"
+    ],
+    "studioExports": "pending",
+    "filmSourceLicense": "unverified",
+    "previousProductSha": "bb62b316291aa87bff7e3e8724c6a799ba41d7ac",
+    "standalonePanel": "awaiting owner export, no synchronization or cross-panel deletion"
+  },
+  "historicalNotice": "Remaining top-level fields refer to the prior milestone",
   "repository": "miladmrsaadat/milad-portal",
   "branch": "integration/manus-unified-v7",
   "reviewedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",

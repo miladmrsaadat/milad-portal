@@ -34,6 +34,7 @@
       }
     } catch (e) { /* corrupted storage falls back to seed */ }
     const s = D.seedState();
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches) s.settings.motion=false;
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { toast('ذخیره‌سازی مرورگر فعال نیست؛ تغییرات تا بستن صفحه می‌مانند.', 'warn'); }
     return s;
   }
@@ -83,9 +84,8 @@
     return '#34d399';
   }
   function rail(p, cls = '') {
-    if (p === null || p === undefined) return `<span class="rail is-unknown ${cls}" aria-label="پیشرفت نامشخص"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i></span>`;
-    const seg = p <= 24 ? 1 : p <= 49 ? 2 : p <= 75 ? 3 : 4;
-    return `<span class="rail ${cls}" role="img" aria-label="پیشرفت ${fa(p)} درصد"><i class="r1 ${seg === 1 ? 'on' : ''}"></i><i class="r2 ${seg === 2 ? 'on' : ''}"></i><i class="r3 ${seg === 3 ? 'on' : ''}"></i><i class="r4 ${seg === 4 ? 'on' : ''}"></i></span>`;
+    const known=Number.isFinite(p) && p>=0 && p<=100;
+    return `<span class="rail meter ${cls}" role="progressbar" aria-label="پیشرفت پروژه" aria-valuemin="0" aria-valuemax="100" ${known?'aria-valuenow="'+p+'"':'aria-valuetext="نامشخص"'} style="--level:${known?p:0}%;--tint:${pctColor(known?p:null)}"><i></i><b aria-hidden="true">${known?fa(p)+"٪":"—"}</b></span>`;
   }
   function aiChip(id) {
     const a = aiOf(id);
@@ -112,7 +112,7 @@
   function projectHref(p) { return '#/project/' + encodeURIComponent(p.id); }
   function linkIcon(p) {
     if (p.links && p.links.length) return `<a class="prow__link" href="${esc(p.links[0])}" target="_blank" rel="noopener" title="لینک بیرونی پروژه" aria-label="لینک ${esc(p.title)}">${ICON.link}</a>`;
-    return `<span class="prow__link is-empty" title="لینک ثبت نشده" aria-label="لینک ثبت نشده">${ICON.link}</span>`;
+    return `<span role="img" class="prow__link is-empty" title="لینک ثبت نشده" aria-label="لینک ثبت نشده">${ICON.link}</span>`;
   }
 
   const ICON = {
@@ -261,7 +261,7 @@
       <div class="sara" id="saraBlock">
         <span class="sara__aura" aria-hidden="true"></span>
         ${window.__PORTAL_PUBLIC_DEMO__ ? '<div class="sara__img sara__demo-avatar" id="saraImg" role="img" aria-label="دستیار نمونهٔ Portal V7"></div>' : `<img class="sara__img" id="saraImg" src="assets/media/${S.settings.night ? 'sara-night' : 'sara'}.webp" alt="سارا، هستهٔ فرماندهی تیم هوش مصنوعی میلاد">`}
-        <div class="sara__id"><b>سارا</b><span>CORE AGENT</span><i></i><span>ONLINE</span></div>
+        <div class="sara__id"><b>سارا</b><span>CORE AGENT</span><i></i><span>سارا</span></div>
       </div>`;
   }
 
@@ -270,9 +270,9 @@
     if (!wrap) return;
     const mobile = window.matchMedia('(max-width: 900px)').matches;
     if (mobile) { wrap.style.height = 'auto'; document.documentElement.style.setProperty('--stage-scale', '1'); document.documentElement.style.setProperty('--stage-y-scale', '1'); return; }
-    const scale = clamp(wrap.clientWidth / 1064, 0.55, 1.15);
+    const scale = Math.min(wrap.clientWidth / 1064,1.08,Math.max(.7,(innerHeight-254)/920));
     document.documentElement.style.setProperty('--stage-scale', scale.toFixed(4));
-    const yScale = scale * 0.65;
+    const yScale = scale;
     document.documentElement.style.setProperty('--stage-y-scale', yScale.toFixed(4));
     wrap.style.height = (920 * yScale) + 'px';
   }
@@ -347,7 +347,13 @@
   function dateKeyInZone(date){const p=new Intl.DateTimeFormat('en-CA',{timeZone:configuredTimeZone(),year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date),g=k=>p.find(x=>x.type===k)?.value;return `${g('year')}-${g('month')}-${g('day')}`;}
   function dateOnlyAtNoon(key){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(key);if(!m)throw Error('Invalid date-only key');return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],12));}
   function localDateKey(date){return dateKeyInZone(date);}
-  function persianMonth(offset){const anchor=dateOnlyAtNoon(dateKeyInZone(new Date()));anchor.setUTCDate(anchor.getUTCDate()+offset*30);const wanted=pParts(anchor),same=d=>{const x=pParts(d);return x.year===wanted.year&&x.month===wanted.month;},first=new Date(anchor);while(true){const prev=new Date(first);prev.setUTCDate(prev.getUTCDate()-1);if(!same(prev))break;first.setTime(prev.getTime());}return{first,year:wanted.year,month:wanted.month};}
+  function persianMonth(offset){const anchor=dateOnlyAtNoon(dateKeyInZone(new Date()));function monthStart() {
+    anchor.setUTCDate(anchor.getUTCDate()-(pParts(anchor).day-1));
+  }
+  monthStart();
+  for(let i=0;i<Math.abs(offset);i++){
+    anchor.setUTCDate(anchor.getUTCDate()+(offset>0?32:-1));monthStart();
+  }const wanted=pParts(anchor),same=d=>{const x=pParts(d);return x.year===wanted.year&&x.month===wanted.month;},first=new Date(anchor);while(true){const prev=new Date(first);prev.setUTCDate(prev.getUTCDate()-1);if(!same(prev))break;first.setTime(prev.getTime());}return{first,year:wanted.year,month:wanted.month};}
   function calendarEditorHTML() { if (!dashboardCal.selected) return '<p class="dash-cal__hint">یک روز را انتخاب کن تا فرم ثبت task، note یا event باز شود.</p>'; const projects = visibleProjects().filter(p => !p.sample); return `<form class="dash-entry" id="calendarEntry"><b>ثبت برای ${esc(dashboardCal.selected)}</b><div class="dash-entry__row"><select class="select" name="entryType"><option value="task">Task</option><option value="note">Note</option><option value="event">Event</option></select><input class="input" name="title" required maxlength="300" placeholder="عنوان…"></div><div class="dash-entry__row"><select class="select" name="projectId"><option value="">بدون پروژه</option>${projects.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('')}</select><input class="input" name="category" maxlength="80" value="general" placeholder="دسته‌بندی…"></div><button class="btn btn--solid" type="submit">ثبت در task registry</button></form>`; }
   function dashboardCalendarHTML() { const m = persianMonth(dashboardCal.offset); const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'long',timeZone:configuredTimeZone()}).format(m.first); const start = new Date(m.first); start.setUTCDate(start.getUTCDate()-((start.getUTCDay()+1)%7)); const days = []; for (let i=0; i<42; i++) { const d = new Date(start); d.setUTCDate(start.getUTCDate()+i); const key = localDateKey(d), part = pParts(d), inMonth = part.year === m.year && part.month === m.month, items = (S.tasks || []).filter(t => t.calendarDate === key || t.dueDate === key); days.push(`<button type="button" class="dash-cal__day ${inMonth?'':'is-muted'} ${dashboardCal.selected===key?'is-selected':''}" data-cal-date="${key}"><b>${fa(part.day)}</b>${items.length ? `<i title="${fa(items.length)} مورد">${fa(items.length)}</i>` : ''}</button>`); } return `<div class="dash-cal__head"><button type="button" class="btn btn--small btn--ghost" data-cal-nav="-1">ماه قبل</button><strong>${esc(monthName)} ${fa(m.year)}</strong><button type="button" class="btn btn--small btn--ghost" data-cal-nav="1">ماه بعد</button></div><div class="dash-cal__week">${['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(x => `<span>${x}</span>`).join('')}</div><div class="dash-cal__grid">${days.join('')}</div><div id="calendarEditor">${calendarEditorHTML()}</div>`; }
   function dashboardToolsHTML() { return `<section class="dashboard-tools" aria-label="ابزارهای روزانه"><article class="dash-clock"><span class="dash-kicker">MILAD COMMAND DASHBOARD</span><strong id="dashClock">--:--:--</strong><small id="dashDate">در حال بارگذاری تاریخ…</small><a class="btn btn--small btn--solid" href="#/sara">Sara Live</a></article><article class="dash-calendar"><div id="dashCalendar">${dashboardCalendarHTML()}</div></article></section>`; }
@@ -415,6 +421,15 @@
     }).join('');
   }
   function refreshQuick() {
+    const page=$('.dashboard-page');
+    if(page){
+      const updated=document.createElement('template');
+      updated.innerHTML=dashboardStats(visibleProjects().slice().sort(byUpdated));
+      for(const section of ['.dash-summary:not(.newest)','.newest']){
+        const node=$(section,updated.content);
+        if(node)$(section,page)?.replaceWith(node);
+      }
+    }
     const box = $('#quickList');
     if (box) box.innerHTML = quickListHTML(visibleTasks().slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5));
     bindQuickList();
@@ -436,7 +451,7 @@
   async function syncSaraAssignment(task){
     if(!task||!task.remote){if(task){task.syncState='pending_sara_assignment';save();}return false;}
     const op=task.saraAssignmentOperationId||(task.saraAssignmentOperationId=crypto.randomUUID());
-    try{const data=await v7Api(`/api/v1/tasks/${encodeURIComponent(task.id)}`,{method:'PATCH',headers:{'Idempotency-Key':`sara-assignment-${op}`},body:JSON.stringify({expectedRevision:Number(task.serverRevision)||0,status:'referred',responsibleAgent:'sara'})});const row=data.task||data;if(row.id&&row.id!==task.id)throw Error('server_task_id_mismatch');task.status=row.status||'referred';task.assigneeId=row.responsibleAgent||'sara';task.responsibleAgent=row.responsibleAgent||'sara';task.serverRevision=Number(row.revision??data.revision??task.serverRevision)||0;task.updatedAt=row.updatedAt||task.updatedAt;task.remote=true;task.syncState='synced';task.syncMessage='';task.history=mergeTaskHistory(task.history,row.history);save();return true;}catch(e){task.syncState='pending_sara_assignment';task.syncMessage=e?.data?.error||'server_unavailable';save();return false;}
+    try{const data=await v7Api(`/api/v1/tasks/${encodeURIComponent(task.id)}`,{method:'PATCH',headers:{'Idempotency-Key':`sara-assignment-${op}`},body:JSON.stringify({expectedRevision:Number(task.serverRevision)||0,status:'referred',responsibleAgent:'sara'})});const row=data.task||data;if(row.id&&row.id!==task.id)throw Error('server_task_id_mismatch');task.status=row.status||'referred';task.assigneeId=row.responsibleAgent||'sara';task.responsibleAgent=row.responsibleAgent||'sara';task.serverRevision=Number(row.revision??data.revision??task.serverRevision)||0;remoteTasks.revision=Math.max(remoteTasks.revision,data.revision||0);task.updatedAt=row.updatedAt||task.updatedAt;task.remote=true;task.syncState='synced';task.syncMessage='';task.history=mergeTaskHistory(task.history,row.history);save();return true;}catch(e){task.syncState='pending_sara_assignment';task.syncMessage=e?.data?.error||'server_unavailable';save();return false;}
   }
   const remoteTasks={revision:0,projectIds:new Set(),projectMap:{},projects:[],ready:false,syncing:false,syncSequence:0};
   function persistTaskOutbox(task) {
@@ -450,12 +465,19 @@
     const task = taskById(id); if (task) task.syncState = 'synced';
     save();
   }
+  function normalizeServerTask(row) {
+    return {...row, assigneeId:row.responsibleAgent||null, remote:true, sample:false,
+      serverRevision:row.revision, canonicalProjectId:row.projectId||null,
+      syncState:'synced',calendarDate:row.source==='calendar'?row.dueDate:null,
+      referredAt:row.referredAt||(row.status==='referred'?row.updatedAt:null),
+      history:Array.isArray(row.history)?row.history:[]};
+  }
   async function syncServerTasks(){
     if(remoteTasks.syncing)return;remoteTasks.syncing=true;const sequence=++remoteTasks.syncSequence;
     try{const[tasks,projects]=await Promise.all([v7Api('/api/v1/tasks'),v7Api('/api/v1/projects')]);if(sequence!==remoteTasks.syncSequence)return;const revision=Math.max(tasks.revision||0,projects.revision||0);if(revision<remoteTasks.revision)return;remoteTasks.revision=revision;remoteTasks.projects=projects.projects||[];remoteTasks.projectIds=new Set(remoteTasks.projects.map(p=>p.id));remoteTasks.projectMap=projects.projectAliases||{};remoteTasks.ready=true;
       const previous=new Map(S.tasks.map(t=>[t.id,t]));const remote=(tasks.tasks||[]).map(raw=>{const server=normalizeServerTask(raw),old=previous.get(server.id);previous.delete(server.id);if(!old)return server;const dirty=old.syncState&&old.syncState!=='synced',sr=Number(server.serverRevision)||0,lr=Number(old.serverRevision)||0,newer=sr>lr||(sr===lr&&Date.parse(server.updatedAt||0)>Date.parse(old.updatedAt||0));const merged=dirty?{...server,...old}:(newer?{...old,...server}:{...server,...old});merged.remote=true;merged.serverRevision=Math.max(sr,lr);merged.canonicalProjectId=server.canonicalProjectId;merged.serverReceipt=old.serverReceipt||server.serverReceipt||null;merged.history=mergeTaskHistory(server.history,old.history);if(!dirty){merged.syncState='synced';delete merged.syncMessage;delete merged.syncPayload;}return merged;});
       S.tasks=[...remote,...previous.values()];S.taskOutbox=Array.isArray(S.taskOutbox)?S.taskOutbox:[];const serverIds=new Set((tasks.tasks||[]).map(t=>t.id));S.taskOutbox=S.taskOutbox.filter(id=>{if(!serverIds.has(id))return true;const t=taskById(id);if(t&&t.syncState==='pending_sara_assignment')return true;if(t){t.remote=true;t.syncState='synced';delete t.syncPayload;}return false;});save();refreshQuick();refreshCharts();refreshLower();
-      for(const id of [...S.taskOutbox]){const t=taskById(id);if(t&&['pending','sync_error'].includes(t.syncState))await createSharedTask(t,t,0);}for(const t of S.tasks.filter(x=>x.syncState==='pending_sara_assignment'&&x.remote))await syncSaraAssignment(t);
+      for(const id of [...S.taskOutbox]){const t=taskById(id);if(t&&!t.remote&&['pending','sync_error','pending_sara_assignment'].includes(t.syncState))await createSharedTask(t,t,0);}for(const t of S.tasks.filter(x=>x.syncState==='pending_sara_assignment'&&x.remote))await syncSaraAssignment(t);
     }catch(_){if(sequence===remoteTasks.syncSequence)remoteTasks.ready=false;}finally{if(sequence===remoteTasks.syncSequence)remoteTasks.syncing=false;}
   }
   function reconcileTaskProject(localProjectId) {
@@ -473,7 +495,7 @@
     const canonicalProjectId = !localProjectId ? null : (remoteTasks.projectIds.has(localProjectId) ? localProjectId : remoteTasks.projectMap[localProjectId]);
     if (localProjectId && !canonicalProjectId) { localTask.syncState='needs-project-reconciliation'; localTask.syncMessage='شناسهٔ پروژه در رجیستری سرور تطبیق نشده است؛ هیچ رابطه‌ای حذف یا null نشده.'; persistTaskOutbox(localTask); reconcileTaskProject(localProjectId); return false; }
     localTask.syncOperationId = localTask.syncOperationId || crypto.randomUUID();
-    localTask.syncPayload = localTask.syncPayload || { id:localTask.id, title:input.title, projectId:canonicalProjectId, sourceProjectId:localProjectId && localProjectId!==canonicalProjectId ? localProjectId : null, kind:input.kind || 'task', category:input.category || 'general', priority:input.priority || 'normal', responsibleAgent:input.assigneeId || null, source:input.source, dueDate:input.dueDate || null, notes:input.notes || null, status:input.status || localTask.status || 'draft', attachments:[], expectedRevision:remoteTasks.revision };
+    localTask.syncPayload = localTask.syncPayload || { id:localTask.id, title:input.title, projectId:canonicalProjectId, sourceProjectId:localProjectId && localProjectId!==canonicalProjectId ? localProjectId : null, kind:input.kind || 'task', category:input.category || 'general', priority:input.priority || 'normal', responsibleAgent:input.assigneeId || null, source:input.source==='calendar'?'calendar':'quick_capture', dueDate:input.dueDate || null, notes:input.notes || null, status:input.status || localTask.status || 'draft', attachments:[], expectedRevision:remoteTasks.revision };
     persistTaskOutbox(localTask);
     try {
       const data = await v7Api('/api/v1/tasks', { method:'POST', headers:{'Idempotency-Key':'task-'+localTask.syncOperationId}, body:JSON.stringify(localTask.syncPayload) });
@@ -768,52 +790,220 @@
   function refreshLower() { const el = $('.lower'); if (el) { el.outerHTML = lowerHTML(); } }
 
   /* ------------------------------ module entry nav --------------------------- */
-  // Honest module map: "ready" routes exist and render real (if mostly local/demo) data;
-  // "soon" tiles are shown per spec ("include all principal module entry routes without
-  // fake connected indicators") but are intentionally inert — no module behind them exists yet.
   const MODULE_NAV = [
-    { id: 'sara', name: 'میز سارا', en: 'SARA', href: '#/sara', ready: true, note: 'گفتگو و صف بازبینی' },
-    { id: 'atlas', name: 'اطلس پروژه‌ها', en: 'ATLAS', href: '#/registry', ready: true, note: 'مدیریت کل پروژه‌ها و ایده‌ها' },
-    { id: 'tasks', name: 'تسک‌ها', en: 'TASKS', href: '#/tasks', ready: true, note: 'فهرست و پیگیری' },
-    { id: 'music', name: 'موسیقی و صدا', en: 'MUSIC', href: '#/specialty/music', ready: true, note: 'صفحهٔ تخصص (نه استودیوی کامل)' },
-    { id: 'film', name: 'استودیوی فیلم', en: 'FILM', href: null, ready: false, note: 'منبع ماژول هنوز در دسترس نیست' },
-    { id: 'prompts', name: 'Prompt Hub', en: 'PROMPTS', href: null, ready: false, note: 'به‌زودی' },
-    { id: 'tools', name: 'Tool Center', en: 'TOOLS', href: null, ready: false, note: 'به‌زودی' },
-    { id: 'command', name: 'میلاد کامند', en: 'COMMAND', href: null, ready: false, note: 'ویجت دسکتاپ متصل نیست' },
-    { id: 'usage', name: 'مصرف و اتصالات', en: 'USAGE', href: null, ready: false, note: 'به‌زودی' }
-  ];
-  function moduleNavHTML() {
-    return `<section class="modnav" aria-label="ورود به ماژول‌ها">
-      <div class="modnav__head"><h2>ماژول‌ها</h2><small>وضعیت واقعی هر ماژول؛ غیرفعال یعنی هنوز ساخته نشده، نه قطعی.</small></div>
-      <div class="modnav__grid">
-        ${MODULE_NAV.map((m) => m.ready
-          ? `<a class="modtile" href="${m.href}"><b>${esc(m.name)}</b><span class="en">${esc(m.en)}</span><small>${esc(m.note)}</small></a>`
-          : `<div class="modtile modtile--soon" aria-disabled="true" title="${esc(m.note)}"><b>${esc(m.name)}</b><span class="en">${esc(m.en)}</span><small>${esc(m.note)}</small></div>`
-        ).join('')}
-      </div>
-    </section>`;
+    ['sara','میز سارا','chats'],['registry','اطلس پروژه‌ها','folders'],['tasks','تسک‌ها','check-square'],
+    ['music','موسیقی و صدا','music-notes'],['film','استودیوی فیلم','film-strip'],['prompt-hub','پرامپت‌ها','sparkle'],
+    ['tools','ابزارها','faders'],['command','میلاد کامند','terminal-window'],['connections','اتصالات','broadcast'],
+    ['analysis','تحلیل نرم‌افزار','code'],['news','مرکز خبر','newspaper'],['toop','توپ','target'],['missions','مأموریت‌ها','lightning']
+  ].map(([id,name,icon])=>({id,name,icon,en:id.toUpperCase(),href:'#/'+id,ready:true}));
+  function moduleNavHTML(){
+    return `<section class="modnav" aria-label="فضاهای کاری"><div class="modnav__grid">${["sara","registry","music","command","film","prompt-hub","tools"].map(id=>MODULE_NAV.find(m=>m.id===id)).map(m=>`<a class="modtile" href="${m.href}"><i class="ph ph-${m.icon}" aria-hidden="true"></i><b>${m.name}</b><span class="en">${m.en}</span></a>`).join('')}</div></section>`;
   }
 
   /* -------------------------- landing + dashboard -------------------------- */
+  function studioHeadset(){
+    return `<svg class="studio-headphones" viewBox="0 0 140 145" aria-hidden="true">
+      <defs>
+        <linearGradient id="goldRim" x2=".85" y2=".55"><stop stop-color="#8a5934"/><stop offset=".17" stop-color="#fff3c1"/><stop offset=".4" stop-color="#bc7833"/><stop offset=".62" stop-color="#ffeaa0"/><stop offset=".76" stop-color="#96612e"/><stop offset="1" stop-color="#ffdb7d"/></linearGradient>
+        <radialGradient id="earPad" cx=".4" cy=".34" r=".65"><stop stop-color="#364550"/><stop offset=".52" stop-color="#101c25"/><stop offset=".88" stop-color="#02050a"/><stop offset="1" stop-color="#56616b"/></radialGradient>
+        <linearGradient id="headband"><stop stop-color="#0c1218"/><stop offset=".35" stop-color="#485562"/><stop offset=".73" stop-color="#06121c"/><stop offset="1" stop-color="#475260"/></linearGradient>
+      </defs>
+      <g transform="rotate(18 70 66)">
+        <path d="M18 94 C-3 -14 133 -23 122 91" fill="none" stroke="url(#goldRim)" stroke-width="16"/>
+        <path d="M18 94 C-3 -14 133 -23 122 91" fill="none" stroke="url(#headband)" stroke-width="12"/>
+        <path d="M21 68 C24 7 106 0 118 56" fill="none" stroke="#080f15" stroke-width="5"/>
+        <g transform="rotate(-17 29 102)">
+          <rect x="11" y="66" width="14" height="42" rx="7" fill="url(#goldRim)"/>
+          <ellipse cx="30" cy="100" rx="21" ry="32" fill="#0a1921" stroke="url(#goldRim)" stroke-width="3"/>
+          <ellipse cx="40" cy="100" rx="17" ry="31" fill="url(#earPad)"/>
+          <ellipse cx="44" cy="100" rx="8" ry="22" fill="#030609"/>
+        </g>
+        <g transform="rotate(15 108 96)">
+          <ellipse cx="97" cy="101" rx="24" ry="35" fill="url(#earPad)"/>
+          <rect x="113" y="56" width="12" height="43" rx="6" fill="url(#goldRim)"/>
+          <ellipse cx="112" cy="98" rx="21" ry="34" fill="url(#headband)" stroke="url(#goldRim)" stroke-width="4"/>
+          <ellipse cx="118" cy="97" rx="15" ry="28" fill="url(#earPad)" stroke="#ffc56a"/>
+          <path d="M111 80 Q102 99 110 112" fill="none" stroke="#fff2ac" stroke-opacity=".65"/>
+        </g>
+      </g></svg>`;
+  }
+  function lightThreads(phase=0){
+    const lines=Array.from({length:18},(_,i)=>{
+      const y=i*1.25+phase;
+      return `<path d="M-5 ${49-y} Q38 ${12+y} 77 37 T150 ${36-y} T245 ${26+y}"/>`;
+    });
+    return `<svg class="threads" aria-hidden="true" viewBox="0 0 230 60" preserveAspectRatio="none">${lines.join('')}</svg>`;
+  }
+  // The same distant terrain is seen through the mist and below the console.
+  // Cache a single deterministic off-screen landscape across route changes.
+  let mountainCache;
+  function paintLandscape(){
+    const canvases=$$('.horizon');
+    if(!canvases.length)return;
+    const w=1920,h=244;
+    if(!mountainCache){
+      const texture=document.createElement('canvas');
+      texture.width=w;texture.height=h;
+      const ctx=texture.getContext('2d');
+      if(!ctx)return;
+      const dawn=ctx.createRadialGradient(w/2,112,3,w/2,112,770);
+      ['#fff0c8','#f7a85d','#4b9dbe','#047089','#022439','#02121d'].forEach((c,i)=>dawn.addColorStop([0,.065,.22,.46,.74,1][i],c));
+      ctx.fillStyle=dawn;ctx.fillRect(0,0,w,h);
+      let seed=3813;
+      const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+      const heights=new Float32Array(2049);
+      function ridge(a,b,amp){
+        if(b-a<2)return;
+        const m=(a+b)>>1;
+        heights[m]=(heights[a]+heights[b])*.5+(rand()-.5)*amp;
+        ridge(a,m,amp*.685);ridge(m,b,amp*.685);
+      }
+      for(let j=0;j<9;j++){
+        ridge(0,2048,112+j*10);
+        const line=new Float32Array(w);
+        for(let x=0;x<w;x++){
+          const side=Math.abs(2*x/w-1);
+          line[x]=108+15*j-145*side**1.65+heights[x]-heights[960]+10*Math.sin(x*.019+j*12)+5*Math.cos(x*.033+j*1.5);
+        }
+        const fog=(9-j)/9;
+        for(let x=0;x<w;x++){
+          const y=line[x],lit=Math.max(0,Math.sign(960-x)*(line[Math.min(w-1,x+6)]-line[Math.max(0,x-6)]));
+          const rim=Math.min(14,lit*(.31+rand()*.45))+rand()*1.7;
+          const g=ctx.createLinearGradient(x,y,x,y+34+j*3);
+          g.addColorStop(0,`rgb(${6+fog*42+rim*3} ${27+fog*102+rim*4} ${38+fog*113+rim*4})`);
+          g.addColorStop(.38,`rgb(${2+fog*22} ${15+fog*73+rim} ${22+fog*94+rim})`);
+          g.addColorStop(1,'#02121b');
+          ctx.fillStyle=g;ctx.fillRect(x,Math.floor(y),1,h);
+        }
+      }
+      const light=ctx.createRadialGradient(960,110,1,960,110,320);
+      light.addColorStop(0,'#fff6dd');light.addColorStop(.21,'#ffd7a290');light.addColorStop(1,'#4697ac00');
+      ctx.fillStyle=light;ctx.fillRect(0,0,w,h);
+      mountainCache=texture;
+    }
+    for(const canvas of canvases){
+      canvas.width=w;canvas.height=h;
+      canvas.getContext('2d')?.drawImage(mountainCache,0,0);
+    }
+  }
+  function horizon(){return '<canvas class="horizon" aria-hidden="true"></canvas>'}
+  function tileArt(i){
+    const traces=[
+      Array.from({length:64},(_,k)=>{
+        const x=2*k,y=2+(1+Math.sin(k*2.7))*Math.exp(-((k-18)**2)/150)*15;
+        return `M${x} ${32-y}v${y*2}`;
+      }).join(''),
+      '', 'M0 56L9 16Q10 10 16 12L84 34Q88 36 85 43L80 60M16 23l10 10-13 3M30 37l16 5',
+      'M0 52L10 15Q11 10 16 12L35 18L41 27L75 38Q80 39 78 46L74 60M18 13L20 8Q21 4 25 6L46 13L52 22L85 33Q90 34 88 41L83 60',
+      ''
+    ];
+    return traces[i]?`<svg class="threads etching" viewBox="0 0 230 60" aria-hidden="true" preserveAspectRatio="none"><path d="${traces[i]}"/></svg>`:lightThreads(i*3);
+  }
+  function activityGraph(tasks){
+    const now=Date.now(),bins=Array(30).fill(0);
+    for(const t of tasks){
+      const age=Math.floor((now-Date.parse(t.createdAt))/86400000);
+      if(age>=0&&age<30)bins[29-age]++;
+    }
+    for(let i=1;i<bins.length;i++)bins[i]+=bins[i-1];
+    const total=bins[29],max=Math.max(1,total);
+    const pts=bins.map((value,i)=>`${(290*i/29)},${68-value/max*60}`).join(' ');
+    return `<a href="#/tasks" class="activity-chart"><span>روند تجمعی تسک‌ها · ۳۰ روز</span><b>${fa(total)}</b>
+      <svg aria-hidden="true" viewBox="-3 0 296 74" preserveAspectRatio="none">
+        <defs><linearGradient id="sparkArea" x2="0" y2="1"><stop stop-color="#18fdb3" stop-opacity=".55"/><stop offset="1" stop-color="#07fdb6" stop-opacity="0"/></linearGradient></defs>
+        <path d="M0 68 H290 M0 38 H290 M0 8 H290" stroke="#9ac9de30" stroke-dasharray="2 5"/>
+        <polygon points="0,70 ${pts} 290,70" fill="url(#sparkArea)"/>
+        <polyline fill="none" stroke="#53ffc2" stroke-width="2" points="${pts}"/>
+        <circle cx="290" cy="${68-bins[29]/max*60}" r="3" fill="#ffdc82"/>
+      </svg></a>`;
+  }
+  function summaryDials(){
+    const projects=visibleProjects(),tasks=visibleTasks(),done=tasks.filter(x=>x.status==='done').length;
+    const values=[['registry','پروژه‌ها',projects.length],['tasks','کل تسک‌ها',tasks.length],['tasks','تکمیل تسک‌ها',tasks.length?Math.round(done*100/tasks.length):null]];
+    return `<div class="summary-dials">${values.map(([route,label,value],i)=>`<a href="#/${route}"><b>${value==null?'—':fa(value)+(i===2?'٪':'')}</b><span>${label}</span></a>`).join('')}</div>`;
+  }
   function homeHTML() {
     return `<div class="landing-page">
-      <nav class="home-quick-nav" aria-label="دسترسی سریع"><a href="#/dashboard">داشبورد</a><a href="#/sara">سارا</a><a href="#/news">خبرها</a><a href="#/music">موسیقی</a><a href="#/film">فیلم</a></nav>
-      <header class="landing-title" aria-labelledby="landingTitle"><div class="landing-title__brand"><img src="${window.__PORTAL_PUBLIC_DEMO__ ? 'assets/public-demo/portal-mark.svg' : 'assets/brand/logo-256.png'}" alt="" width="64" height="64"><div><span class="landing-kicker">${window.__PORTAL_PUBLIC_DEMO__ ? 'PORTAL V7 · PUBLIC DEMO' : 'MILAD AI TEAM'}</span><h2 id="landingTitle">تیم هوش مصنوعی میلاد</h2><p>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی خواندنی با داده‌های ساختگی' : 'مرکز فرماندهی برای ساخت، تحلیل و مدیریت پروژه‌ها'}</p></div></div><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد ${ICON.chev}</a></header>
-      <section class="hero" aria-label="صحنهٔ فرماندهی تیم"><div class="stage-wrap" id="stageWrap"><div class="stage" id="stage">${stageHTML()}</div></div></section>
+      <nav class="home-quick-nav" aria-label="دسترسی سریع"><a href="#/dashboard">داشبورد</a><a href="#/sara">سارا</a><a href="#/news"><i class="ph ph-newspaper"></i> خبرها</a><a href="#/music">موسیقی</a><a href="#/film"><i class="ph ph-film-strip"></i> فیلم</a></nav>
+      <section class="constellation" aria-label="تیم میلاد">
+        <div class="ridge-mist">${horizon()}</div><div class="luna"></div><i class="meteor" aria-hidden="true"></i>
+        <div class="team-brand"><img src="${window.__PORTAL_PUBLIC_DEMO__?'assets/public-demo/portal-mark.svg':'assets/brand/logo-256.png'}" alt="">${window.__PORTAL_PUBLIC_DEMO__?'PORTAL V7':'MILAD AI TEAM'}</div>
+        <div class="portraits">${[7,1,3,8,9].map(n=>`<a href="#/${n===3?'sara':'specialty/'+SPECIALTIES.find(x=>x.girl===String(n).padStart(2,'0'))?.id}" aria-label="${n===3?'سارا':esc(SPECIALTIES.find(x=>x.girl===String(n).padStart(2,'0'))?.name)}">${window.__PORTAL_PUBLIC_DEMO__?'<i class="ph ph-sparkle"></i>':`<img alt="" src="assets/${n===3?'media/sara':'girls/0'+n}.webp">`}</a>`).join('')}</div>
+      <header class="landing-title" aria-labelledby="landingTitle"><div class="landing-title__brand"><img src="${window.__PORTAL_PUBLIC_DEMO__ ? 'assets/public-demo/portal-mark.svg' : 'assets/brand/logo-256.png'}" alt="" width="64" height="64"><div><span class="landing-kicker">${window.__PORTAL_PUBLIC_DEMO__ ? 'PORTAL V7 · PUBLIC DEMO' : 'MILAD AI TEAM'}</span><h2 id="landingTitle">تیم <em>هوش مصنوعی</em> میلاد</h2><p>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی خواندنی با داده‌های ساختگی' : 'مرکز فرماندهی برای ساخت، تحلیل و مدیریت پروژه‌ها'}</p></div></div><div class="landing-actions"><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد <i class="ph ph-squares-four"></i></a>${window.__PORTAL_PUBLIC_DEMO__?'':`<a class="panel-launch" href="#/independent-panel"><span class="ph ph-sparkle" aria-hidden="true"></span><span>پنل مستقل <small dir="ltr">Google AI Studio</small></span><i class="ph ph-arrow-up-left" aria-hidden="true"></i></a>`}<a class="team-jump" href="#stageWrap">آشنایی با تیم <i class="ph ph-caret-down"></i></a></div></header>
+      </section>
+
       <section class="landing-strip" aria-label="ورود مستقیم به ابزارها">
-        <a href="#/sara"><span class="landing-tile__icon" aria-hidden="true">S</span><b>سارا لایو</b><small>دستیار تعاملی</small></a>
-        <a href="#/registry"><span class="landing-tile__icon" aria-hidden="true">▱</span><b>اطلس پروژه‌ها</b><small>رکورد مادر و پیگیری</small></a>
-        <a href="#/command"><span class="landing-tile__icon" aria-hidden="true">⌘</span><b>میلاد کامند</b><small>پل به میزکار موجود</small></a>
+        <a href="#/sara"><span class="landing-tile__icon" aria-hidden="true">S</span><b>میز سارا</b><small>درخواست‌ها و پیگیری</small></a>
         <a href="#/music"><span class="landing-tile__icon" aria-hidden="true">♫</span><b>استودیوی موسیقی</b><small>کتابخانه و پروژه‌ها</small></a>
-        <a href="#/news"><span class="landing-tile__icon" aria-hidden="true">N</span><b>مرکز خبرها</b><small>۱۵ دستهٔ قابل‌پیگیری</small></a>
-        <a href="#/film"><span class="landing-tile__icon" aria-hidden="true">▻</span><b>استودیوی فیلم</b><small>طرح و تولید ویدئو</small></a>
+        <a href="#/command"><span class="landing-tile__icon" aria-hidden="true">⌘</span><b>میلاد کامند</b><small>پل به میزکار موجود</small></a>
+        <a href="#/registry"><span class="landing-tile__icon" aria-hidden="true">▱</span><b>اطلس پروژه‌ها</b><small>رکورد مادر و پیگیری</small></a>
         <a href="#/prompt-hub"><span class="landing-tile__icon" aria-hidden="true">◇</span><b>Prompt Hub</b><small>کتابخانهٔ پرامپت‌ها</small></a>
       </section>
-      <section class="home-status" aria-label="وضعیت این محیط"><span><i></i>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی عمومی · فقط دادهٔ ساختگی' : 'فضای خصوصی · دادهٔ این مرورگر'}</span><span><i></i>اتصال provider خاموش</span><span><i></i>۹ کارت تخصصی در صحنه</span></section>
+      <section class="team-overview"><a href="#/dashboard" class="dash-gold"><i class="ph ph-squares-four"></i> ورود به داشبورد</a><div><b>دسترسی یکپارچه به ابزارها</b><small>پروژه‌ها، تسک‌ها و فعالیت‌های اخیر</small></div>${summaryDials()}${activityGraph(visibleTasks())}</section>
+      <div class="skyline">${horizon()}</div>
+      ${window.__PORTAL_PUBLIC_DEMO__?'':'<a class="sticker-launch" href="#/independent-panel?view=stickers"><i class="ph ph-note-pencil"></i> استیکرهای روزانه <span>↖</span></a>'}
+      <section class="hero" aria-label="صحنهٔ فرماندهی تیم"><div class="stage-wrap" id="stageWrap"><div class="stage" id="stage">${stageHTML()}</div></div></section>
+      <section class="home-status" aria-label="وضعیت این محیط"><span><i></i>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی عمومی · فقط دادهٔ ساختگی' : 'فضای خصوصی · دادهٔ این مرورگر'}</span><span><i></i><a href="#/connections">وضعیت اتصال‌ها</a></span><span><i></i>۹ دستهٔ پروژه</span></section>
     </div>`;
   }
+  function productionHTML(){
+    const modules=[
+      ['video','ویدئو','تولید و تدوین','M7 10Q7 6 11 6H49Q53 6 53 10V30Q53 34 49 34H11Q7 34 7 30ZM26 13L37 20L26 27Z'],
+      ['storyboard','استوری‌بورد','طراحی صحنه',[2,22,42].map(x=>`M${x} 7h16v26h-16Z`).join('')],
+      ['timeline','تایم‌لاین','چیدمان و ریتم','M5 10H36M42 10H56M5 20H18M24 20H52M5 30H43M49 30H56M21 7V33'],
+      ['subtitles','زیرنویس','متن و زمان‌بندی','M7 10Q7 6 11 6H49Q53 6 53 10V30Q53 34 49 34H11Q7 34 7 30ZM28 16A5 5 0 1 0 28 24M40 16A5 5 0 1 0 40 24'],
+      ['fa_dubbing','دوبلهٔ فارسی','صدا و گفتار'],
+      ['suno_music','موسیقی سونو','آهنگ و تنظیم'],
+      ['handoff','کامند','تحویل پروژه','M6 6H54V34H6ZM15 14L21 20L15 26M26 26H38']
+    ];
+    const tile=([key,title,caption,art],i,lane)=>{
+      const path=art||Array.from({length:18},(_,k)=>{
+        const h=2+Math.sin(k/17*Math.PI)*Math.abs(Math.cos(k*.87+i))*15;
+        return `M${4+3*k} ${20-h}v${h*2}`;
+      }).join('');
+      return `<a href="#/${i===5?'music':i===6?'command':'film'}?lane=${lane}&module=${key}">
+        <svg viewBox="0 0 60 40" aria-hidden="true"><path d="${path}"/></svg>
+        <b>${title}</b><span>${caption}</span></a>`;
+    };
+    return `<section class="production" id="production">${['gpt','gemini'].map(l=>`<h3>${l==='gemini'?'پنل‌های جمینای':'پنل‌های GPT'}</h3><div>${modules.map((m,i)=>tile(m,i,l)).join('')}</div>`).join('')}<small>ویرایش محلی · اتصال به خروجی Google AI Studio در انتظار بررسی</small></section>`;
+  }
+  function executiveHTML(projects){
+    const cards=SPECIALTIES.filter(sp=>sp.stage);
+    return `<section class="affairs" aria-labelledby="affairsTitle">
+      <h2 id="affairsTitle">امور اجرایی</h2><div class="affairs-grid">
+      ${cards.map(sp=>{
+        const group=projects.filter(p=>p.specialtyId===sp.id).sort(byUpdated);
+        const title=esc(sp.name);
+        return `<article style="--accent:${sp.accent}">
+          <a class="affairs-link" href="#/specialty/${sp.id}" aria-label="${title}"><b>${title}</b><small>${fa(group.length)} پروژه</small></a>
+          ${[0,1,2].map(n=>{
+            const p=group[n];
+            if(!p)return '<div aria-hidden="true" class="affairs-blank"></div>';
+            return `<button type="button" class="affairs-row" data-folder="${esc(p.id)}" aria-label="${esc(p.title)}"><span dir="auto">${esc(p.title)}</span>${rail(p.manualProgress??p.progress)}</button>`;
+          }).join('')}
+        </article>`;
+      }).join('')}</div></section>`;
+  }
+  function dashboardStats(projects){
+    const tasks=visibleTasks(),done=tasks.filter(t=>t.status==='done').length;
+    const rows=(list,type)=>list.slice(0,3).map(p=>`<a href="${type==='task'?'#/tasks?focus='+encodeURIComponent(p.id):projectHref(p)}"><span>${esc(p.title)}</span>${type==='task'?esc(TASK_STATUS[p.status]?.name||p.status):rail(p.manualProgress??p.progress)}</a>`).join('')||'<small>هنوز موردی ثبت نشده</small>';
+    return `<section class="dash-summary">
+    <article class="completion-card"><a href="#charts">وضعیت تسک‌ها</a><div class="meter-ring" style="--pct:${tasks.length?done*100/tasks.length:0}%">${fa(done)} از ${fa(tasks.length)}</div><small>تکمیل شده</small></article>
+    <article class="trend-card">${activityGraph(tasks)}</article>
+    <article class="dial-card">${summaryDials()}</article>
+    </section><section class="dash-summary newest">
+    <article><a href="#/registry">پروژه‌های اخیر</a>${rows(projects)}</article>
+    <article><a href="#/tasks">آخرین تسک‌ها</a>${rows(tasks.slice().sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)),'task')}</article>
+    <article><a href="#/music">آخرین آثار موسیقی</a>${rows(projects.filter(p=>p.kind==='music'))}</article>
+    </section>`;
+  }
   function dashboardHTML() {
-    return `<div class="dashboard-page"><div class="pagebar dashboard-page__bar"><div class="crumbs"><a href="#/">${ICON.home} خانه</a><span>/</span><b>داشبورد اصلی</b></div><div class="pagebar__actions"><a class="btn btn--small btn--ghost" href="#/">${ICON.back} صفحهٔ سینمایی</a></div></div>${noticeHTML()}${dashboardToolsHTML()}${moduleNavHTML()}${quickHTML()}${chartsHTML()}${projectsSectionHTML()}${lowerHTML()}</div>`;
+    const projects=visibleProjects().slice().sort(byUpdated);
+    return `<div class="dashboard-page"><div class="dashboard-caption"><a href="#/">${ICON.home} خانه</a>${noticeHTML()}</div>${moduleNavHTML()}
+    <div class="desk-grid">${dashboardToolsHTML()}${quickHTML()}
+    ${dashboardStats(projects)}</div>
+    <details class="production-wrap"><summary>پنل‌های تولید · GPT و جمینای</summary>${productionHTML()}</details>
+    ${chartsHTML()}${executiveHTML(projects)}${projectsSectionHTML()}${lowerHTML()}</div>`;
   }
   function noticeHTML() {
     const n = S.projects.filter((p) => p.sample).length + S.tasks.filter((t) => t.sample).length;
@@ -831,6 +1021,21 @@
     const app = $('#app');
     app.innerHTML = dashboardHTML();
     document.body.className = 'route-dashboard' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
+    $('.desk-grid').after($('.dash-summary.newest'));
+    const form=$('#quickForm');
+    const more=document.createElement('details');
+    more.className='capture-more';more.innerHTML='<summary>تخصص، موعد و پیوست</summary>';
+    for(const id of ['qSpec','qDueDate','qAttachments'])more.append($('#'+id).closest('.field'));
+    const saveBtn=$('[type=submit]',form);
+    saveBtn.before(more);
+    const choices=document.createElement('details');
+    choices.className='choose-owner';
+    choices.innerHTML='<summary></summary>';
+    const group=$('#qAssignees');
+    choices.append(group);saveBtn.before(choices);
+    const label=()=>$('summary',choices).textContent='مسئول · '+(aiOf(quick.ai)?.name||'بدون مسئول');
+    label();
+    group.addEventListener('click',e=>{if(e.target.closest('[data-ai]'))queueMicrotask(()=>{label();choices.open=false;$('summary',choices).focus()})});
     bindDashboardTools(); bindQuickForm(); bindNotes(); bindCharts(); bindRange(); syncServerTasks();
     $$('[data-sample]').forEach((b) => b.addEventListener('click', () => {
       const a = b.dataset.sample;
@@ -891,7 +1096,7 @@
         </div>
       </section>
       ${toolbarHTML()}
-      <div class="ptable" id="ptable"></div>
+      <button id="layoutSwitch" class="btn btn--ghost btn--small" type="button">نمای پوشه‌ها</button><div class="ptable" id="ptable"></div>
       <div class="pager" id="pager"></div>
     </div>`;
   }
@@ -914,6 +1119,15 @@
     const slice = list.slice((ui.page - 1) * per, ui.page * per);
     const box = $('#ptable');
     if (!box) return;
+    const layout=$('#layoutSwitch');
+    if(layout){
+      layout.onclick=()=>{ui.folderGrid=!ui.folderGrid;paintTable()};
+      if(ui.open)ui.folderGrid=false;
+      else if(ui.folderGrid==null)ui.folderGrid=true;
+      layout.setAttribute('aria-pressed',String(!!ui.folderGrid));
+      layout.textContent=ui.folderGrid?'نمای فهرست':'نمای پوشه‌ها';
+    }
+    box.classList.toggle('folder-grid',!!ui.folderGrid&&slice.length>0);
     box.innerHTML = slice.length ? slice.map((p) => `<article class="pcard" data-id="${p.id}">
       <div class="pcard__row" role="button" tabindex="0" aria-expanded="false">
         <div class="pcard__title"><b>${esc(p.title)}</b>${p.sample ? '<span class="chip chip--sample">نمایشی</span>' : ''}</div>
@@ -937,6 +1151,12 @@
       row.addEventListener('click', toggle);
       row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
     });
+    if(ui.folderGrid&&slice.length){
+      box.replaceChildren(...slice.map(p=>{
+        const el=document.createElement('article');
+        el.className='panel registry-card';folders.mount(el,p);return el;
+      }));
+    }
     if (ui.open) {
       const card = box.querySelector(`.pcard[data-id="${CSS.escape(ui.open)}"]`);
       if (card) openCard(card);
@@ -956,7 +1176,7 @@
   }
   function cardPanelHTML(p) {
     if (!p) return '<div class="empty">پروژه پیدا نشد.</div>';
-    return `<div class="pcard__grid">
+    return `<button class="btn btn--solid" data-folder="${esc(p.id)}">تاریخچه و تسک‌های پوشه</button><div class="pcard__grid">
       <div class="shot" data-shot="${p.id}">
         ${p.screenshot ? `<img alt="تصویر وضعیت ${esc(p.title)}" data-shotimg="${p.id}">` : `<div class="shot__empty"><b>تصویر وضعیت</b>برای بارگذاری کلیک کن یا فایل را رها کن.<br><small>PNG/JPEG/WebP · حداکثر ۲ مگابایت</small></div>`}
         <input type="file" accept="image/png,image/jpeg,image/webp" data-shotup="${p.id}" aria-label="بارگذاری تصویر ${esc(p.title)}">
@@ -1072,7 +1292,7 @@
           <section class="panel">
             <div class="panel__head"><h3><i></i>همهٔ پروژه‌ها</h3><span class="chip">${fa(all.length)} رکورد</span></div>
             ${toolbarHTML()}
-            <div class="ptable" id="ptable"></div>
+            <button id="layoutSwitch" class="btn btn--ghost btn--small" type="button">نمای پوشه‌ها</button><div class="ptable" id="ptable"></div>
             <div class="pager" id="pager"></div>
           </section>
         </div>
@@ -1092,9 +1312,14 @@
   function bindQueue() {
     $$('[data-tstatus]').forEach((b) => b.addEventListener('click', () => setTaskStatus(b.dataset.id, b.dataset.tstatus)));
   }
-  function setTaskStatus(id, status) {
+  async function setTaskStatus(id, status) {
     const t = taskById(id);
     if (!t || !TASK_STATUS[status]) return;
+    if(t.remote){
+      try{await folders.status(t,status);render();toast('وضعیت مشترک تسک به‌روز شد.')}
+      catch(e){toast(e.message,'warn')}
+      return;
+    }
     const at = new Date().toISOString();
     t.status = status; t.updatedAt = at;
     if (!t.referredAt) t.referredAt = at;
@@ -1112,7 +1337,8 @@
 
   /* --------------------------------- tasks --------------------------------- */
   function tasksHTML() {
-    const tasks = visibleTasks().slice().sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+    const filterAgent=new URLSearchParams(location.hash.split('?')[1]||'').get('agent');
+    const tasks = visibleTasks().filter(t=>!filterAgent||t.assigneeId===filterAgent||t.watchers?.includes(filterAgent)).sort((a,b)=> new Date(b.updatedAt)-new Date(a.updatedAt));
     const st = ui.status || 'all';
     const list = st === 'all' ? tasks : tasks.filter((t) => t.status === st);
     return `<div class="page">
@@ -1121,7 +1347,7 @@
         <div><h1>تسک‌ها و ارجاع‌ها</h1><div class="en">TASKS · REFERRALS · DELIVERY</div><p>چرخهٔ کامل: پیش‌نویس ← در صف سارا ← پذیرفته/واگذارشده ← در حال اجرا ← انجام‌شده یا بایگانی. ارجاع، اجرای بیرونی نیست.</p>
         <div class="spec-stats">${Object.entries(TASK_STATUS).map(([k, v]) => `<div class="stat"><b>${fa(tasks.filter((t) => t.status === k).length)}</b><small>${esc(v.name)}</small></div>`).join('')}</div></div>
       </div>
-      <div class="toolbar"><div class="field field--search"><label for="tf">جست‌وجو</label><input class="input" id="tf" placeholder="عنوان تسک…"></div>
+      <div class="toolbar"><label>صف مسئول<select id="agentInbox" class="select"><option value="">همه</option>${[...ASSIGNEES,{id:'sara',name:'سارا'},{id:'codex',name:'Codex'},{id:'work',name:'Work'}].map(a=>`<option value="${a.id}" ${a.id===filterAgent?'selected':''}>${a.name}</option>`).join('')}</select></label><div class="field field--search"><label for="tf">جست‌وجو</label><input class="input" id="tf" placeholder="عنوان تسک…"></div>
         <div class="field"><label for="ts">وضعیت</label><select class="select" id="ts"><option value="all">همه</option>${Object.entries(TASK_STATUS).map(([k, v]) => `<option value="${k}" ${st === k ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
         <div class="toolbar__count">${fa(list.length)} تسک</div></div>
       <div class="tasklist" id="tasklist">${taskRowsHTML(list)}</div>
@@ -1129,10 +1355,10 @@
   }
   function taskRowsHTML(list) {
     if (!list.length) return '<div class="empty"><b>بدون تسک</b>با این فیلتر تسکی نیست.</div>';
-    return list.map((t) => `<div class="taskrow" id="task-${t.id}"><div><b>${esc(t.title)}</b><small>${aiChip(t.assigneeId)} · ${priorityChip(t.priority)} · ${t.specialtyId ? esc(specOf(t.specialtyId).name) : 'بدون تخصص'} · ${relTime(t.updatedAt)}${t.sample ? ' · نمایشی' : ''}</small></div>
+    return list.map((t) => `<div class="taskrow" id="task-${t.id}"><div><b>${esc(t.title)}</b><small>${aiChip(t.assigneeId)} · ${priorityChip(t.priority)} · ${t.specialtyId ? esc(specOf(t.specialtyId).name) : 'بدون تخصص'} · ${relTime(t.updatedAt)}${t.sample ? ' · نمایشی' : ''}</small>${folders?.library?.reports(t)||""}</div>
       ${statusChip(t.status)}
       <span class="chip">${t.completedAt ? 'تحویل ' + relTime(t.completedAt) : t.referredAt ? 'ارجاع ' + relTime(t.referredAt) : 'ثبت ' + relTime(t.createdAt)}</span>
-      <div class="taskrow__actions">${taskActions(t)}</div></div>`).join('');
+      <div class="taskrow__actions">${t.catalogId?`<a class="btn btn--small" href="#/prompt-hub?item=${encodeURIComponent(t.catalogId)}">پروندهٔ کتابخانه</a>`:''}${taskActions(t)}</div></div>`).join('');
   }
   function taskActions(t) {
     const b = (s, label, cls = '') => `<button class="btn btn--small ${cls}" type="button" data-tstatus="${s}" data-id="${t.id}">${label}</button>`;
@@ -1148,6 +1374,7 @@
     $('#app').innerHTML = tasksHTML();
     document.body.className = 'route-tasks' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
     bindQueue(); bindQuickList();
+    $('#agentInbox').onchange=e=>{location.hash='#/tasks?agent='+encodeURIComponent(e.target.value)};
     const s = $('#ts'); s && s.addEventListener('change', (e) => { ui.status = e.target.value === 'all' ? '' : e.target.value; renderTasks(); });
     const f = $('#tf'); f && f.addEventListener('input', () => {
       const q = f.value.trim().toLowerCase();
@@ -1388,7 +1615,7 @@
     document.body.classList.toggle('reduced', !S.settings.motion);
     const n = $('#nightToggle'), ns = $('#nightState');
     if (n) { n.setAttribute('aria-checked', String(!!S.settings.night)); }
-    if (ns) ns.textContent = S.settings.night ? 'OPT OUT' : 'OPT IN';
+    if (ns) ns.textContent = S.settings.night ? 'روشن' : 'خاموش';
     const mt = $('#motionToggle'), ms = $('#motionState');
     if (mt) mt.setAttribute('aria-pressed', String(!!S.settings.motion));
     if (ms) ms.textContent = S.settings.motion ? 'روشن' : 'کم';
@@ -1493,7 +1720,7 @@ function registryCard(p) {
   return `<article class="panel registry-card" style="padding:14px;min-width:0;display:grid;gap:10px;overflow-wrap:anywhere">
     <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><small>${esc(p.sourceAgent||aiOf(p.assigneeId)?.name||'بدون منبع ایجنت')} · ${esc(specOf(p.specialtyId).name)}</small><h3 style="font-size:15px;margin-top:5px"><a href="${projectHref(p)}">${esc(p.title)}</a></h3></div>${statusChip(p.status)}</div>
     ${p.screenshot?`<img data-shotimg="${esc(p.id)}" alt="آخرین تصویر محلی" style="width:100%;height:90px;object-fit:contain;background:#10121b;border-radius:8px">`:cover?`<div><button type="button" class="btn btn--ghost btn--small" data-registry-cover="${esc(cover)}">نمایش کاور</button></div>`:''}
-    <div><div style="display:flex;justify-content:space-between"><small>پیشرفت</small><b>${known?fa(p.progress)+'٪':'نامشخص'}</b></div><div role="progressbar" aria-label="پیشرفت" ${known?`aria-valuenow="${p.progress}" aria-valuemin="0" aria-valuemax="100"`:'aria-valuetext="نامشخص"'} style="height:5px;background:#283044;border-radius:20px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${known?p.progress:0}%;background:${status.color};border-radius:20px"></div></div></div>
+    <div><div style="display:flex;justify-content:space-between"><small>پیشرفت</small><b>${known?fa(p.progress)+'٪':'نامشخص'}</b></div>${rail(known?p.progress:null)}</div>
     <div style="font-size:11px;color:var(--muted-2)">ثبت اولیه: ${displayDate(created)} · ${ago}<br>آخرین شاهد: ${displayDate(p.updatedAt||p.latestUpdate)}</div>
     <div style="font-size:12px;line-height:1.9;white-space:pre-wrap">${esc(p.notes||'گزارش وضعیت ثبت نشده')}</div>
     ${p.nextAction?`<div style="font-size:11px"><b>قدم بعد:</b> ${esc(p.nextAction)}</div>`:''}
@@ -1527,8 +1754,9 @@ function renderRegistry(selectedAgent = '') {
     $('#rgcount').textContent=fa(list.length)+' مورد';
     $('#rgcards').innerHTML=list.length?list.map(registryCard).join(''):'<p class="empty">موردی پیدا نشد.</p>';
     $$('#rgcards .registry-card').forEach((card,index)=>{const project=list[index];if(project?.specialtyId!=='music'||project?.kind!=='music')return;const actions=card.lastElementChild;if(!actions)return;const button=document.createElement('button');button.type='button';button.className='btn btn--small btn--solid';button.textContent='New Cover';button.addEventListener('click',()=>window.PortalCoverArtLab?.open(project.id));actions.prepend(button);});
+    $$('#rgcards .registry-card').forEach((el,i)=>folders.mount(el,list[i]));
     list.filter(p=>p.screenshot).forEach(p=>loadShot(p.id));
-    $('[data-registry-cover]').forEach(btn=>btn.addEventListener('click',()=>{const url=registrySafeUrl(btn.dataset.registryCover);if(!url)return;const img=document.createElement('img');img.alt='کاور ثبت‌شده';img.referrerPolicy='no-referrer';img.style.cssText='width:100%;height:90px;object-fit:contain;background:#10121b;border-radius:8px';img.src=url;btn.replaceWith(img);},{once:true}));
+    $$('[data-registry-cover]').forEach(btn=>btn.addEventListener('click',()=>{const url=registrySafeUrl(btn.dataset.registryCover);if(!url)return;const img=document.createElement('img');img.alt='کاور ثبت‌شده';img.referrerPolicy='no-referrer';img.style.cssText='width:100%;height:90px;object-fit:contain;background:#10121b;border-radius:8px';img.src=url;btn.replaceWith(img);},{once:true}));
   };
   if(selectedAgent&&[...$('#rga').options].some(o=>o.value===selectedAgent))$('#rga').value=selectedAgent;
   $('#rgq').addEventListener('input',paint);['#rga','#rgs','#rgt'].forEach(id=>$(id).addEventListener('change',paint));
@@ -1566,7 +1794,7 @@ function renderRegistry(selectedAgent = '') {
   function v7Nav(active) { $$('[data-v7-nav]').forEach(a => a.classList.toggle('is-active', a.dataset.v7Nav === active)); }
   function v7Shell(title, kicker, desc, content, active, state='LOCAL / VERIFIED') {
     v7Nav(active); document.body.className = 'route-v7 ' + (S.settings.night ? 'night':'') + (!S.settings.motion?'reduced':'');
-    $('#app').innerHTML = `<div class="v7-surface"><div class="v7-pagebar"><a class="btn btn--small btn--ghost" href="javascript:history.back()">${ICON.back} بازگشت</a><a class="btn btn--small btn--solid" href="#/dashboard">${ICON.home} داشبورد</a></div><section class="v7-hero"><div><div class="v7-kicker">${esc(kicker)}</div><h2>${esc(title)}</h2><p>${esc(desc)}</p></div><span class="v7-state"><i class="v7-dot"></i>${esc(state)}</span></section>${content}</div>`;
+    $('#app').innerHTML = `<div class="v7-surface"><div class="v7-pagebar"><a class="btn btn--small btn--ghost" href="javascript:history.back()">${ICON.back} بازگشت</a><a class="btn btn--small btn--solid" href="#/dashboard">${ICON.home} داشبورد</a></div><section class="v7-hero"><div><div class="v7-kicker">${esc(kicker)}</div><h2>${esc(title)}</h2><p>${esc(desc)}</p></div>${state?`<span class="v7-state"><i class="v7-dot"></i>${esc(state)}</span>`:''}</section>${content}</div>`;
     if (active === 'music') {
       const projects = S.projects.filter(p => p.specialtyId === 'music' && p.kind === 'music' && (window.__PORTAL_PUBLIC_DEMO__ === true || !p.sample)).sort(byUpdated).slice(0,20);
       const host = $('.v7-surface');
@@ -1620,11 +1848,19 @@ function renderRegistry(selectedAgent = '') {
     v7Api('/api/v1/health').then(h=>{status.textContent=`backend متصل است · revision ${fa(h.revision)} · emergency stop: ${h.emergencyStop?'فعال':'خاموش'}`; return v7Api('/api/v1/missions');}).then(data=>{const st=v7State();st.serverRevision=data.revision;st.serverMissions=data.missions;saveV7(st);}).catch(()=>{status.textContent='backend در دسترس نیست؛ این فرم بدون receipt سرور ثبت نمی‌کند.';});
     $('#v7MissionForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target),files=[...(f.get('attachments')?.files||[])].map(x=>({name:x.name,size:x.size,type:x.type}));const title=String(f.get('title')).trim();const deliverables=f.getAll('deliverables');const urls=String(f.get('referenceUrls')||'').split(/[\s,]+/).map(x=>x.trim()).filter(Boolean).slice(0,20);const prompt=`Role: ${f.get('destinationAgent')}. Objective: ${title}. Workflow: ${f.get('workflow')}. Deliverables: ${deliverables.join(', ')||'result_report'}. Constraints: prepare only unless explicitly authorized.`;const payload={title,projectId:f.get('projectId')||null,destinationAgent:f.get('destinationAgent'),skill:f.get('skill'),workflow:f.get('workflow'),deliverables,attachments:files,referenceUrls:urls,engineeringPrompt:prompt,expectedRevision:v7State().serverRevision||0};result.textContent='در حال ساخت receipt سرور…';try{const data=await v7Api('/api/v1/missions',{method:'POST',headers:{'Idempotency-Key':'mission-'+crypto.randomUUID()},body:JSON.stringify(payload)});const st=v7State();st.serverRevision=data.revision;st.missions.push({id:data.mission.id,title:data.mission.title,mode:data.mission.workflow,status:data.mission.status,at:jdate(Date.now()),receiptId:data.receipt.id});saveV7(st);result.textContent=`ثبت شد: ${data.mission.id} · receipt ${data.receipt.id} · اجرای بیرونی انجام نشده است.`;$('#v7MissionList').innerHTML=missionRows();toast('مأموریت روی backend persistent ثبت شد.','ok');}catch(err){result.textContent=`ثبت متوقف شد: ${err.data?.error||err.message}`;toast('مأموریت روی سرور ثبت نشد.','warn');}});
     $('#v7CreateProject').addEventListener('click',async()=>{try{const data=await v7Api('/api/v1/projects',{method:'POST',headers:{'Idempotency-Key':'project-'+crypto.randomUUID()},body:JSON.stringify({title:'Synthetic V7 Vertical Slice',kind:'integration-test',specialtyId:'tech',status:'idea',expectedRevision:v7State().serverRevision||0})});const st=v7State();st.serverRevision=data.revision;saveV7(st);toast(`پروژه ثبت شد و receipt ${data.receipt.id} ساخته شد.`,'ok');renderV7Missions();}catch(err){toast('پروژه synthetic ثبت نشد: '+err.message,'warn');}});
-    $('#v7Stop').addEventListener('click',async()=>{try{const data=await v7Api('/api/v1/gateway/emergency-stop',{method:'POST',body:'{}'});result.textContent=`Emergency stop server فعال شد · receipt ${data.receipt.id}`;toast('توقف server-side فعال شد.','ok');}catch(err){toast('Emergency stop اجرا نشد: '+err.message,'warn');}});
+    $('#v7Stop').addEventListener('click',async()=>{try{const data=await v7Api('/api/v1/gateway/emergency-stop',{method:'POST',headers:{'Idempotency-Key':'stop-'+crypto.randomUUID()},body:JSON.stringify({expectedRevision:(await v7Api('/api/v1/health')).revision})});result.textContent=`Emergency stop server فعال شد · receipt ${data.receipt.id}`;toast('توقف server-side فعال شد.','ok');}catch(err){toast('Emergency stop اجرا نشد: '+err.message,'warn');}});
     $('#v7Export').addEventListener('click',()=>download('milad-v7-local-state.json',JSON.stringify(v7State(),null,2),'application/json'));
   }
   function renderV7Sara() { const s=v7State(); v7Shell('میز سارا','SARA · PHASE 1','هستهٔ متنی و صف بازبینی آماده است. میکروفون و provider زنده عمداً غیرفعال و جدا از mock state نگه داشته شده‌اند.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>جلسهٔ متنی</h3><div class="v7-row"><span><b>وضعیت جلسه</b><br><small id="v7SaraState">${esc(s.sara)}</small></span><span class="v7-chip">MOCK EVENTS</span></div><div class="v7-actions"><button class="btn btn--small btn--solid" id="v7SaraStart">شروع mock session</button><button class="btn btn--small btn--ghost" id="v7SaraEnd">پایان جلسه</button></div><div class="v7-form"><input class="input" id="v7SaraText" placeholder="پیام متنی برای صف سارا…"><button class="btn btn--solid" id="v7SaraSend">ثبت</button></div></section>${v7Card('مرزهای Phase 1','<ul><li>متن: قابل ثبت در local queue</li><li>میکروفون: نیازمند permission و adapter واقعی</li><li>اتصال provider: BLOCKED تا backend/auth</li><li>اجرای متخصصان دیگر: فعال نشده</li></ul>','v7-blocked')}</div>`, 'sara', 'MOCK / NO LIVE PROVIDER'); const state=$('#v7SaraState'); $('#v7SaraStart').onclick=()=>{const x=v7State();x.sara='CONNECTING → THINKING';saveV7(x);state.textContent=x.sara;}; $('#v7SaraEnd').onclick=()=>{const x=v7State();x.sara='IDLE';saveV7(x);state.textContent=x.sara;}; $('#v7SaraSend').onclick=()=>{const i=$('#v7SaraText');if(i.value.trim()){toast('پیام در صف mock سارا ثبت شد؛ پاسخ زنده تولید نشده است.','ok');i.value='';}}; }
-  function renderV7Catalog(kind='prompt-hub') { const prompt=kind==='prompt-hub'; const items=prompt?['ایده و تحلیل','مهندسی نرم‌افزار','موسیقی فارسی','تصویر و ویدئو','مدیریت و اتوماسیون']:['FFmpeg · local','OpenMontage · unverified','Remotion / GSAP · candidate','Milad-Suno workflow · review','Sara native bridge · separate repo']; v7Shell(prompt?'کتابخانه Prompt Hub':'مرکز ابزارها و مهارت‌ها',prompt?'PROMPT HUB · READ-ONLY CATALOG':'TOOL CENTER · AUDIT',prompt?'پنج دستهٔ واقعی برای مرور و آماده‌سازی prompt؛ اجرای خودکار و نصب skill انجام نمی‌شود.':'کاتالوگ وضعیت ابزارهاست، نه ادعای نصب یا سلامت. هر مورد باید با host و receipt جداگانه بررسی شود.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>${prompt?'دسته‌های کاتالوگ':'فهرست audit اولیه'}</h3><div class="v7-list">${items.map((x,i)=>`<div class="v7-row"><span><b>${esc(x)}</b><br><small>${prompt?'read-only · revision pending':'status: unverified / manual_required'}</small></span><span class="v7-chip">${prompt?'CAT-'+(i+1):'AUDIT'}</span></div>`).join('')}</div></section>${v7Card('قانون اجرا','<p>محتوای واردشده untrusted است. هیچ script، skill یا plugin بدون review، scope و approval اجرا یا نصب نمی‌شود.</p><div class="v7-actions"><button class="btn btn--small btn--ghost" id="v7CatalogExport">Export catalog receipt</button></div>')}</div>`, prompt?'prompt-hub':'tools', prompt?'READ-ONLY / LOCAL':'AUDIT / UNVERIFIED'); $('#v7CatalogExport').onclick=()=>download('v7-catalog-receipt.json',JSON.stringify({kind,items,generatedAt:new Date().toISOString()},null,2),'application/json'); }
+  function renderV7Catalog(kind='prompt-hub') {
+    if(kind==='prompt-hub'&&!window.__PORTAL_PUBLIC_DEMO__){
+      v7Shell('کتابخانهٔ پرامپت‌ها','PROMPT HUB','در هر پوشه عکس، ویدیو، لینک یا یادداشت ثبت کنید. متن پرامپت اختیاری است.',
+        '<div class="v7-actions"><button class="btn btn--small btn--ghost" id="v7CatalogExport">دریافت فهرست نسخه‌ها</button></div>',
+        kind,'ثبت خصوصی · بدون اجرای خودکار');
+      $('#v7CatalogExport').onclick=()=>download('v7-catalog-receipt.json',JSON.stringify(folders.catalogReceipt(),null,2),'application/json');
+      return;
+    }
+    const prompt=kind==='prompt-hub'; const items=prompt?['ایده و تحلیل','مهندسی نرم‌افزار','موسیقی فارسی','تصویر و ویدئو','مدیریت و اتوماسیون']:['FFmpeg · local','OpenMontage · unverified','Remotion / GSAP · candidate','Milad-Suno workflow · review','Sara native bridge · separate repo']; v7Shell(prompt?'کتابخانه Prompt Hub':'مرکز ابزارها و مهارت‌ها',prompt?'PROMPT HUB · READ-ONLY CATALOG':'TOOL CENTER · AUDIT',prompt?'پنج دستهٔ واقعی برای مرور و آماده‌سازی prompt؛ اجرای خودکار و نصب skill انجام نمی‌شود.':'کاتالوگ وضعیت ابزارهاست، نه ادعای نصب یا سلامت. هر مورد باید با host و receipt جداگانه بررسی شود.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>${prompt?'دسته‌های کاتالوگ':'فهرست audit اولیه'}</h3><div class="v7-list">${items.map((x,i)=>`<div class="v7-row"><span><b>${esc(x)}</b><br><small>${prompt?'read-only · revision pending':'status: unverified / manual_required'}</small></span><span class="v7-chip">${prompt?'CAT-'+(i+1):'AUDIT'}</span></div>`).join('')}</div></section>${v7Card('قانون اجرا','<p>محتوای واردشده untrusted است. هیچ script، skill یا plugin بدون review، scope و approval اجرا یا نصب نمی‌شود.</p><div class="v7-actions"><button class="btn btn--small btn--ghost" id="v7CatalogExport">Export catalog receipt</button></div>')}</div>`, prompt?'prompt-hub':'tools', prompt?'READ-ONLY / LOCAL':'AUDIT / UNVERIFIED'); $('#v7CatalogExport').onclick=()=>download('v7-catalog-receipt.json',JSON.stringify({kind,items,generatedAt:new Date().toISOString()},null,2),'application/json'); }
   function verifiedMusicAudio(version) {
     const e=version?.audioEvidence;
     return !!(version && version.id && registrySafeUrl(version.url) && e && e.status==='verified' && /^[a-f0-9]{64}$/i.test(e.sha256||'') && e.verifiedAt && Number.isFinite(Date.parse(e.verifiedAt)) && e.provenance && typeof e.provenance==='string' && e.mimeType && /^audio\//i.test(e.mimeType));
@@ -1747,7 +1983,7 @@ function renderRegistry(selectedAgent = '') {
         await ensureCanonicalMusicProject(project);
         const audioVersionId=$('#audioVersion')?.value||musicAudioIntel.pendingAudioVersionId||musicAudioIntel.audioVersionId||`audv_${crypto.randomUUID().replaceAll('-','')}`;
         if(storageConsent.binding.projectId!==project.id||storageConsent.binding.audioVersionId!==audioVersionId)throw Error('storage_consent_binding_mismatch');
-        const response=await v7Fetch('/api/v1/music/audio/assets',{method:'POST',headers:{'content-type':'application/octet-stream','Idempotency-Key':'audio-upload-'+crypto.randomUUID(),'X-Project-ID':project.id,'X-Audio-Version-ID':audioVersionId,'X-Expected-Revision':String(musicAudioIntel.serverRevision),'X-Audio-Local-Consent':'yes','X-Audio-Storage-Consent-At':storageConsent.confirmedAt,'X-Audio-Storage-Consent-Project-ID':storageConsent.binding.projectId,'X-Audio-Storage-Consent-Version-ID':storageConsent.binding.audioVersionId,'X-Audio-Storage-Consent-Filename':encodeURIComponent(file.name),'X-Audio-Storage-Consent-Size-Bytes':String(storageConsent.binding.sizeBytes),'X-Audio-Filename':encodeURIComponent(file.name),'X-Audio-Mime-Type':file.type||'application/octet-stream'},body:file});
+        const response=await v7Fetch('/api/v1/music/audio/assets',{method:'POST',headers:{'content-type':'application/octet-stream','Idempotency-Key':'audio-upload-'+crypto.randomUUID(),'X-Project-ID':project.id,'X-Audio-Version-ID':audioVersionId,'X-Expected-Revision':String(musicAudioIntel.serverRevision),'X-Audio-Local-Consent':'yes','X-Audio-Storage-Consent-Sha256':await digestHex(await file.arrayBuffer()),'X-Audio-Storage-Consent-At':storageConsent.confirmedAt,'X-Audio-Storage-Consent-Project-ID':storageConsent.binding.projectId,'X-Audio-Storage-Consent-Version-ID':storageConsent.binding.audioVersionId,'X-Audio-Storage-Consent-Filename':encodeURIComponent(file.name),'X-Audio-Storage-Consent-Size-Bytes':String(storageConsent.binding.sizeBytes),'X-Audio-Filename':encodeURIComponent(file.name),'X-Audio-Mime-Type':file.type||'application/octet-stream'},body:file});
         const data=await response.json();musicAudioIntel.asset=data.asset;musicAudioIntel.audioVersionId=audioVersionId;musicAudioIntel.pendingAudioVersionId='';musicAudioIntel.serverRevision=data.revision;clearAudioConsents();
         const p=projectById(project.id);if(p&&!p.versions.some(v=>v.id===audioVersionId)){p.versions.push({id:audioVersionId,title:`Audio source · ${file.name}`,audioAssetId:data.asset.id,audioEvidence:{status:'private_registry_stored',sha256:data.asset.sourceSha256,mimeType:data.asset.mimeType,provenance:'Portal private storage receipt; not provider verified'},createdAt:data.asset.createdAt});p.updatedAt=new Date().toISOString();save();}
         musicAudioIntel.historyLoadedFor='';setAudioNotice(`فایل در registry خصوصی ذخیره شد · ${data.asset.container} · ${fa(Math.round(data.asset.durationSec))}s · SHA-256 ${data.asset.sourceSha256}. هنوز Astra به آن گوش نداده است.`);renderV7Studio('music');
@@ -1788,7 +2024,7 @@ function renderRegistry(selectedAgent = '') {
     const music = kind === 'music';
     if (!music) { v7Shell('استودیوی فیلم','FILM STUDIO · PIPELINE','پروژه، موسیقی تأییدشده و storyboard باید با ID انتخاب شوند؛ OpenMontage در این محیط unverified است.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>برنامهٔ تولید و render</h3><div class="v7-form"><input class="input" id="v7StudioTitle" placeholder="عنوان پروژه…"><button class="btn btn--solid" id="v7StudioPrepare">آماده‌سازی بسته</button></div><div id="v7StudioResult" class="v7-empty" style="margin-top:12px">فقط prepare-only؛ نتیجهٔ بیرونی ساخته نمی‌شود.</div></section>${v7Card('وضعیت اتصال','<p><span class="v7-chip">OpenMontage: unverified</span></p><p>منبع‌های مجاز و فایل‌های انتخاب‌شده باید پیش از dispatch بازبینی شوند.</p>','v7-blocked')}</div>`,'film','PREPARE ONLY / BLOCKED'); $('#v7StudioPrepare').onclick=()=>{const t=$('#v7StudioTitle').value.trim()||'untitled';$('#v7StudioResult').textContent=`بستهٔ محلی برای «${t}» آماده شد؛ dispatch واقعی انجام نشده است.`;}; return; }
     const musicRecords = S.projects.filter(p => p.specialtyId === 'music' && p.kind === 'music' && (window.__PORTAL_PUBLIC_DEMO__ === true || !p.sample)).sort(byUpdated);
-    const projects = musicLibraryAll ? musicRecords : musicRecords.slice(0,20);
+    const projects = musicRecords;
     const approvedRecords = musicRecords.filter(p => { const v=(p.versions||[]).find(x=>x.id===p.approvedVersionId); return !!(v&&verifiedMusicAudio(v)); });
     const versionCount = musicRecords.reduce((n,p)=>n+(Array.isArray(p.versions)?p.versions.length:0),0);
     const featured = approvedRecords[0] || null;
@@ -1803,11 +2039,11 @@ function renderRegistry(selectedAgent = '') {
       const workflow=p.workflow==='production_only'?'فقط تولید':'ترانه‌پردازی و تولید';
       const versionCountLabel=demoSample?`${fa((p.versions||[]).length)} نسخهٔ ساختگی`:`${fa((p.versions||[]).length)} نسخه`;
       const progress=demoSample?'<div class="music-progress__unknown">دادهٔ نمونه؛ پیشرفت واقعی ثبت نشده</div>':`<div class="music-progress"><label>پیشرفت دستی <output data-progress-output="${esc(p.id)}">${fa(manual)}٪</output></label><div class="music-progress__rail"><input class="music-progress__range" type="range" min="0" max="100" value="${manual}" data-manual-progress="${esc(p.id)}" aria-label="پیشرفت دستی ${esc(p.title)}" aria-orientation="vertical"><div class="music-progress__track" aria-hidden="true"><i style="height:${manual}%"></i></div><output class="music-progress__number">${fa(manual)}٪</output></div></div>`;
-      return `<article class="music-card ${demoSample?'music-card--demo':''}" data-music-card="${esc(p.id)}"><div class="music-card__art">${cover?`<img src="${esc(cover)}" alt="کاور ${esc(p.title)}" loading="lazy">`:`<span class="music-card__no-cover">کاور در registry موجود نیست</span>`}</div><div class="music-card__body"><div class="music-card__head"><div><a class="music-card__title" href="#/project/${encodeURIComponent(p.id)}">${esc(p.title)}</a><small>${versionCountLabel} · ${workflow}</small></div><span class="v7-chip ${demoSample?'music-card__demo-chip':''}">${demoSample?'نمونهٔ ساختگی':approved?'نسخهٔ انتخابی تأییدشده':'نیازمند بازبینی'}</span></div><div class="music-card__player">${audioOK?`<audio controls preload="none" src="${esc(audioUrl)}" aria-label="پخش نسخهٔ تأییدشدهٔ ${esc(p.title)}"></audio>`:`<span class="music-card__audio-empty">${demoSample?'فایل صوتی در نمونهٔ عمومی وجود ندارد':'فایل صوتی قابل‌اعتبارسنجی موجود نیست'}</span>`}</div>${progress}<details class="music-card__details"><summary>نسخه، شواهد و تأیید</summary><label class="music-version-label" for="musicVersion-${esc(p.id)}">انتخاب صریح نسخهٔ نهایی</label><select class="select" id="musicVersion-${esc(p.id)}" data-select-music-version="${esc(p.id)}">${musicVersionOptions(p)}</select><div class="music-card__meta"><span>نسخهٔ انتخابی: <b>${version?esc(version.id):'انتخاب نشده'}</b></span><span>شاهد صوتی: <b>${audioOK?'checksum / provenance تأیید شده':'تأیید نشده'}</b></span></div><div class="music-card__meta"><span>تکمیل دارای شواهد: <b>${verified==null?'نامشخص':fa(verified)+'٪'}</b></span><span>قاعدهٔ ۷۵٪: <b>${evidenceGate?'احراز شده':'شاهد کامل/نسخهٔ تأییدشده موجود نیست'}</b></span></div><button class="btn btn--small btn--ghost" type="button" data-approve-music="${esc(p.id)}" ${!approved&&!canApprove?'disabled title="ابتدا نسخه‌ای با audio evidence، checksum و provenance انتخاب کنید"':''}>${approved?'لغو تأیید نسخه':'تأیید نسخهٔ انتخابی'}</button></details></div></article>`;
+      return `<article class="music-card ${demoSample?'music-card--demo':''}" data-music-card="${esc(p.id)}"><div class="music-card__art">${cover?`<img src="${esc(cover)}" alt="کاور ${esc(p.title)}" loading="lazy">`:`<span class="music-card__no-cover"><i class="ph ph-vinyl-record" aria-hidden="true"></i>بدون کاور</span>`}</div><div class="music-card__body"><div class="music-card__head"><div><a class="music-card__title" href="#/project/${encodeURIComponent(p.id)}">${esc(p.title)}</a><small>${versionCountLabel} · ${workflow}</small></div><span class="v7-chip ${demoSample?'music-card__demo-chip':''}">${demoSample?'نمونهٔ ساختگی':approved?'نسخهٔ انتخابی تأییدشده':'نیازمند بازبینی'}</span></div><div class="music-card__player">${audioOK?`<audio controls preload="none" src="${esc(audioUrl)}" aria-label="پخش نسخهٔ تأییدشدهٔ ${esc(p.title)}"></audio>`:`<span class="music-card__audio-empty">${demoSample?'فایل صوتی در نمونهٔ عمومی وجود ندارد':'فایل صوتی قابل‌اعتبارسنجی موجود نیست'}</span>`}</div>${progress}<details class="music-card__details"><summary>نسخه، شواهد و تأیید</summary><label class="music-version-label" for="musicVersion-${esc(p.id)}">انتخاب صریح نسخهٔ نهایی</label><select class="select" id="musicVersion-${esc(p.id)}" data-select-music-version="${esc(p.id)}">${musicVersionOptions(p)}</select><div class="music-card__meta"><span>نسخهٔ انتخابی: <b>${version?esc(version.id):'انتخاب نشده'}</b></span><span>شاهد صوتی: <b>${audioOK?'checksum / provenance تأیید شده':'تأیید نشده'}</b></span></div><div class="music-card__meta"><span>تکمیل دارای شواهد: <b>${verified==null?'نامشخص':fa(verified)+'٪'}</b></span><span>قاعدهٔ ۷۵٪: <b>${evidenceGate?'احراز شده':'شاهد کامل/نسخهٔ تأییدشده موجود نیست'}</b></span></div><button class="btn btn--small btn--ghost" type="button" data-approve-music="${esc(p.id)}" ${!approved&&!canApprove?'disabled title="ابتدا نسخه‌ای با audio evidence، checksum و provenance انتخاب کنید"':''}>${approved?'لغو تأیید نسخه':'تأیید نسخهٔ انتخابی'}</button></details></div></article>`;
     }).join('') : '<div class="v7-empty music-library__empty">هنوز پروژهٔ موسیقی واقعی ثبت نشده است؛ دادهٔ نمونه در فضای خصوصی نمایش داده نمی‌شود.</div>';
-    const featuredPlayer = featured && featuredVersion ? `<div class="music-feature__track">${featuredCover?`<img src="${esc(featuredCover)}" alt="کاور تأییدشدهٔ ${esc(featured.title)}" loading="lazy">`:''}<div><b>${esc(featured.title)}</b><small>نسخهٔ انتخابی و تأییدشده · فایل صوتی دارای checksum</small><audio controls preload="none" src="${esc(registrySafeUrl(featuredVersion.url))}" aria-label="پخش آخرین نسخهٔ تأییدشده"></audio></div></div>` : `<div class="music-feature__empty"><b>نسخهٔ صوتی تأییدشده‌ای در registry موجود نیست.</b><small>${window.__PORTAL_PUBLIC_DEMO__===true?'این دموی عمومی فقط دادهٔ ساختگی دارد و فایل صوتی نمونه پخش نمی‌کند.':'پخش‌کننده پس از ثبت فایل مجاز و تأیید صریح نسخه فعال می‌شود.'}</small></div>`;
-    const libraryLink = musicLibraryAll ? '<a class="btn btn--small btn--ghost" href="#/music">ده اثر اخیر</a>' : '<a class="btn btn--small btn--ghost" href="#/music/all">نمایش همهٔ آثار</a>';
-    v7Shell('استودیوی موسیقی','MUSIC STUDIO · LIBRARY','کتابخانهٔ آثار با کاور و نسخهٔ واقعی در اولویت؛ intake، Astra و ابزارهای تکمیلی در جزئیات زمینه‌ای قرار دارند. دادهٔ ساختگی از رکورد خصوصی جدا می‌ماند.',`<div class="music-studio"><section class="music-spotlight"><div class="music-feature v7-card"><div class="music-feature__heading"><div><span class="v7-kicker">آخرین نسخهٔ تأییدشده</span><h3>پخش و مرور</h3></div><span class="v7-chip">${window.__PORTAL_PUBLIC_DEMO__===true?'دموی ساختگی':'REGISTRY'}</span></div>${featuredPlayer}</div><div class="music-metrics"><article class="v7-card"><b>${fa(musicRecords.length)}</b><span>${window.__PORTAL_PUBLIC_DEMO__===true?'رکورد نمونه':'پروژهٔ موسیقی'}</span></article><article class="v7-card"><b>${fa(versionCount)}</b><span>${window.__PORTAL_PUBLIC_DEMO__===true?'نسخهٔ نمونه':'نسخهٔ ثبت‌شده'}</span></article><article class="v7-card"><b>${fa(approvedRecords.length)}</b><span>نسخهٔ دارای تأیید و شاهد</span></article></div></section><details class="v7-card music-intake"><summary><b>فرم intake و تنظیم workflow</b><small>ایجاد فقط به‌صورت محلی/موقت در این محیط</small></summary><form id="musicProjectForm" class="v7-form"><input class="input" name="title" required maxlength="200" placeholder="عنوان اثر…"><select class="select" name="workflow"><option value="production_only">production-only</option><option value="full_songcraft">full-songcraft</option></select><button class="btn btn--solid" type="submit">ساخت intake</button></form><p class="v7-empty" id="musicIntakeResult">ساخت Suno، provider و dispatch بیرونی در این محیط فعال نیست.</p></details><section class="music-library"><div class="music-library__head"><div><h3>${musicLibraryAll?'همهٔ آثار موسیقی':'پروژه‌های اخیر موسیقی'}</h3><span id="musicResultCount" aria-live="polite">${fa(projects.length)} مورد</span></div><div class="music-library__head-actions"><span class="v7-chip">۷۵٪ فقط با شواهد کامل</span><button class="btn btn--small btn--solid music-intake__open" type="button" id="musicCreateProject">＋ ساخت موزیک جدید</button>${libraryLink}</div></div><div class="music-library__toolbar"><label>جست‌وجو<input class="input" id="musicSearch" type="search" value="${esc(musicLibrarySearch)}" placeholder="عنوان پروژه…"></label><label>تعداد اخیر<select class="select" id="musicRecentCount" ${musicLibraryAll?'disabled':''}><option value="10" ${musicLibraryLimit===10?'selected':''}>۱۰ اثر</option><option value="20" ${musicLibraryLimit===20?'selected':''}>۲۰ اثر</option></select></label><div class="music-library__view" role="group" aria-label="چیدمان کتابخانه"><button type="button" data-music-view="grid" aria-pressed="${musicLibraryLayout==='grid'}">شبکه</button><button type="button" data-music-view="list" aria-pressed="${musicLibraryLayout==='list'}">فهرست</button></div></div><div class="music-library__grid ${musicLibraryLayout==='list'?'is-list':''}" id="musicLibraryGrid">${projectCards}</div></section></div>`,'music','LOCAL REGISTRY / PROVIDER BLOCKED');
+    const featuredPlayer = featured && featuredVersion ? `<div class="music-feature__track">${featuredCover?`<img src="${esc(featuredCover)}" alt="کاور تأییدشدهٔ ${esc(featured.title)}" loading="lazy">`:''}<div><b>${esc(featured.title)}</b><small>نسخهٔ انتخابی و تأییدشده · فایل صوتی دارای checksum</small><audio controls preload="none" src="${esc(registrySafeUrl(featuredVersion.url))}" aria-label="پخش آخرین نسخهٔ تأییدشده"></audio></div></div>` : `<div class="music-feature__empty"><b>هنوز نسخه‌ای تأیید نشده است.</b><small>${window.__PORTAL_PUBLIC_DEMO__===true?'این دموی عمومی فقط دادهٔ ساختگی دارد و فایل صوتی نمونه پخش نمی‌کند.':'برای نمایش در این قسمت، نسخهٔ نهایی را در پوشهٔ اثر تأیید کنید.'}</small></div>`;
+    const libraryLink = musicLibraryAll ? '<a class="btn btn--small btn--ghost" href="#/music">آثار اخیر</a>' : '<a class="btn btn--small btn--ghost" href="#/music/all">نمایش همهٔ آثار</a>';
+    v7Shell('استودیوی موسیقی','MUSIC STUDIO · LIBRARY','آثار، نسخه‌ها و تأیید نهایی',`<div class="music-studio"><section class="music-spotlight"><div class="music-feature v7-card"><div class="music-feature__heading"><div><span class="v7-kicker">آخرین نسخهٔ تأییدشده</span><h3>پخش و مرور</h3></div><span class="v7-chip">${window.__PORTAL_PUBLIC_DEMO__===true?'دموی ساختگی':'REGISTRY'}</span></div>${featuredPlayer}</div><div class="music-metrics"><article class="v7-card"><b>${fa(musicRecords.length)}</b><span>${window.__PORTAL_PUBLIC_DEMO__===true?'رکورد نمونه':'پروژهٔ موسیقی'}</span></article><article class="v7-card"><b>${fa(versionCount)}</b><span>${window.__PORTAL_PUBLIC_DEMO__===true?'نسخهٔ نمونه':'نسخهٔ ثبت‌شده'}</span></article><article class="v7-card"><b>${fa(approvedRecords.length)}</b><span>نسخهٔ دارای تأیید و شاهد</span></article></div></section><details class="v7-card music-intake"><summary><b>پروژهٔ جدید</b><small>ایجاد فقط به‌صورت محلی/موقت در این محیط</small></summary><form id="musicProjectForm" class="v7-form"><input class="input" name="title" required maxlength="200" placeholder="عنوان اثر…"><select class="select" name="workflow"><option value="production_only">production-only</option><option value="full_songcraft">full-songcraft</option></select><button class="btn btn--solid" type="submit">ساخت intake</button></form><p class="v7-empty" id="musicIntakeResult">ساخت Suno، provider و dispatch بیرونی در این محیط فعال نیست.</p></details><section class="music-library"><div class="music-library__head"><div><h3>${musicLibraryAll?'همهٔ آثار موسیقی':'پروژه‌های اخیر موسیقی'}</h3><span id="musicResultCount" aria-live="polite">${fa(projects.length)} مورد</span></div><div class="music-library__head-actions"><span class="v7-chip">۷۵٪ فقط با شواهد کامل</span><button class="btn btn--small btn--solid music-intake__open" type="button" id="musicCreateProject">＋ ساخت موزیک جدید</button>${libraryLink}</div></div><div class="music-library__toolbar"><label>جست‌وجو<input class="input" id="musicSearch" type="search" value="${esc(musicLibrarySearch)}" placeholder="عنوان پروژه…"></label><label>تعداد اخیر<select class="select" id="musicRecentCount" ${musicLibraryAll?'disabled':''}><option value="10" ${musicLibraryLimit===10?'selected':''}>۱۰ اثر</option><option value="20" ${musicLibraryLimit===20?'selected':''}>۲۰ اثر</option></select></label><div class="music-library__view" role="group" aria-label="چیدمان کتابخانه"><button type="button" data-music-view="grid" aria-pressed="${musicLibraryLayout==='grid'}">شبکه</button><button type="button" data-music-view="list" aria-pressed="${musicLibraryLayout==='list'}">فهرست</button></div></div><div class="music-library__grid ${musicLibraryLayout==='list'?'is-list':''}" id="musicLibraryGrid">${projectCards}</div></section></div>`,'music','LOCAL REGISTRY / PROVIDER BLOCKED');
     $$('.music-card').forEach(card=>{const body=card.querySelector('.music-card__body'),details=card.querySelector('.music-card__details');if(!body||!details)return;const hidden=[...body.querySelectorAll('.music-version-label,select[data-select-music-version],.music-card__meta')];const approve=details.querySelector('[data-approve-music]');hidden.forEach(node=>details.append(node));if(approve)details.append(approve);});
     const libraryGrid=$('#musicLibraryGrid'), searchInput=$('#musicSearch'), recentSelect=$('#musicRecentCount'), resultCount=$('#musicResultCount');
     $('#musicCreateProject')?.addEventListener('click',()=>{const intake=$('.music-intake');if(!intake)return;intake.open=true;intake.scrollIntoView({behavior:S.settings.motion?'smooth':'auto',block:'center'});$('#musicProjectForm [name="title"]')?.focus({preventScroll:true});});
@@ -1816,13 +2052,60 @@ function renderRegistry(selectedAgent = '') {
     $$('[data-music-view]').forEach(button=>button.addEventListener('click',()=>{musicLibraryLayout=button.dataset.musicView==='list'?'list':'grid';libraryGrid?.classList.toggle('is-list',musicLibraryLayout==='list');$$('[data-music-view]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));}));
     function paintMusicLibrary(){if(!libraryGrid)return;const q=musicLibrarySearch.trim().toLocaleLowerCase();let shown=0;$$('.music-card',libraryGrid).forEach(card=>{const matches=!q||card.textContent.toLocaleLowerCase().includes(q);const within=musicLibraryAll||shown<musicLibraryLimit;card.hidden=!(matches&&within);if(matches&&within)shown+=1;});if(resultCount)resultCount.textContent=`${fa(shown)} مورد${window.__PORTAL_PUBLIC_DEMO__===true?' · دادهٔ ساختگی':''}`;}
     paintMusicLibrary();
+    $$('.music-card').forEach(el=>folders.mount(el,projectById(el.dataset.musicCard)));
+    if(!window.__PORTAL_PUBLIC_DEMO__){
+      const b=document.createElement('button');b.className='btn btn--ghost btn--small';
+      b.textContent='ضبط و مسترینگ';
+      b.onclick=()=>{
+        openModal(modalHead('صدای من و ایده‌های ملودی')+`<input type="search" class="input" placeholder="جست‌وجوی پروژه یا صدا" aria-label="جست‌وجوی پروژه یا صدا"><div class="reference-bank"></div>`,'folder-modal');
+        const show=q=>{
+          const host=$('.reference-bank');
+          host.innerHTML=projects.map(p=>({p,files:folders.assets(p)})).filter(({p,files})=>[p.title,...files.map(v=>v.filename)].join(' ').toLowerCase().includes(q)).map(({p,files})=>`<button data-folder="${esc(p.id)}" class="btn btn--ghost">${esc(p.title)} · ${fa(files.length)} فایل</button>`).join('')||'ابتدا یک پروژهٔ موسیقی بسازید.';
+        };
+        show('');$('.folder-modal input').oninput=e=>show(e.target.value.toLowerCase());
+      };
+      $('#musicCreateProject')?.after(b);
+    }
+    if($('.music-studio')){
+      const room=$('.music-studio').closest('.v7-surface');
+      room.classList.add('sound-room');
+      const hero=$('.v7-hero',room);
+      hero.insertAdjacentHTML('afterbegin',`${studioHeadset()}${lightThreads()}`);
+      $('.music-spotlight',room).prepend(hero);
+    }
+    folders.feature(projects);
+    folders.routeBanner($('.music-library'));
     installMusicIntakeForm();
-    $('#musicProjectForm').addEventListener('submit', e => { e.preventDefault(); const f=new FormData(e.target), title=String(f.get('title')).trim(), at=new Date().toISOString(), demo=window.__PORTAL_PUBLIC_DEMO__===true; const p={id:D.uid('prj'),slug:'',title,kind:'music',specialtyId:'music',assigneeId:'suno',status:'idea',priority:'normal',progress:0,manualProgress:0,verifiedProductionCompletion:null,workflow:f.get('workflow'),versions:[],sample:demo,registryRecord:true,createdAt:at,updatedAt:at,source:demo?'public-demo-session':'Music Studio intake',notes:demo?'Temporary synthetic demo entry; not persisted.':'Evidence required before verified completion.'}; S.projects.unshift(p); save(); $('#musicIntakeResult').textContent=demo?'نمونهٔ آزمایشی فقط در حافظهٔ همین صفحه ثبت شد؛ به سرور یا فضای دائمی ارسال نشد.':`intake محلی برای «${title}» ثبت شد؛ تولید بیرونی انجام نشده است.`; renderV7Studio('music'); toast(demo?'نمونهٔ موقت ساخته شد.':'پروژهٔ موسیقی در registry محلی ثبت شد.','ok'); });
     $$('[data-select-music-version]').forEach(select=>select.addEventListener('change',()=>{const p=projectById(select.dataset.selectMusicVersion);if(!p)return;p.selectedFinalVersionId=select.value||null;p.updatedAt=new Date().toISOString();save();renderV7Studio('music');}));
-    $$('[data-manual-progress]').forEach(input => { input.addEventListener('input', () => { const p=projectById(input.dataset.manualProgress); if(!p)return; p.manualProgress=Number(input.value); const o=$(`[data-progress-output="${input.dataset.manualProgress}"]`), bar=input.parentElement.querySelector('.music-progress__track i'); if(o)o.textContent=fa(p.manualProgress)+'٪'; if(bar)bar.style.height=p.manualProgress+'%'; const n=input.parentElement.querySelector('.music-progress__number'); if(n)n.textContent=fa(p.manualProgress)+'٪'; save(); }); input.addEventListener('change',()=>{const p=projectById(input.dataset.manualProgress);if(!p)return;p.updatedAt=new Date().toISOString();p.manualProgressHistory=Array.isArray(p.manualProgressHistory)?p.manualProgressHistory:[];p.manualProgressHistory.push({value:p.manualProgress,at:new Date().toISOString(),source:'manual'});save();}); });
+    $$('[data-manual-progress]').forEach(input => { input.addEventListener('input', () => { const p=projectById(input.dataset.manualProgress); if(!p)return; p.manualProgress=Number(input.value); const o=$(`[data-progress-output="${input.dataset.manualProgress}"]`), bar=input.parentElement.querySelector('.music-progress__track i'); if(o)o.textContent=fa(p.manualProgress)+'٪'; if(bar)bar.style.height=p.manualProgress+'%'; const n=input.parentElement.querySelector('.music-progress__number'); if(n)n.textContent=fa(p.manualProgress)+'٪'; save(); }); input.addEventListener('change',()=>{const p=projectById(input.dataset.manualProgress);if(!p)return;p.updatedAt=new Date().toISOString();p.manualProgressHistory=Array.isArray(p.manualProgressHistory)?p.manualProgressHistory:[];p.manualProgressHistory.push({value:p.manualProgress,at:new Date().toISOString(),source:'manual'});save();folders.commit(p,'progress',{value:p.manualProgress}).catch(()=>toast('تغییر محلی است. ثبت سرور ناموفق بود.'));}); });
     $$('[data-approve-music]').forEach(b => b.addEventListener('click', () => { const p=projectById(b.dataset.approveMusic); if(!p)return; if(p.approvedVersionId){p.approvedVersionId=null;p.approved=false;} else { const v=selectedMusicVersion(p); if(!v||!p.selectedFinalVersionId||!verifiedMusicAudio(v)){toast('تأیید مسدود شد؛ ابتدا یک نسخهٔ مشخص با فایل صوتی واقعی و شواهد checksum/provenance انتخاب کنید.','warn');return;} p.approvedVersionId=v.id;p.approved=true;p.approvalEvidence={versionId:v.id,source:'explicit-user-selection',approvedAt:new Date().toISOString(),audioSha256:v.audioEvidence.sha256}; } p.updatedAt=new Date().toISOString(); save(); renderV7Studio('music'); toast(p.approved?'همین نسخهٔ انتخابی تأیید شد؛ تولید بیرونی انجام نشد.':'تأیید نسخه لغو شد.','ok'); }));
   }
-  function renderV7Connections() { v7Shell('اتصالات و کنترل','CONTROL GATEWAY · CONNECTIONS','نمایش صادقانهٔ boundaryها، emergency stop و اتصالاتی که هنوز health receipt معتبر ندارند.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>Capability matrix</h3><div class="v7-list">${[['Portal local state','ready_verified'],['Shared backend/auth','blocked'],['Suno external action','manual_required'],['Native Sara','separate repo / not live'],['Command bridge','separate client / receipt required']].map(x=>`<div class="v7-row"><b>${x[0]}</b><span class="v7-chip">${x[1]}</span></div>`).join('')}</div></section>${v7Card('Emergency stop','<p>توقف محلی برای صف candidate فعال است. توقف server-side تا زمان وجود backend قابل ادعا نیست.</p><button class="btn btn--small btn--ghost" id="v7ConnStop">فعال‌سازی توقف محلی</button>')}</div>`, 'connections', 'LOCAL POLICY / SERVER BLOCKED'); $('#v7ConnStop').onclick=()=>{const s=v7State();s.stop=true;saveV7(s);toast('توقف محلی فعال شد.','ok');}; }
+  async function renderV7Connections(){
+    const demo=window.__PORTAL_PUBLIC_DEMO__;
+    v7Shell('اتصالات و هزینه‌ها','CONNECTIONS','وضعیت اتصال، سقف رزرو و رسیدهای سرویس‌های متنی',
+      `<div id="serviceStatus" class="v7-grid" aria-live="polite">${demo?'در نسخهٔ نمایشی هیچ سرویسی فراخوانی نمی‌شود.':'بررسی دسترسی به سرور…'}</div>`,'connections',demo?'DEMO':'GATEWAY');
+    if(demo)return;
+    const target=$('#serviceStatus');
+    try{
+      const data=await v7Api('/api/v1/studio');
+      if(!target.isConnected)return;
+      const ledger=data.entries.filter(v=>v.reservation);
+      const usd=amount=>Number.isSafeInteger(amount)?(amount/1e6).toFixed(6)+' USD':'نامشخص';
+      const total=rows=>usd(rows.reduce((sum,v)=>sum+v.reservation.estimate,0));
+      target.innerHTML=v7Card('سرور مشترک',`<p>اتصال برقرار است · نسخهٔ ${fa(data.revision)}</p>
+        <p>${data.stopped?'توقف اضطراری فعال است.':'توقف اضطراری غیرفعال است.'}</p><a class="btn btn--ghost" href="#/missions">مدیریت مأموریت‌ها</a>`)+
+        Object.entries(data.providers).map(([name,route])=>v7Card(name==='gpt'?'GPT':'Gemini',`<p>${esc(route.model||'مدلی تنظیم نشده')}</p>
+        <p>${route.enabled?'آمادهٔ درخواست متنی با تأیید مالک':'ارسال خارجی غیرفعال'}</p>
+        ${route.policy?`<p>تعرفهٔ ${esc(route.policy.revision)} · حداکثر هر درخواست ${usd(route.policy.estimate)}</p>`:''}
+        <p>رزروهای این مسیر · ${total(ledger.filter(v=>v.provider===name))}</p>`)).join('')+
+        v7Card('رزروهای متنی',`<p>مجموع رزروها · ${total(ledger)}</p><p>رزرو سقف هزینه است. مبلغ قطعی تا دریافت سند مالی نامشخص می‌ماند.</p>`)+
+        v7Card('موسیقی و دستگاه‌ها','<p>تحویل Suno دستی است. وضعیت دستگاه‌ها در پوشهٔ همان پروژه بررسی می‌شود.</p>')+
+        data.projects.filter(p=>ledger.some(v=>v.projectId===p.id)).map(p=>{
+          const rows=ledger.filter(v=>v.projectId===p.id);
+          return v7Card(p.title,`<p>${total(rows)}</p>`+rows.map(v=>`<p>${esc(v.provider)} · ${esc(v.reservation.revision)} · ${usd(v.reservation.estimate)} · ${v.usage?fa(v.usage.total)+' توکن':'نیازمند بررسی'}</p>`).join(''));
+        }).join('');
+    }catch{target.textContent='امکان دریافت وضعیت خصوصی وجود ندارد.'}
+  }
 
   function newsStateLabel(value) {
     return ({ demo:'فقط نمونهٔ ساختگی', unavailable:'منبع مجاز متصل نیست', stale:'snapshot قدیمی', failed:'به‌روزرسانی ناموفق', partial:'snapshot ناقص', empty:'دادهٔ مجاز ثبت نشده', available:'snapshot موجود' })[value] || 'وضعیت نامشخص';
@@ -1835,16 +2118,32 @@ function renderRegistry(selectedAgent = '') {
       try { published = esc(new Intl.DateTimeFormat('fa-IR', { dateStyle: 'short', timeStyle: 'short', timeZone: item.timeZone || 'Asia/Tehran' }).format(new Date(item.publishedAt))); } catch (_) {}
     }
     const original = item.originalUrl ? registrySafeUrl(item.originalUrl) : '';
+    const when=item.kickoff?new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short',timeZone:item.timeZone}).format(new Date(item.kickoff))+' · '+item.timeZone:
+      item.status==='postponed'?'به تعویق افتاد':item.status==='tbd'?'زمان اعلام نشده':'';
     const demo = item.itemType === 'synthetic-placeholder';
-    return `<article class="news-item ${demo?'news-item--demo':''} news-item--${esc(categoryState)}"><span class="news-item__type">${demo?'نمونهٔ ساختگی':esc(newsStateLabel(categoryState))}</span><b>${esc(item.title || 'عنوان ثبت نشده')}</b><p>${esc(item.summary || '')}</p><footer><span>${source}</span><time>${published}</time></footer>${original ? `<a class="news-source-link" href="${esc(original)}" target="_blank" rel="noopener noreferrer">منبع اصلی</a>` : ''}</article>`;
+    return `<article class="news-item ${demo?'news-item--demo':''} news-item--${esc(categoryState)}"><span class="news-item__type">${demo?'نمونهٔ ساختگی':esc(newsStateLabel(categoryState))}</span><b>${esc(item.title || 'عنوان ثبت نشده')}</b><p>${esc(when?[item.competition,when].filter(Boolean).join(' · '):item.summary||'')}</p><footer><span>${source}</span><time>${published}</time></footer>${original ? `<a class="news-source-link" href="${esc(original)}" target="_blank" rel="noopener noreferrer">منبع اصلی</a>` : ''}</article>`;
+  }
+
+  function leagueHTML(category,detail){
+    const l=category.league;
+    const ranks=l.standings.map(t=>`<tr><td>${fa(t.rank)}</td><th scope="row">${esc(t.team)}</th><td>${fa(t.played)}</td><td>${fa(t.points)}</td></tr>`);
+    const zone=l.source.timeZone;
+    const games=l.results.map(r=>`<li><strong>${esc(r.home)} ${fa(r.homeGoals)} – ${fa(r.awayGoals)} ${esc(r.away)}</strong><time datetime="${esc(r.kickoff)}">${new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short',timeZone:zone}).format(new Date(r.kickoff))} · ${esc(zone)}</time></li>`);
+    const head=`<p>${esc(l.region)} · ${esc(l.season)} · ${({league:'لیگ',group:'گروهی',knockout:'حذفی'})[l.phase]}</p>`;
+    return `<div class="league-data">${head}
+      <div class="league-switch"><button type="button" aria-pressed="true" data-view="table">جدول</button><button type="button" aria-pressed="false" data-view="results">نتایج</button></div>
+      <section data-list="table">${l.phase==='knockout'?'مرحلهٔ حذفی جدول رده‌بندی ندارد.':!ranks.length?'جدولی دریافت نشده است.':`<table><thead><tr><th>رتبه</th><th>تیم</th><th>بازی</th><th>امتیاز</th></tr></thead><tbody>${(detail?ranks:ranks.slice(0,3)).join('')}</tbody></table><small>${l.complete?'رتبه‌های رسمی منبع':'جدول ناقص'} · ${fa(ranks.length)} تیم</small>`}</section>
+      <section data-list="results" hidden>${games.length?`<ol>${(detail?games:games.slice(0,3)).join('')}</ol>`:'نتیجه‌ای ثبت نشده است.'}</section>
+      <a class="news-source-link" target="_blank" rel="noopener noreferrer" href="${esc(registrySafeUrl(l.source.originalUrl))}">${esc(l.source.source)}</a>
+      </div>`;
   }
 
   function newsCategoryHTML(category, detail = false) {
-    const slots = Array.isArray(category.items) ? category.items.slice(0, 3) : [];
+    const slots = Array.isArray(category.items) ? category.items.slice(0, detail?undefined:3) : [];
     while (slots.length < 3) slots.push(null);
     const state = category.state || (slots.some(Boolean) ? 'available' : 'empty');
     const count = Array.isArray(category.items) ? category.items.length : 0;
-    return `<section class="news-category news-category--${esc(state)} ${detail ? 'news-category--detail' : ''}" aria-labelledby="news-${esc(category.id)}"><header><div><span>${esc(category.kind || 'news')}</span><h3 id="news-${esc(category.id)}">${esc(category.name)}</h3></div>${detail ? `<span class="news-category__state">${esc(newsStateLabel(state))}</span>` : `<a href="#/news/${encodeURIComponent(category.id)}" aria-label="بازکردن دستهٔ ${esc(category.name)}">مشاهدهٔ دسته</a>`}</header><div class="news-category__items">${slots.map((item, index) => newsItemHTML(item, index, state)).join('')}</div><footer class="news-category__foot"><span>${esc(newsStateLabel(state))} · ${fa(count)} جایگاه پرشده</span><a href="#/news">همهٔ دسته‌ها</a></footer></section>`;
+    return `<section class="news-category news-category--${esc(state)} ${detail ? 'news-category--detail' : ''}" aria-labelledby="news-${esc(category.id)}"><header><div><span>${esc(category.kind || 'news')}</span><h3 id="news-${esc(category.id)}">${esc(category.name)}</h3></div>${detail ? `<span class="news-category__state">${esc(newsStateLabel(state))}</span>` : `<a href="#/news/${encodeURIComponent(category.id)}" aria-label="بازکردن دستهٔ ${esc(category.name)}">مشاهدهٔ دسته</a>`}</header>${category.league?leagueHTML(category,detail):`<div class="news-category__items">${slots.map((item, index) => newsItemHTML(item, index, state)).join('')}</div>`}<footer class="news-category__foot"><span>${esc(newsStateLabel(state))} · ${fa(count)} جایگاه پرشده</span><a href="#/news">همهٔ دسته‌ها</a></footer></section>`;
   }
 
   let newsRenderToken = 0;
@@ -1863,6 +2162,11 @@ function renderRegistry(selectedAgent = '') {
         const selected = categoryId ? snapshot.categories.find((category) => category.id === categoryId) : null;
         if (categoryId && !selected) grid.innerHTML = '<div class="news-route-error" role="status"><b>این دسته در فهرست ثابت News Hub نیست.</b><a class="btn btn--small btn--solid" href="#/news">بازگشت به مرکز خبرها</a></div>';
         else grid.innerHTML = selected ? newsCategoryHTML(selected, true) : snapshot.categories.map((category) => newsCategoryHTML(category)).join('');
+        for(const toggle of $$('.league-switch button',grid))toggle.onclick=()=>{
+          const root=toggle.closest('.league-data');
+          for(const tab of $$('[data-view]',root))tab.setAttribute('aria-pressed',String(tab===toggle));
+          for(const part of $$('[data-list]',root))part.hidden=part.dataset.list!==toggle.dataset.view;
+        };
         state.className = `news-snapshot-state news-snapshot-state--${esc(snapshot.state || 'unknown')}`;
         state.textContent = `${newsStateLabel(snapshot.state)} · ${snapshot.state === 'demo' ? 'خبر واقعی نمایش داده نمی‌شود' : snapshot.state === 'unavailable' ? 'خبر ساختگی ساخته نشده' : 'وضعیت snapshot'}`;
         const lastAt = snapshot.lastSuccessAt || snapshot.generatedAt;
@@ -1881,6 +2185,39 @@ function renderRegistry(selectedAgent = '') {
     loadSnapshot(false);
   }
 
+  async function renderIndependentPanel(){
+    const stickers=new URLSearchParams(location.hash.split('?')[1]).get('view')==='stickers';
+    document.body.className='route-v7'+(S.settings.night?' night':'')+(S.settings.motion?'':' reduced');
+    $('#app').innerHTML=`<section class="independent-shell">
+      <header><a class="team-jump" href="#/"><i class="ph ph-house"></i>خانه</a>
+        <div><h2>${stickers?'استیکرهای روزانه':'پنل مستقل'}</h2><small dir="ltr">Google AI Studio</small></div>
+        <span>بدون همگام‌سازی با پورتال</span></header>
+      <div class="panel-stage"><p role="status">بررسی دسترسی…</p></div></section>`;
+    const root=$('.panel-stage');
+    try{
+      const panel=await v7Api('/api/v1/independent-panel');
+      if(!root.isConnected)return;
+      if(panel.status!=='configured'||(stickers&&!panel.stickersPath)){
+        root.innerHTML=`<div class="panel-wait"><i class="ph ph-sparkle"></i><h3>در انتظار نسخهٔ پنل</h3>
+          <p>پس از بررسی خروجی Google AI Studio، ${stickers?'صفحهٔ استیکرها':'صفحهٔ اصلی پنل'} در همین قاب باز می‌شود.</p>
+          <a href="#/" class="btn btn--ghost">بازگشت به خانه</a></div>`;
+        return;
+      }
+      const url=new URL(panel.origin);
+      if(url.origin!==panel.origin||url.hostname===location.hostname)throw Error('invalid_origin');
+      const frame=document.createElement('iframe');
+      frame.title='پنل مستقل Google AI Studio';
+      frame.referrerPolicy='no-referrer';
+      frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-downloads');
+      frame.allow="camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; payment 'none'";
+      const destination=new URL(stickers?panel.stickersPath:'/',url);
+      if(destination.origin!==url.origin)throw Error('invalid_path');
+      frame.src=destination.href;
+      root.replaceChildren(frame);
+    }catch{
+      if(root.isConnected)root.innerHTML='<p role="alert">دسترسی به پنل تأیید نشد. اتصال و ورود به پورتال را بررسی کنید.</p>';
+    }
+  }
   function renderV7Command() {
     v7Shell('میلاد کامند','MILAD COMMAND · EXISTING WINDOWS CLIENT','این پیوند به مقصد داخلی پورتال می‌آید. برنامهٔ Windows یک محصول مستقل است و در این Preview پل جفت‌سازی یا receipt معتبر آن در دسترس نیست.', `<div class="v7-grid"><section class="v7-card v7-card--wide v7-blocked"><h3>اتصال Command</h3><p>برای جلوگیری از ساخت اتصال موازی، deep-link یا BroadcastChannel حدس‌زده اجرا نمی‌شود. وضعیت فعلی: برنامهٔ میزبان جداگانه، جفت‌سازی نشده در این Preview.</p><div class="v7-actions"><a class="btn btn--solid" href="#/news">بازکردن News Hub در پورتال</a><a class="btn btn--ghost" href="#/connections">مشاهدهٔ وضعیت Gateway</a></div></section>${v7Card('حالت اتصال','<p><span class="v7-chip">UNAVAILABLE / RECEIPT REQUIRED</span></p><p>دادهٔ News از snapshot مشترک پورتال می‌آید؛ انتقال به Command تا ثبت receipt از کلاینت موجود انجام نمی‌شود.</p>')}</div>`, 'command', 'EXISTING CLIENT / NOT PAIRED');
   }
@@ -1896,7 +2233,7 @@ function renderRegistry(selectedAgent = '') {
     const key = parts[0] || 'home';
     const prevKey = routeKey;
     if (key !== routeKey) {
-      ui.q = ''; ui.status = ''; ui.priority = ''; ui.ai = ''; ui.sort = 'updated'; ui.page = 1; ui.open = null;
+      ui.folderGrid=true;ui.q = ''; ui.status = ''; ui.priority = ''; ui.ai = ''; ui.sort = 'updated'; ui.page = 1; ui.open = null;
       routeKey = key;
     }
     if (parts[0] === 'specialty' && SPEC[parts[1]]) {
@@ -1904,14 +2241,23 @@ function renderRegistry(selectedAgent = '') {
       renderSpecialty(SPEC[parts[1]]);
     } else if (parts[0] === 'project') {
       const p = projectById(decodeURIComponent(parts[1] || ''));
-      if (p) { ui.spec = p.specialtyId; ui.open = p.id; renderSpecialty(SPEC[p.specialtyId]); }
+      if (p&&SPEC[p.specialtyId]) { ui.spec = p.specialtyId; ui.open = p.id; renderSpecialty(SPEC[p.specialtyId]); }
+      else if(p){renderRegistry();folders.open(p)}
       else renderHome();
+    } else if(key==='independent-panel'&&!window.__PORTAL_PUBLIC_DEMO__){
+      renderIndependentPanel();
+    } else if(parts[0]==='production'){
+      v7Shell('پنل‌های تولید','MILAD AI TEAM','پروژه و مسیر تولید را انتخاب کنید',productionHTML(),'production','');
     } else if (parts[0] === 'dashboard') {
       ui.spec = ''; renderDashboard();
+    } else if (['analysis','toop'].includes(parts[0])) {
+      const title=key==='analysis'?'تحلیل نرم‌افزار':'توپ';
+      v7Shell(title,key.toUpperCase(),key==='analysis'?'بررسی مجاز، شواهد، طراحی و مستندات فنی':'ثبت و تحویل موارد برای مرور','<section id="ws"></section>',key,'');
+      folders.gallery(key,$('#ws'));
     } else if (parts[0] === 'registry') {
       ui.spec = ''; renderRegistry(params.get('agent') || '');
     } else if (parts[0] === 'sara') {
-      renderV7Sara();
+      v7Shell('میز سارا','SARA','گفتگوها، ارجاع‌ها و رونوشت تسک‌ها','<section id="ws"></section>','sara','');folders.gallery('sara',$('#ws'));
     } else if (parts[0] === 'projects') {
       ui.spec = ''; renderSara();
     } else if (parts[0] === 'tasks') {
@@ -1925,7 +2271,7 @@ function renderRegistry(selectedAgent = '') {
     } else if (parts[0] === 'news') {
       renderV7News(parts[1] || '');
     } else if (parts[0] === 'command') {
-      renderV7Command();
+      renderV7Command();$('.v7-surface')?.insertAdjacentHTML('beforeend',productionHTML());
     } else if (parts[0] === 'music') {
       musicLibraryAll = parts[1] === 'all';
       renderV7Studio('music');
@@ -1938,6 +2284,20 @@ function renderRegistry(selectedAgent = '') {
     } else {
       renderHome();
     }
+    const workspace={film:'film','prompt-hub':'prompt',command:'command',registry:'project',news:'news'}[key];
+    if(workspace&&!parts[1]){
+      const root=document.createElement('section');root.className='workspace';
+      const hero=$('#app .v7-hero')||$('#app .spec-hero');
+      if(hero)hero.after(root);else $('#app').append(root);
+      if(key==='registry'){
+        if(!window.__PORTAL_PUBLIC_DEMO__){
+          root.innerHTML='<button class="btn btn--solid" id="newRegistry">پوشهٔ تازه</button>';
+          $('#newRegistry').onclick=()=>{openModal(modalHead('پوشهٔ پروژه')+'<section id="newFolder"></section>');folders.gallery('project',$('#newFolder'))};
+        }
+      }else folders.gallery(workspace,root);
+    }
+    if(['command','film'].includes(key))folders.routeBanner($('.workspace'));
+    v7Nav(key); decorateStudio(); folders?.library?.board();
     if(prevKey!==key)window.scrollTo(0,0);resumeVisibleVideos();
   }
 
@@ -1973,7 +2333,7 @@ function renderRegistry(selectedAgent = '') {
           <label>مرجع صوتی — URL<input class="input" name="audioReferenceUrl" type="url" maxlength="2048" placeholder="https://…"></label>
           <label>هدف مرجع و حق استفاده<input class="input" name="referencePurpose" maxlength="300" placeholder="مثلاً ریتم، تلفظ یا رنگ صدا"></label>
           <label>مجوز مرجع<select class="select" name="referencePermission"><option value="unknown">نامشخص — dispatch متوقف</option><option value="owner">اثر متعلق به خودم</option><option value="licensed">مجوز معتبر دارم</option><option value="explicit-permission">اجازهٔ صریح صاحب اثر</option></select></label>
-          <label>مدل درخواستی<select class="select" name="requestedModel" required><option value="">انتخاب کنید</option><option value="suno-v6">Suno v6 — entitlement هنوز تأیید نشده</option><option value="suno-v6.1">Suno v6.1 — entitlement هنوز تأیید نشده</option><option value="unknown">نامشخص / manual</option></select></label>
+          <label>مدل درخواستی<select class="select" name="requestedModel" required><option value="">انتخاب کنید</option><option value="suno-v6">Suno v6 — entitlement هنوز تأیید نشده</option><option value="suno-v6.1" selected>Suno v6.1 — entitlement هنوز تأیید نشده</option><option value="unknown">نامشخص / manual</option></select></label>
           <label>Persona / voice ID<input class="input" name="voiceId" maxlength="160" placeholder="خالی بماند تا ID واقعی بررسی شود"></label>
           <label>Tempo برآوردی (BPM)<input class="input" name="tempoEstimate" type="number" min="20" max="320" step="1" placeholder="اختیاری؛ اندازه‌گیری‌شده نیست"></label>
           <label>گام برآوردی<input class="input" name="keyEstimate" maxlength="40" placeholder="اختیاری؛ اندازه‌گیری‌شده نیست"></label>
@@ -2013,7 +2373,7 @@ function renderRegistry(selectedAgent = '') {
         schemaVersion: 'milad-music-intake/1', revision, state: 'draft', dispatchState: 'manual_required',
         title: trimmed('title'), linkedProjectId: existingId || null, categoryProposal: trimmed('categoryProposal'), categoryMapping: 'unmapped',
         sourceCreator: trimmed('sourceCreator') || 'unknown', targetExecutor: trimmed('targetExecutor') || 'manual',
-        workflow: trimmed('workflow'), generationType: trimmed('generationType'), requestedModel: trimmed('requestedModel'), modelEntitlement: 'unverified',
+        workflow: trimmed('workflow'), generationType: trimmed('generationType'), requestedModel: trimmed('requestedModel'), maxMode:'ON', modelEntitlement: 'unverified',
         objective: raw('objective'), lyricsV0: raw('lyricsV0'), sectionedLyrics: raw('sectionedLyrics'), lyricsFinalApproval: 'pending',
         stylePrompt: raw('stylePrompt'), negativePrompt: raw('negativePrompt'),
         audioReference: { url: trimmed('audioReferenceUrl') || null, purpose: trimmed('referencePurpose') || null, permission: trimmed('referencePermission') || 'unknown' },
@@ -2041,6 +2401,7 @@ function renderRegistry(selectedAgent = '') {
       project.musicIntakeHistory.push({ revision, savedAt: at, snapshot: intake });
       project.updatedAt = at;
       save();
+      if(!publicDemo)folders.commit(project,'draft',{panel:'brief',text:JSON.stringify(intake,null,2),providers:['local']}).catch(()=>toast('نسخه در مرورگر باقی ماند. ثبت روی سرور انجام نشد.','warn'));
       toast(publicDemo ? 'draft نمونه فقط برای همین صفحه ثبت شد؛ persistence انجام نشد.' : 'draft intake و نسخهٔ آن در state مرورگر ثبت شد؛ dispatch انجام نشد.', 'ok');
       renderV7Studio('music');
     }, true);
@@ -2049,6 +2410,134 @@ function renderRegistry(selectedAgent = '') {
   if(window.__PORTAL_V6_TEST__)window.__PORTAL_V6_TEST_EXPORTS__={dateForDisplay,dateKeyInZone,pParts,localDateKey,isVideoVisible,stripBackupSecrets,validDateOnly,validateBackup,mergeBackupState,pageForStableId,verifyBackupBinaries,audioEstimateSummary,fa};
   /* ---------------------------------- init --------------------------------- */
   let resizeTimer = null;
+  function bindStudioSound() {
+    const button=$('#soundMode');
+    if(window.__PORTAL_PUBLIC_DEMO__){button.hidden=true;return;}
+    let sound,context;
+    function tick(){
+      if(!window.AudioContext)return;
+      context??=new AudioContext();
+      if(context.state==='suspended')context.resume().catch(()=>{});
+      const t=context.currentTime,osc=context.createOscillator(),gain=context.createGain();
+      osc.type='sine';
+      osc.frequency.setValueAtTime(1150,t);
+      osc.frequency.exponentialRampToValueAtTime(210,t+.046);
+      gain.gain.setValueAtTime(.0001,t);
+      gain.gain.exponentialRampToValueAtTime(.10,t+.002);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+.06);
+      osc.connect(gain).connect(context.destination);osc.start(t);osc.stop(t+.061);
+    }
+    function paint(){
+      button.setAttribute('aria-pressed',String(!!S.settings.sound));
+      button.title=S.settings.sound?'قطع صدا':'فعال‌کردن صدای دکمه‌ها';
+      button.firstElementChild.className='ph ph-speaker-'+(S.settings.sound?'high':'slash');
+    }
+    paint();
+    button.onclick=()=>{S.settings.sound=!S.settings.sound;save();paint()};
+    document.addEventListener('click',e=>{
+      const control=e.target.closest('button,a,summary');
+      if(!control||!S.settings.sound||(!document.body.classList.contains('route-home')&&!control.matches('.stellar')))return;
+      if(!sound)return tick();
+      sound.currentTime=0;
+      sound.play().catch(tick);
+    });
+    return ()=>{sound=new Audio('assets/media/art-mode.mp3')};
+  }
+  // Revolve a stepped metal profile around Z. Project the mesh to a small
+  // canvas so the controls work without a GPU context per navigation tile.
+  function machineKey(slot){
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    canvas.width=canvas.height=192;
+    canvas.setAttribute('aria-hidden','true');
+    const ink=getComputedStyle(slot).color.match(/[0-9]+/g)?.slice(0,3).map(Number);
+    if(!ink||ink.length!==3)return;
+    slot.append(canvas);slot.classList.add('machine-key');
+    const profile=[[84,-16],[88,-11],[88,0],[86,4],[82,5],[74,5],[72,3],[71,1],[69,2],[68,6],[66,8],[62,8],[60,6],[59,5],[57,8],[55,10],[51,11],[0,13]];
+    const count=80;
+    const ring=Array.from({length:count+1},(_,i)=>[Math.cos(i*2*Math.PI/count),Math.sin(i*2*Math.PI/count)]);
+    let tilt=0,pitch=.18,pressed=0,frame;
+    function draw(){
+      ctx.clearRect(0,0,192,192);
+      const ca=Math.cos(tilt),sa=Math.sin(tilt),cb=Math.cos(pitch),sb=Math.sin(pitch);
+      const project=([r,z],i)=>{
+        if(r<=69)z-=pressed;
+        const x=ring[i][0]*r,y=ring[i][1]*r,h=z*ca-x*sa;
+        return [96+x*ca+z*sa,96+y*cb-h*sb];
+      };
+      for(let j=1;j<profile.length;j++){
+        const a=profile[j-1],b=profile[j],dr=a[0]-b[0],dz=b[1]-a[1],norm=Math.hypot(dr,dz);
+        const neon=j>=9&&j<=12;
+        for(let i=0;i<count;i++){
+          const [u,v]=ring[i],nx=dz*u/norm,ny=dz*v/norm,nz=dr/norm;
+          const h=nz*ca-nx*sa,x=nx*ca+nz*sa,y=ny*cb-h*sb,z=ny*sb+h*cb;
+          if(z<0)continue;
+          const shine=Math.pow(Math.max(0,-.28*x-.38*y+.88*z),26);
+          const light=Math.max(0,-.44*x-.78*y+.43*z);
+          const value=8+(j<6?69:34)*light+130*shine+13*Math.max(0,x);
+          const rgb=ink.map((c,k)=>Math.round(neon?c*(.65+.46*light)+130*shine:value+k*4+(j>=16?.06*c:0)));
+          ctx.fillStyle=ctx.strokeStyle='rgb('+rgb.join(',')+')';
+          ctx.lineWidth=.9;ctx.beginPath();
+          ctx.moveTo(...project(a,i));ctx.lineTo(...project(a,i+1));
+          ctx.lineTo(...project(b,i+1));ctx.lineTo(...project(b,i));ctx.closePath();
+          ctx.fill();ctx.stroke();
+        }
+      }
+    }
+    draw();
+    const tile=slot.closest('a');
+    function change(x,y,down){
+      if(document.body.classList.contains('reduced')||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      tilt=x;pitch=y;pressed=down;
+      cancelAnimationFrame(frame);frame=requestAnimationFrame(draw);
+    }
+    tile.addEventListener('pointermove',e=>{
+      if(e.pointerType!=='mouse')return;
+      const r=tile.getBoundingClientRect();
+      change(((e.clientX-r.left)/r.width-.5)*.62,.14+((e.clientY-r.top)/r.height-.5)*.44,pressed);
+    });
+    tile.addEventListener('pointerdown',()=>change(tilt,pitch,6));
+    for(const event of ['pointerup','pointerleave','pointercancel','blur'])tile.addEventListener(event,()=>change(0,.18,0));
+  }
+  function decorateStudio(){
+    paintLandscape();
+    $$('.portraits a').forEach((a,i)=>{
+      if(i===2||window.__PORTAL_PUBLIC_DEMO__)return;
+      const label=document.createElement('span');
+      label.className='portrait-label';label.textContent=a.getAttribute('aria-label');
+      a.append(label);
+    });
+    $$('.landing-strip a').forEach((el,i)=>{
+      el.insertAdjacentHTML('beforeend',tileArt(i));
+      const m=MODULE_NAV.find(x=>x.href===el.getAttribute('href'));
+      if(!m)return;
+      const slot=el.querySelector('.landing-tile__icon');
+      slot.textContent='';slot.classList.add('ph','ph-'+m.icon);machineKey(slot);
+    });
+    const launch=$('.panel-launch>span.ph');
+    if(launch)machineKey(launch);
+    const jump=$('.landing-actions .team-jump');
+    if(jump)jump.onclick=e=>{
+      e.preventDefault();
+      $('#stageWrap').scrollIntoView({behavior:document.body.classList.contains('reduced')?'instant':'smooth'});
+      $('#stageWrap a,#stageWrap button')?.focus({preventScroll:true});
+    };
+    for(const link of $$('[data-v7-nav]')){
+      const item=MODULE_NAV.find(x=>x.id===link.dataset.v7Nav);
+      if(!link.querySelector('i'))link.insertAdjacentHTML('afterbegin',`<i class="ph ph-${item?.icon||({home:'house',dashboard:'squares-four'}[link.dataset.v7Nav]||'circle')}" aria-hidden="true"></i>`);
+    }
+    const grid=$('.modnav__grid');
+    if(grid){
+      const sara=grid.firstElementChild;
+      sara.insertAdjacentHTML('beforeend',lightThreads());
+      if(!window.__PORTAL_PUBLIC_DEMO__)sara.insertAdjacentHTML('afterbegin','<img alt="" src="assets/media/sara.webp">');
+      sara.insertAdjacentHTML('beforeend',`<small>${fa(S.tasks.filter(t=>t.status==='referred').length)} ارجاع</small>`);
+    }
+    const bar=$('.home-quick-nav');
+    if(bar)bar.insertAdjacentHTML('beforeend','<a href="#/analysis">تحلیل نرم‌افزار</a><a href="#/toop">توپ</a>');
+  }
+
+  const folders=window.createFolders?.({state:()=>S,api:v7Api,request:v7Fetch,esc,rail,fa,download,toast,save,show:openModal,modalHead,close:closeModal,render,agents:ASSIGNEES,sync:syncServerTasks,safeUrl:registrySafeUrl,verified:verifiedMusicAudio});
   function init() {
     updateClock(); setInterval(updateClock, 1000);
     const cb = $('#clockBtn'), wb = $('#weatherBtn');
@@ -2060,7 +2549,25 @@ function renderRegistry(selectedAgent = '') {
     const stored = window.__PORTAL_PUBLIC_DEMO__ === true ? null : (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
     if (!stored && window.matchMedia('(prefers-reduced-motion: reduce)').matches) S.settings.motion = false;
     applySettings();
+    const useCustomSound=bindStudioSound();
+    if(!window.__PORTAL_PUBLIC_DEMO__){
+      v7Api('/api/v1/health').then(status=>{
+        if(status.customUiSound)useCustomSound?.();
+        if(status.mode==='synthetic')return;
+        const b=document.createElement('button');b.className='btn btn--ghost btn--small';b.textContent='خروج';
+        b.onclick=async()=>{const r=await fetch('/api/v1/auth/logout',{method:'POST'});if(r.ok)location.replace('/');else toast('خروج ناموفق بود.')};
+        $('.topbar__tools').append(b);
+      }).catch(()=>{});
+    }
     render();
+    if(!window.__PORTAL_PUBLIC_DEMO__){
+      const initial=location.hash;
+      folders.refresh().then(async()=>{
+        folders.library?.board();
+        if(['#/sara','#/tasks'].includes(initial.split('?')[0]))await syncServerTasks();
+        if(initial===location.hash&&!document.activeElement?.matches('input,textarea,select')&&$('#modalRoot').hidden&&!['','#/','#/dashboard'].includes(initial))render();
+      }).catch(()=>{});
+    }
     initWeather();
     window.addEventListener('hashchange',render);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)$$('video[data-src]').forEach(v=>v.pause());else resumeVisibleVideos();});

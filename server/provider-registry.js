@@ -127,3 +127,82 @@ module.exports = {
   rateCardAppliesOnDate,
   resolveRequestedModel,
 };
+
+// Private text operations only. No fallback to a published or historical price.
+// Monetary amounts are integer micro-USD. Rates are micro-USD per million tokens.
+const digest = value => require('node:crypto').createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const positive = x => Number.isSafeInteger(x) && x > 0;
+const canonicalTime = v => typeof v==='string' && Number.isFinite(Date.parse(v)) && new Date(v).toISOString()===v;
+function textPolicy(provider, model, at=Date.now(), raw=process.env.MILAD_TEXT_POLICY) {
+  try {
+    const policy=JSON.parse(raw);
+    const c=policy.cards[provider];
+    const official=provider==='gpt'?['developers.openai.com','platform.openai.com','openai.com']:['ai.google.dev','cloud.google.com'];
+    if(policy.schema!=='milad-text-policy/1'||!['gpt','gemini'].includes(provider)||c.model!==model||
+      !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(model)||/(^|-)latest$/i.test(model)||
+      ![c.revision,c.region,c.tier].every(x=>typeof x==='string'&&/^[\w.-]{1,60}$/.test(x))||
+      c.currency!=='USD'||c.lifecycle!=='current'||c.entitled!==true||c.retentionApproved!==true||
+      c.allInclusiveCeiling!==true||![policy.totalLimit,c.inputRate,c.outputRate,c.contextTokens,c.outputTokens].every(positive)||
+      c.outputTokens>c.contextTokens||c.contextTokens>1e7||!Array.isArray(c.panels)||!c.panels.length||
+      ![c.checkedAt,c.start,c.end].every(canonicalTime)||Date.parse(c.checkedAt)>at||
+      at-Date.parse(c.checkedAt)>7*86400000||Date.parse(c.start)>at||Date.parse(c.end)<=at)return null;
+    const url=new URL(c.source);
+    if(url.protocol!=='https:'||!official.includes(url.hostname)||url.search||url.hash||url.username||url.password||url.port)return null;
+    const estimate=ceiling(c,c.contextTokens,c.outputTokens);
+    if(!positive(estimate)||estimate>policy.totalLimit)return null;
+    return {revision:c.revision,region:c.region,tier:c.tier,expiresAt:c.end,start:c.start,checkedAt:c.checkedAt,
+      source:c.source,panels:c.panels,policyHash:digest([provider,c,policy.totalLimit]),estimate,totalLimit:policy.totalLimit,
+      outputTokens:c.outputTokens,contextTokens:c.contextTokens,inputRate:c.inputRate,outputRate:c.outputRate};
+  }catch{return null}
+}
+function ceiling(c,input,output){
+  return Number((BigInt(input)*BigInt(c.inputRate)+BigInt(output)*BigInt(c.outputRate)+999999n)/1000000n);
+}
+function held(entries){
+  return entries.reduce((sum,e)=>sum+(e.reservation?.estimate||0),0);
+}
+function reserve(entries,record,policy,input) {
+  if(!policy||record.policyHash!==policy.policyHash||input.policyHash!==record.policyHash||
+     !policy.panels.includes(record.panel)||input.maxMicroUSD!==policy.estimate||
+     Buffer.byteLength(record.text,'utf8')+policy.outputTokens+512>policy.contextTokens||
+     held(entries)+policy.estimate>policy.totalLimit)return false;
+  record.reservation={...policy,actualMicroUSD:null,currency:'USD',state:'reserved'};
+  return true;
+}
+function usageReceipt(record,data) {
+  const gpt=record.provider==='gpt',u=gpt?data.usage:data.usageMetadata;
+  // OpenAI output_tokens already includes reasoning. Gemini reports thoughts separately.
+  const input=gpt?u?.input_tokens:u?.promptTokenCount;
+  const output=gpt?u?.output_tokens:u?.candidatesTokenCount;
+  const extra=gpt?0:u?.thoughtsTokenCount??0;
+  const total=gpt?u?.total_tokens:u?.totalTokenCount;
+  const policy=record.reservation;
+  if(!policy||![input,output,extra,total].every(n=>Number.isSafeInteger(n)&&n>=0)||
+    !input||!output||input+output+extra!==total||input>policy.contextTokens||output+extra>policy.outputTokens)return null;
+  return {input,output:output+extra,total,usageCeiling:ceiling(policy,input,output+extra)};
+}
+// Only explicitly reusable public tool/system prefixes may enter this memory cache.
+function prefixCache(now=Date.now){
+  const values=new Map();
+  function key(ctx){
+    const fields=['tenant','session','provider','model','revision','retention'];
+    if(ctx?.visibility!=='public-system'||ctx.reuse!==true||
+       fields.some(f=>typeof ctx[f]!=='string'||!ctx[f].trim()))return null;
+    return digest(fields.map(f=>ctx[f]));
+  }
+  return {
+    set(ctx,prefix,ttl){
+      const k=key(ctx);
+      if(!k||!positive(ttl)||ttl>300000||typeof prefix!=='string'||!prefix||prefix.length>8192)return false;
+      if(values.size>=128)values.delete(values.keys().next().value);
+      values.set(k,{prefix,end:now()+ttl});return true;
+    },
+    get(ctx){
+      const k=key(ctx),v=values.get(k);
+      if(!v||v.end<=now()){values.delete(k);return null}
+      return v.prefix;
+    },
+    clear(){values.clear()}
+  };
+}
+module.exports.text={textPolicy,reserve,held,usageReceipt,prefixCache};

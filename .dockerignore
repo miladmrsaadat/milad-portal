@@ -1,0 +1,16 @@
+# Only the read-only public demo uses Dockerfile.
+.git
+.runtime
+.env*
+**/node_modules
+**/*.log
+server/test-*.js
+v6/assets/js/data.js
+v6/assets/brand
+v6/assets/girls
+v6/assets/media
+reports
+qa
+multi-file
+*.html
+!v6/index.html

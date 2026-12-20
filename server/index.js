@@ -55,7 +55,31 @@ function atomicWrite(file, text) {
 function envelope(db) { return { schema: SCHEMA, checksum: sha(db), payload: db }; }
 function validEnvelope(value) { return value && value.schema === SCHEMA && value.payload && value.checksum === sha(value.payload) && value.payload.schema === SCHEMA; }
 function readEnvelope(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+let reconciled = false;
 function loadDb() {
+  const snapshot = readRegistry();
+  if (PUBLIC_DEMO_MODE || (reconciled && !snapshot.recovered)) return snapshot;
+  const { db } = snapshot;
+  const unfinished = (db.studioEntries || []).filter(entry =>
+    (entry.type === 'version' && entry.status === 'dispatching') ||
+    (entry.type === 'render' && entry.status === 'rendering'));
+  if (unfinished.length) {
+    db.revision++;
+    for (const entry of unfinished) {
+      // An interrupted response may have been billed. Preserve the hold and
+      // request identity. Only local film jobs may be explicitly rendered again.
+      entry.status = entry.type === 'render' ? 'interrupted' : 'needs_review';
+      entry.interruptedAt = now();
+      if (entry.reservation) entry.reservation.state = 'needs_review';
+      receipt(db, {id:entry.id,type:'studio.interrupted'}, {hash:entry.hash}, entry.status);
+    }
+    persistDb(db);
+    audit('studio.interrupted', {count:unfinished.length,revision:db.revision});
+  }
+  reconciled = true;
+  return snapshot;
+}
+function readRegistry() {
   if (PUBLIC_DEMO_MODE) return { db: publicDemoDb(), recovered: false };
   if (!fs.existsSync(DB_FILE) && fs.existsSync(BACKUP_FILE)) {
     try { const backup = readEnvelope(BACKUP_FILE); if (!validEnvelope(backup)) throw new Error('invalid backup'); const db = normalizeDb(backup.payload); atomicWrite(DB_FILE, JSON.stringify(envelope(db), null, 2)); audit('storage.recovered_missing_primary', { revision: db.revision }); return { db, recovered: true }; } catch (_) { throw error('storage_corrupt', 'Primary registry is missing and its backup is unreadable; recovery is stopped.', 503); }
@@ -86,7 +110,7 @@ function withWriteLock(task) { const run = writeTail.then(task, task); writeTail
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let raw = ''; let size = 0; let ended = false;
-    req.on('data', chunk => { size += chunk.length; if (size > MAX_BODY && !ended) { ended = true; reject(error('body_too_large', 'Request body exceeds the maximum size.', 413)); req.destroy(); } else if (!ended) raw += chunk; });
+    req.setEncoding('utf8');req.on('data', chunk => { size += Buffer.byteLength(chunk); if (size > MAX_BODY && !ended) { ended = true; reject(error('body_too_large', 'Request body exceeds the maximum size.', 413)); req.destroy(); } else if (!ended) raw += chunk; });
     req.on('end', () => { if (ended) return; try { resolve(raw ? JSON.parse(raw) : {}); } catch (_) { reject(error('invalid_json', 'Request body must be valid JSON.', 400)); } });
     req.on('error', e => { if (!ended) reject(e); });
   });
@@ -101,7 +125,7 @@ function safePath(urlPath) {
 function applySecurityHeaders(res) {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
-  res.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('permissions-policy', PUBLIC_DEMO_MODE ? 'camera=(), microphone=(), geolocation=()' : 'camera=(), microphone=(self), geolocation=()');
   if (PUBLIC_DEMO_MODE) res.setHeader('content-security-policy', "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'");
 }
 function servePublicDemoIndex(res, target) {
@@ -128,7 +152,7 @@ function servePublicDemoIndex(res, target) {
 function publicDemoStaticAllowed(target) {
   const rel = path.relative(STATIC_ROOT, target).split(path.sep).join('/');
   const safeAssets = new Set([
-    'assets/css/portal.css',
+    'assets/css/portal.css','assets/css/studio.css','assets/js/library.js','assets/js/listening.js','assets/js/folders.js','assets/public-demo/vinyl.webp','assets/css/ph.css','assets/fonts/Phosphor.woff2','assets/public-demo/sky.webp','assets/public-demo/folder-insert.webp',
     'assets/fonts/Vazirmatn.ttf',
     'assets/fonts/Orbitron.ttf',
     'assets/js/app.js',
@@ -143,7 +167,7 @@ function serveStatic(req, res) {
   const target = safePath(req.url || '/'); if (!target) return text(res, 400, 'bad path');
   if (PUBLIC_DEMO_MODE && !publicDemoStaticAllowed(target)) return text(res, 404, 'not found', { 'cache-control': 'no-store' });
   if (PUBLIC_DEMO_MODE && target === path.join(STATIC_ROOT, 'index.html')) return servePublicDemoIndex(res, target);
-  const sendFile = file => fs.stat(file, (err, stat) => { if (err || !stat.isFile()) return text(res, 404, 'not found'); const ext = path.extname(file).toLowerCase(); const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.webm': 'video/webm', '.ttf': 'font/ttf' }; res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream', ...(PUBLIC_DEMO_MODE ? { 'cache-control': 'no-cache' } : {}) }); fs.createReadStream(file).pipe(res); });
+  const sendFile = file => fs.stat(file, (err, stat) => { if (err || !stat.isFile()) return text(res, 404, 'not found'); const ext = path.extname(file).toLowerCase(); const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.webm': 'video/webm', '.ttf': 'font/ttf', '.woff2':'font/woff2', '.mp3':'audio/mpeg' }; res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream', ...(PUBLIC_DEMO_MODE ? { 'cache-control': 'no-cache' } : {}) }); fs.createReadStream(file).pipe(res); });
   if (PUBLIC_DEMO_MODE) return fs.realpath(target, (err, realTarget) => { if (err || realTarget !== target) return text(res, 404, 'not found', { 'cache-control': 'no-store' }); return sendFile(realTarget); });
   return sendFile(target);
 }
@@ -153,6 +177,7 @@ function authenticate(req, res) {
   if (req.url.startsWith('/api/v1/openapi.json') || req.url.startsWith('/api/v1/health')) return { id: 'anonymous', role: 'anonymous', scopes: [] };
   if (PUBLIC_DEMO_MODE) return { id: 'public-demo-visitor', role: 'public-demo', scopes: [SCOPES.read, SCOPES.audio, SCOPES.covers], synthetic: true };
   const token = bearer(req);
+  if (!SYNTHETIC_MODE && session(req)) return {id:'configured-owner',role:'owner',scopes:Object.values(SCOPES),synthetic:false};
   if (SYNTHETIC_MODE && SYNTHETIC_TOKEN && secureEqual(token, SYNTHETIC_TOKEN)) return { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers], synthetic: true };
   if (!SYNTHETIC_MODE && OWNER_TOKEN && secureEqual(token, OWNER_TOKEN)) return { id: 'configured-owner', role: 'owner', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers], synthetic: false };
   if (!SYNTHETIC_MODE && REAL_TOKEN && secureEqual(token, REAL_TOKEN)) return { id: 'configured-service', role: 'service', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission], synthetic: false };
@@ -188,7 +213,7 @@ function validateTaskInput(input, db) {
   const kind = stringField(input, 'kind', 20) || 'task';
   if (!['task', 'note', 'event'].includes(kind)) throw error('invalid_kind', 'kind is invalid.', 422);
   const status = stringField(input, 'status', 20) || 'draft';
-  if (!['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled'].includes(status)) throw error('invalid_status', 'status is invalid.', 422);
+  if (!['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled', 'archived'].includes(status)) throw error('invalid_status', 'status is invalid.', 422);
   return { id: taskId, title, projectId, sourceProjectId: sourceProjectId || (requestedProjectId && requestedProjectId !== projectId ? requestedProjectId : null), kind, category: stringField(input, 'category', 80) || 'general', priority, responsibleAgent: stringField(input, 'responsibleAgent', 80), source, dueDate, attachments: validateAttachments(input.attachments), notes: stringField(input, 'notes', 2000) || '', status };
 }
 function validateTaskPatch(input) {
@@ -200,7 +225,7 @@ function validateTaskPatch(input) {
   const patch = {};
   if (Object.prototype.hasOwnProperty.call(input, 'status')) {
     const value = stringField(input, 'status', 20, true);
-    if (!['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled'].includes(value)) throw error('invalid_status', 'status is invalid.', 422);
+    if (!['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled', 'archived'].includes(value)) throw error('invalid_status', 'status is invalid.', 422);
     patch.status = value;
   }
   if (Object.prototype.hasOwnProperty.call(input, 'responsibleAgent')) patch.responsibleAgent = stringField(input, 'responsibleAgent', 80);
@@ -249,7 +274,7 @@ async function readAudioUpload(req) {
       size += chunk.length;
       if (size > Audio.LIMITS.uploadBytes) { oversized = true; break; }
       hash.update(chunk);
-      if (!out.write(chunk)) await new Promise((resolve, reject) => { out.once('drain', resolve); out.once('error', reject); });
+      if (!out.write(chunk)) await require('node:events').once(out,'drain');
     }
     out.end(); await new Promise((resolve, reject) => { out.once('finish', resolve); out.once('error', reject); });
   } catch (e) { out.destroy(); try { fs.unlinkSync(tempPath); } catch (_) {} throw e; }
@@ -268,7 +293,7 @@ function checkAudioBinding(db, projectId, audioVersionId) {
 function audioProviderConfiguration() {
   return Audio.capabilitySnapshot({
     openAIKeyConfigured: !!process.env.MILAD_OPENAI_RESPONSES_API_KEY,
-    livePolicyEnabled: process.env.MILAD_AUDIO_LIVE_APPROVED === 'true',
+    livePolicyEnabled: !fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch')) && process.env.MILAD_AUDIO_LIVE_APPROVED === 'true',
     sunoToolSchemaLoaded: false,
   });
 }
@@ -288,12 +313,14 @@ async function createAudioAsset(req, res, user) {
   const initial = loadDb().db; checkAudioBinding(initial, projectId, audioVersionId);
   const upload = await readAudioUpload(req);
   try {
+    const confirmedHash=req.headers['x-audio-storage-consent-sha256'];
+    if((!SYNTHETIC_MODE||confirmedHash)&&confirmedHash!==upload.sha256)throw error('audio_storage_consent_mismatch','The recording has changed.',403);
     if (consentSize !== upload.size) throw error('audio_storage_consent_mismatch', 'Stored file size differs from the item covered by the storage consent.', 403);
     const claim = Audio.validateUpload({ filename, mimeType: req.headers['x-audio-mime-type'], size: upload.size, header: upload.header });
     const probe = probeAudio(upload.tempPath);
     const assetId = `aud_${sha(`${projectId}\n${audioVersionId}\n${upload.sha256}`).slice(0, 40)}`;
     const consent = { scope: 'portal_private_storage', confirmed: true, actorId: user.id, confirmedAt: storageConsentAt, receiptVersion: 'audio-storage-consent/1', projectId, audioVersionId, filename, sizeBytes: upload.size };
-    const payload = { projectId, audioVersionId, checksum: upload.sha256, size: upload.size, consentVersion: consent.receiptVersion };
+    const payload = { actor:user.id, projectId, audioVersionId, checksum: upload.sha256, size: upload.size, consentVersion: consent.receiptVersion };
     const result = await withWriteLock(async () => {
       const x = loadDb(); const replay = idempotent(x.db, key, payload); if (replay) return { response: replay, status: 200, replayed: true };
       expectedRevision({ expectedRevision: Number(req.headers['x-expected-revision']) }, x.db);
@@ -347,7 +374,7 @@ async function createAudioAnalysis(req, res, user) {
     if (mode === 'direct_astra') {
       if (input.modelId !== Audio.MODEL_ID) throw error('native_audio_model_unsupported', 'Native audio understanding is only enabled for GPT-6.3 Astra.', 422);
       if (user.synthetic || user.role !== 'owner') throw error('owner_scope_required', 'Live Astra analysis requires configured owner authorization.', 403);
-      if (!process.env.MILAD_OPENAI_RESPONSES_API_KEY || process.env.MILAD_AUDIO_LIVE_APPROVED !== 'true') throw error('provider_not_configured', 'Direct Astra is blocked until a dedicated server credential and explicit server-side live policy are configured.', 503);
+      if (fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch')) || !process.env.MILAD_OPENAI_RESPONSES_API_KEY || process.env.MILAD_AUDIO_LIVE_APPROVED !== 'true') throw error('provider_not_configured', 'Direct Astra is blocked until a dedicated server credential and explicit server-side live policy are configured.', 503);
       const consent = input.consentReceipt || {};
       const externalAtMs = typeof consent.externalConfirmedAt === 'string' ? Date.parse(consent.externalConfirmedAt) : NaN;
       const paidAtMs = typeof consent.paidConfirmedAt === 'string' ? Date.parse(consent.paidConfirmedAt) : NaN;
@@ -503,20 +530,74 @@ async function updateTask(req, res, user, taskId) {
 const coverArtApi = createCoverArtApi({ COVER_DIR, AUDIO_DIR, loadDb, withWriteLock, requireScope, SCOPES, requireIdempotency, expectedRevision, idempotent, saveIdempotency, receipt, persistDb, audit, now, id, json, error, safeId, readJsonBody, publicDemo: PUBLIC_DEMO_MODE });
 const persianMusicApi = createPersianMusicApi({ AUDIO_DIR, loadDb, withWriteLock, requireScope, SCOPES, requireIdempotency, expectedRevision, persistDb, audit, receipt, now, id, json, error, safeId, readJsonBody });
 
+const studio=require('./studio').createStudio({runtime:RUNTIME,loadDb,persistDb,withWriteLock,readJsonBody,requireIdempotency,expectedRevision,
+  stringField,safeId,json,error,now,id,sha,audit,receipt,validateTaskInput,validateProjectInput});
+const sessions=new Map();
+function session(req) {
+  const match=/(?:^|; *)portal_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||'');
+  if(match&&sessions.get(sha(match[1]))>Date.now())return sha(match[1]);
+  return null;
+}
+function privateLogin(req,res,logout){
+  const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  const secure=!!req.socket.encrypted||(local&&req.headers['x-forwarded-proto']==='https');
+  if(!secure&&!local)return json(res,403,{error:'tls_required'});
+  if(!logout&&(!OWNER_TOKEN||!secureEqual(bearer(req),OWNER_TOKEN)))return json(res,401,{error:'unauthorized'});
+  for(const [k,exp] of sessions)if(exp<=Date.now())sessions.delete(k);
+  sessions.delete(session(req));
+  if(!logout&&sessions.size>=32)return json(res,429,{error:'session_limit'});
+  const sid=crypto.randomBytes(32).toString('hex');
+  if(!logout)sessions.set(sha(sid),Date.now()+3600000);
+  return json(res,200,{ok:true},{'set-cookie':'portal_session='+(logout?'':sid)+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(logout?0:3600)+(secure?'; Secure':'')});
+}
+// A reviewed standalone build gets its own origin and storage. Nothing in the
+// registry, location hash or upload metadata can choose the frame destination.
+function independentPanel(req){
+  const origin=process.env.MILAD_PANEL_ORIGIN;
+  const sha256=process.env.MILAD_PANEL_BUILD_SHA256;
+  if(!origin||!/^[a-f0-9]{64}$/.test(sha256||''))return null;
+  try{
+    const target=new URL(origin),portal=new URL('https://'+req.headers.host);
+    const local=SYNTHETIC_MODE&&target.protocol==='http:'&&['127.0.0.1','panel.milad.test'].includes(target.hostname);
+    if(target.origin!==origin||(!local&&target.protocol!=='https:')||
+       target.hostname===portal.hostname||target.hostname.endsWith('.'+portal.hostname)||
+       target.hostname.endsWith('.')||/(^|\.)(drive|docs|aistudio)\.google\.com$/.test(target.hostname))return null;
+    const route=process.env.MILAD_PANEL_STICKERS_PATH;
+    const stickersPath=/^\/(?:#\/)?[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(route||'')?route:null;
+    return {origin:target.origin,sha256,stickersPath};
+  }catch{return null}
+}
 async function api(req, res) {
   const url = new URL(req.url, `http://${HOST}:${PORT}`); const p = url.pathname;
   if (PUBLIC_DEMO_MODE && req.method !== 'GET') { res.setHeader('allow', 'GET'); req.resume(); return json(res, 405, { error: 'demo_read_only', message: 'This public demo is read-only; no data is submitted or stored.' }); }
   if (PUBLIC_DEMO_MODE && p === '/api/v1/openapi.json') return json(res, 404, { error: 'not_found' });
   if (p === '/api/v1/openapi.json' && req.method === 'GET') return json(res, 200, openapi);
-  if (p === '/api/v1/health' && req.method === 'GET') { try { const x = loadDb(); return json(res, 200, { ok: true, schema: x.db.schema, revision: x.db.revision, emergencyStop: x.db.emergencyStop, storageRecovered: x.recovered, serverTime: now(), ...(PUBLIC_DEMO_MODE ? { mode: 'public-demo', readOnly: true, syntheticDataOnly: true } : {}) }); } catch (e) { return apiError(res, e); } }
+  if (p === '/api/v1/health' && req.method === 'GET') { try { const x = loadDb(); return json(res, 200, { ok: true, schema: x.db.schema, revision: x.db.revision, emergencyStop: x.db.emergencyStop, storageRecovered: x.recovered, serverTime: now(),
+    ...(!PUBLIC_DEMO_MODE && (SYNTHETIC_MODE || session(req)) && fs.existsSync(path.join(STATIC_ROOT,'assets/media/art-mode.mp3')) ? {customUiSound:true} : {}), ...(SYNTHETIC_MODE?{mode:'synthetic'}:{}), ...(PUBLIC_DEMO_MODE ? { mode: 'public-demo', readOnly: true, syntheticDataOnly: true } : {}) }); } catch (e) { return apiError(res, e); } }
   if (p === '/api/v1/news/snapshot' && req.method === 'GET') {
     if (PUBLIC_DEMO_MODE) return json(res, 200, News.makeDemoSnapshot(now()));
   }
   if (p === '/api/v1/auth/session' && req.method === 'POST') { if (!SYNTHETIC_MODE || !SYNTHETIC_TOKEN) throw error('auth_not_configured', 'Synthetic sessions are disabled. Configure explicit development mode for tests.', 503); const input = await readJsonBody(req); if (input.purpose !== 'automated-test' || req.headers['x-milad-synthetic'] !== '1') throw error('synthetic_auth_proof_required', 'Synthetic authentication requires an explicit test proof header and purpose.', 401); return json(res, 200, { token: SYNTHETIC_TOKEN, user: { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers] }, expiresIn: 900, synthetic: true }); }
+  if(!PUBLIC_DEMO_MODE&&!SYNTHETIC_MODE&&req.method==='POST'&&['/api/v1/auth/login','/api/v1/auth/logout'].includes(p))
+    return privateLogin(req,res,p.endsWith('logout'));
+  const deviceToken=bearer(req);
+  if(!PUBLIC_DEMO_MODE&&p==='/api/v1/studio'&&/^device_[a-f0-9]{64}$/.test(deviceToken)){
+    const digest=sha(deviceToken);
+    return studio(req,res,{role:'device',id:'device:'+digest.slice(0,16),digest});
+  }
   const user = authenticate(req, res); if (!user) return;
+  if(!PUBLIC_DEMO_MODE&&p==='/api/v1/independent-panel'&&req.method==='GET'){
+    if(!['owner','synthetic-tester'].includes(user.role))return json(res,403,{error:'forbidden'});
+    const panel=independentPanel(req);
+    return json(res,200,panel?{status:'configured',...panel}:{status:'awaiting_export'});
+  }
+  if(!PUBLIC_DEMO_MODE&&p==='/api/v1/clients'&&req.method==='GET'){
+    requireScope(user,SCOPES.read);return json(res,200,require('./client-contracts').adapters);
+  }
+  if((p==='/api/v1/studio'||p.startsWith('/api/v1/studio/film/')||p.startsWith('/api/v1/studio/package/')||p.startsWith('/api/v1/studio/file/')||p.startsWith('/api/v1/studio/library/')||p.startsWith('/api/v1/studio/wave/'))&&!PUBLIC_DEMO_MODE)return studio(req,res,user);
   if (p === '/api/v1/news/snapshot' && req.method === 'GET') {
     requireScope(user, SCOPES.read);
-    return json(res, 200, News.makeUnavailableSnapshot(now()));
+    return json(res, 200, News.current(loadDb().db,now()));
   }
   if (PUBLIC_DEMO_MODE && p === '/api/v1/music/persian-intelligence/catalog' && req.method === 'GET') return json(res, 200, { version: 'public-demo-catalog/1', sourceSha256: null, styles: [], criteria: [], sections: {}, sample: true });
   if (p.startsWith('/api/v1/music/covers')) { const handled = await coverArtApi.handle(req, res, user, p, url); if (handled) return; }
@@ -541,7 +622,7 @@ async function api(req, res) {
   }
   if (p === '/api/v1/music/audio/analyses' && req.method === 'POST') return createAudioAnalysis(req, res, user);
   if (p === '/api/v1/music/audio/smart-cover-plans' && req.method === 'POST') return createSmartCoverPlan(req, res, user);
-  if (req.method === 'GET' && (p === '/api/v1/projects' || p === '/api/v1/tasks' || p === '/api/v1/missions')) { requireScope(user, SCOPES.read); const x = loadDb(); if (p.endsWith('projects')) return json(res, 200, { revision: x.db.revision, projects: x.db.projects, projectAliases: x.db.projectAliases }); if (p.endsWith('tasks')) return json(res, 200, { revision: x.db.revision, tasks: x.db.tasks }); return json(res, 200, { revision: x.db.revision, missions: x.db.missions, receipts: x.db.receipts.slice(-50) }); }
+  if (req.method === 'GET' && (p === '/api/v1/projects' || p === '/api/v1/tasks' || p === '/api/v1/missions')) { requireScope(user, SCOPES.read); const x = loadDb(); if (p.endsWith('projects')) return json(res, 200, { revision: x.db.revision, projects: x.db.projects.map(({folderCover,...p})=>p), projectAliases: x.db.projectAliases }); if (p.endsWith('tasks')) return json(res, 200, { revision: x.db.revision, tasks: x.db.tasks }); return json(res, 200, { revision: x.db.revision, missions: x.db.missions, receipts: x.db.receipts.slice(-50) }); }
   if (req.method === 'GET' && /^\/api\/v1\/missions\/[A-Za-z0-9_-]+$/.test(p)) { requireScope(user, SCOPES.read); const x = loadDb(); const m = x.db.missions.find(v => v.id === p.split('/').pop()); if (!m) throw error('not_found', 'Mission not found.', 404); return json(res, 200, { mission: m, receipts: x.db.receipts.filter(r => r.operationId === m.operationId) }); }
   if (req.method === 'POST' && (p === '/api/v1/projects' || p === '/api/v1/tasks' || p === '/api/v1/missions' || p === '/api/v1/project-aliases' || p === '/api/v1/gateway/emergency-stop')) {
     return withWriteLock(async () => { requireScope(user, p.includes('emergency-stop') ? SCOPES.stop : p.endsWith('/missions') ? SCOPES.mission : SCOPES.write); const input = await readJsonBody(req); const key = requireIdempotency(req); const x = loadDb(); const replay = idempotent(x.db, key, input); if (replay) return json(res, 200, replay); expectedRevision(input, x.db);
@@ -571,11 +652,11 @@ const schema = { type: 'object', required: ['title', 'expectedRevision'], additi
 const errorResponses = { '400': { description: 'Invalid request or idempotency key' }, '401': { description: 'Unauthorized' }, '403': { description: 'Missing scope' }, '409': { description: 'Revision or idempotency conflict' }, '422': { description: 'Schema validation failed' }, '423': { description: 'Emergency stop active' }, '503': { description: 'Storage or authentication unavailable' } };
 const openapi = { openapi: '3.0.3', info: { title: 'Milad Unified Workspace V7 API', version: '2.0.0', description: 'Fail-closed integration contract. Synthetic sessions exist only in explicit development mode.' }, servers: [{ url: '/' }], security: [{ bearerAuth: [] }], components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer' } }, schemas: { ProjectCreate: { ...schema, properties: { title: { type: 'string', maxLength: 200 }, expectedRevision: { type: 'integer', minimum: 0 }, id: { type: 'string' }, kind: { type: 'string' }, specialtyId: { type: 'string' }, status: { type: 'string' } } }, MissionCreate: { ...schema, properties: { title: { type: 'string', maxLength: 500 }, projectId: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 0 }, attachments: { type: 'array', maxItems: 20, items: { type: 'object', required: ['name', 'size'], properties: { name: { type: 'string', maxLength: 255 }, size: { type: 'integer', minimum: 0, maximum: 26214400 }, type: { type: 'string' }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' } } } } } } } }, paths: { '/api/v1/health': { get: { security: [], responses: { '200': { description: 'Health', content: { 'application/json': {} } }, '503': errorResponses['503'] } } }, '/api/v1/auth/session': { post: { security: [], parameters: [{ in: 'header', name: 'X-Milad-Synthetic', required: true, schema: { type: 'string', enum: ['1'] } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['purpose'], properties: { purpose: { type: 'string', enum: ['automated-test'] } } } } } }, responses: { '200': { description: 'Explicit development-only synthetic session' }, '401': errorResponses['401'], '503': errorResponses['503'] } } }, '/api/v1/projects': { get: { responses: { '200': { description: 'Projects' }, '401': errorResponses['401'], '403': errorResponses['403'] } }, post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/ProjectCreate' } } } }, responses: { '201': { description: 'Project plus receipt' }, ...errorResponses } } }, '/api/v1/missions': { get: { responses: { '200': { description: 'Missions and receipts' }, '401': errorResponses['401'], '403': errorResponses['403'] } }, post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/MissionCreate' } } } }, responses: { '201': { description: 'Prepared mission plus receipt' }, ...errorResponses } } }, '/api/v1/missions/{id}': { get: { parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Mission and receipt' }, '401': errorResponses['401'], '404': { description: 'Not found' } } } }, '/api/v1/gateway/emergency-stop': { post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema } } }, responses: { '200': { description: 'Server enforced emergency stop' }, ...errorResponses } } } } };
 openapi.components.securitySchemes.ownerBearer = { type: 'http', scheme: 'bearer', description: 'Explicit owner token required for emergency stop; service token is insufficient.' };
-openapi.components.schemas.TaskCreate = { type: 'object', required: ['title', 'expectedRevision'], properties: { id: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$' }, title: { type: 'string', maxLength: 300 }, expectedRevision: { type: 'integer', minimum: 0 }, projectId: { type: 'string', nullable: true }, sourceProjectId: { type: 'string', nullable: true, description: 'Original local ID; accepted only when an explicit server alias maps it to projectId.' }, kind: { type: 'string', enum: ['task', 'note', 'event'] }, status: { type: 'string', enum: ['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled'] }, category: { type: 'string', maxLength: 80 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] }, responsibleAgent: { type: 'string', maxLength: 80, nullable: true }, source: { type: 'string', enum: ['calendar', 'quick_capture'] }, dueDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', nullable: true }, attachments: { type: 'array', maxItems: 20, items: { type: 'object', required: ['name', 'size'], properties: { name: { type: 'string', maxLength: 255 }, size: { type: 'integer', minimum: 0, maximum: 26214400 }, type: { type: 'string' }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' } } } }, notes: { type: 'string', maxLength: 2000, nullable: true } } };
+openapi.components.schemas.TaskCreate = { type: 'object', required: ['title', 'expectedRevision'], properties: { id: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$' }, title: { type: 'string', maxLength: 300 }, expectedRevision: { type: 'integer', minimum: 0 }, projectId: { type: 'string', nullable: true }, sourceProjectId: { type: 'string', nullable: true, description: 'Original local ID; accepted only when an explicit server alias maps it to projectId.' }, kind: { type: 'string', enum: ['task', 'note', 'event'] }, status: { type: 'string', enum: ['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled', 'archived'] }, category: { type: 'string', maxLength: 80 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] }, responsibleAgent: { type: 'string', maxLength: 80, nullable: true }, source: { type: 'string', enum: ['calendar', 'quick_capture'] }, dueDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', nullable: true }, attachments: { type: 'array', maxItems: 20, items: { type: 'object', required: ['name', 'size'], properties: { name: { type: 'string', maxLength: 255 }, size: { type: 'integer', minimum: 0, maximum: 26214400 }, type: { type: 'string' }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' } } } }, notes: { type: 'string', maxLength: 2000, nullable: true } } };
 openapi.paths['/api/v1/tasks'] = { get: { responses: { '200': { description: 'Persistent shared task registry' }, '401': errorResponses['401'], '403': errorResponses['403'] } }, post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/TaskCreate' } } } }, responses: { '201': { description: 'Task plus receipt' }, ...errorResponses } } };
 openapi.paths['/api/v1/news/snapshot'] = { get: { description: 'Canonical read-only daily snapshot. Live feeds and recurring scheduler are disabled until authorized and configured; public-demo returns labelled synthetic fixtures only.', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Snapshot with source state, categories, freshness, and the disabled 23:00 Asia/Tehran schedule contract' }, '401': errorResponses['401'], '403': errorResponses['403'] } } };
 
-openapi.components.schemas.TaskUpdate = { type: 'object', required: ['expectedRevision'], minProperties: 2, additionalProperties: false, properties: { expectedRevision: { type: 'integer', minimum: 0 }, status: { type: 'string', enum: ['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled'] }, responsibleAgent: { type: 'string', maxLength: 80, nullable: true }, title: { type: 'string', minLength: 1, maxLength: 300 }, category: { type: 'string', minLength: 1, maxLength: 80 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] }, dueDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', nullable: true }, notes: { type: 'string', maxLength: 2000, nullable: true } } };
+openapi.components.schemas.TaskUpdate = { type: 'object', required: ['expectedRevision'], minProperties: 2, additionalProperties: false, properties: { expectedRevision: { type: 'integer', minimum: 0 }, status: { type: 'string', enum: ['draft', 'referred', 'accepted', 'assigned', 'progress', 'done', 'blocked', 'cancelled', 'archived'] }, responsibleAgent: { type: 'string', maxLength: 80, nullable: true }, title: { type: 'string', minLength: 1, maxLength: 300 }, category: { type: 'string', minLength: 1, maxLength: 80 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] }, dueDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', nullable: true }, notes: { type: 'string', maxLength: 2000, nullable: true } } };
 openapi.components.schemas.TaskUpdateResponse = { type: 'object', required: ['task', 'receipt', 'revision'], properties: { task: { type: 'object' }, receipt: { type: 'object' }, revision: { type: 'integer', minimum: 0 }, replayed: { type: 'boolean' } } };
 openapi.paths['/api/v1/tasks/{id}'] = { patch: { description: 'Requires registry:write. Applies only allowlisted task fields; recording a referral does not execute or dispatch the task.', parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$' } }, { in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/TaskUpdate' } } } }, responses: { '200': { description: 'Updated task and operation receipt', content: { 'application/json': { schema: { $ref: '#/components/schemas/TaskUpdateResponse' } } } }, ...errorResponses, '404': { description: 'Task not found' } } } };
 openapi.paths['/api/v1/project-aliases'] = { post: { parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 8, maxLength: 128 } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['localProjectId','projectId','expectedRevision'], properties: { localProjectId: { type: 'string' }, projectId: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 0 } } } } } }, responses: { '201': { description: 'Explicit project ID reconciliation receipt' }, ...errorResponses } } };
@@ -668,9 +749,59 @@ openapi.paths['/api/v1/music/persian-intelligence/evaluations'] = { post: { desc
 openapi.paths['/api/v1/music/persian-intelligence/preflights/{id}/export-v0.1'] = { get: { parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$' } }], responses: { '200': { description: 'v0.1 JSON export; imported original UTF-8 text is returned byte-for-byte when its stored checksum matches' }, '401': errorResponses['401'], '403': errorResponses['403'], '404': { description: 'Preflight not found' } } } };
 
 
+openapi.components.securitySchemes.ownerSession={type:'apiKey',in:'cookie',name:'portal_session'};
+for(const [kind,extension] of [['film','/{id}/{file}'],['package','/{id}'],['file','/{id}']]){
+  openapi.paths['/api/v1/studio/'+kind+extension]={get:{
+    security:[{ownerSession:[]},{ownerBearer:[]}],summary:'Authenticated '+kind+' bytes with server digest check',
+    parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}},...(kind==='film'?[{name:'file',in:'path',required:true,schema:{type:'string',enum:['movie.mp4','cover.png']}}]:[])],
+    responses:{200:{description:'Verified bytes'},403:{description:'Forbidden'},404:{description:'Missing resource'},409:{description:'Digest mismatch'}}
+  }};
+}
+openapi.paths['/api/v1/clients']={get:{summary:'Authenticated capability and route discovery',responses:{200:{description:'milad-client/1'}}}};
+for(const op of ['login','logout'])openapi.paths['/api/v1/auth/'+op]={post:{summary:'Private owner session '+op,responses:{200:{description:'Session updated'},401:{description:'Invalid credentials'}}}};
+openapi.paths['/api/v1/studio']={
+  get:{summary:'Owner registry, asset metadata, shared tasks and version ledger',responses:{200:{description:'Studio snapshot'}}},
+  post:{summary:'Revision-bound studio command',parameters:[{in:'header',name:'Idempotency-Key',required:true,schema:{type:'string'}}],responses:{201:{description:'Committed'},200:{description:'Replay'},409:{description:'Stale or conflicting request'},403:{description:'Not authorized'}}}
+};
+for(const operation of Object.values(openapi.paths['/api/v1/studio']))operation.security=[{ownerSession:[]},{ownerBearer:[]}];
+openapi.paths['/api/v1/studio'].post.requestBody={required:true,content:{'application/json':{schema:{
+  type:'object',required:['action','projectId','expectedRevision'],
+  properties:{action:{type:'string',enum:['create','progress','cover','task','note','draft','approve','import','pair','revoke','captureBatch','previewBatch','newsImport','registerManifest','prompt','catalogReview','catalogMedia','catalogRefer','catalogAssign','catalogConsult','catalogDiscuss','catalogSupervise','catalogConfirm','engineering','timeline','render','cancelFilm','takeMap','songStart','songEdit','songLyrics','songDirection','songApprove','songExport','songLink','review','reviewTasks','measure','chooseAudio']},
+    projectId:{type:'string'},expectedRevision:{type:'integer'},entryId:{type:'string'},hash:{type:'string'},dispatch:{type:'boolean',default:false},
+    policyHash:{type:'string'},maxMicroUSD:{type:'integer',minimum:1},consent:{type:'boolean',default:false}}
+}}}};
+openapi.paths['/api/v1/studio/wave/{id}']={get:{security:[{ownerSession:[]},{ownerBearer:[]}],summary:'Verified PCM peak envelopes by channel',parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],responses:{200:{description:'Per-channel unsigned peaks, seconds, asset hash'},422:{description:'Invalid or unavailable audio'}}}};
+openapi.paths['/api/v1/studio/library/{id}']={get:{security:[{ownerSession:[]},{ownerBearer:[]}],summary:'Download private library attachment',parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],responses:{200:{description:'Hash-checked original'},404:{description:'Missing attachment'}}}};
+const uploadOp=openapi.paths['/api/v1/studio'].post;
+uploadOp.requestBody.content['application/octet-stream']={schema:{type:'string',format:'binary'}};
+for(const name of ['X-Project-ID','X-Expected-Revision','X-Film-In','X-Film-Out','X-Film-Role','X-Film-Rights','X-Film-SHA256']){
+  uploadOp.parameters.push({name,in:'header',description:'Required for binary film uploads',schema:{type:'string'}});
+}
+for(const name of ['X-Project-ID','X-Expected-Revision','X-Library-Name','X-Library-Mime','X-Library-Rights','X-Library-Sha256']){
+  const existing=uploadOp.parameters.find(h=>h.name===name);
+  if(existing)existing.description='Required for binary film and library uploads';
+  else uploadOp.parameters.push({name,in:'header',description:'Required for library files',schema:{type:'string'}});
+}
 function start() {
   const server = http.createServer((req, res) => {
     applySecurityHeaders(res);
+    if(!PUBLIC_DEMO_MODE){
+      res.setHeader('cache-control','private, no-store');
+      res.setHeader('x-frame-options','DENY');
+      const panel=independentPanel(req);
+      res.setHeader('content-security-policy',"frame-ancestors 'none'; frame-src "+(panel?.origin||"'none'"));
+      if(req.headers['sec-fetch-site']==='cross-site'||
+         (req.headers.origin&&![`http://${req.headers.host}`,`https://${req.headers.host}`].includes(req.headers.origin)))
+        return json(res,403,{error:'cross_origin_denied'});
+      if(!SYNTHETIC_MODE&&!req.url.startsWith('/api/')&&!session(req)){
+        if(!['/','/index.html'].includes(req.url.split('?')[0]))return text(res,401,'Private portal');
+        res.writeHead(200,{'content-type':'text/html; charset=utf-8'});
+        return res.end(`<!doctype html><html dir="rtl" lang="fa"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود به پورتال</title>
+          <style>body{background:#061224;color:#ecf7ff;display:grid;place-items:center;min-height:90vh;font:16px Tahoma}form{background:#102239;padding:32px;border-radius:22px;display:grid;gap:18px}button,input{padding:12px;border:0;border-radius:12px}button{background:#5ef0cf}</style>
+          <form><h1>ورود به پورتال</h1><label for="key">کلید مالک</label><input id="key" dir="ltr" type="password" autocomplete="current-password" required><button>ورود</button><output role="alert"></output></form>
+          <script>document.querySelector('form').onsubmit=async e=>{e.preventDefault();const k=document.querySelector('#key');const r=await fetch('/api/v1/auth/login',{method:'POST',headers:{Authorization:'Bearer '+k.value}});k.value='';if(r.ok)location.reload();else document.querySelector('output').textContent='ورود انجام نشد'}</script></html>`);
+      }
+    }
     if ((req.url || '').startsWith('/api/')) return api(req, res).catch(e => { if (res.headersSent) { if (SYNTHETIC_MODE) console.error('API handler failed after headers were sent:', e.stack || e); res.destroy(e); return; } apiError(res, e); });
     return serveStatic(req, res);
   });
