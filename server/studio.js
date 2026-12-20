@@ -79,7 +79,8 @@ function createStudio({runtime,loadDb,persistDb,withWriteLock,readJsonBody,requi
     });
   }
   function snapshot(db){
-    return {stages:delivery.stages,revision:db.revision,projects:db.projects,entries:db.studioEntries||[],tasks:db.tasks,
+    const commandDevices=(db.devices||[]).filter(d=>d.client==='command'&&!d.revoked&&d.expires>Date.now()).length;
+    return {commandDevices,stages:delivery.stages,revision:db.revision,projects:db.projects,entries:db.studioEntries||[],tasks:db.tasks,
       audio:db.audioAssets,stopped:db.emergencyStop,panels,agents,
       providers:Object.fromEntries(Object.keys(routes).map(k=>[k,config(k)]))};
   }

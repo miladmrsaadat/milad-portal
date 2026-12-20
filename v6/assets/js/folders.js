@@ -47,7 +47,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
   }
   async function commit(p,action,values={}){
     if(demo)throw Error('این نسخه فقط برای نمایش است.');
-    if(db.revision==null)await refresh();
+    if(db.revision==null||action==='create')await refresh();
     const payload={projectId:p.id,project:{title:p.title,kind:routeLabels[p.kind]?p.kind:'project',specialtyId:p.specialtyId||'tech'},action,...values,expectedRevision:db.revision};
     try{
       const data=await api('/api/v1/studio',{method:'POST',headers:{'Idempotency-Key':'studio-'+crypto.randomUUID()},body:JSON.stringify(payload)});
@@ -66,9 +66,9 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     const src=/^data:image\/webp;base64,/.test(p.folderCover||'')?p.folderCover:safeUrl(p.coverUrl||p.versions?.find(v=>v.coverUrl)?.coverUrl);
     const music=p.kind==='music';
     const hue=[...String(p.id)].reduce((a,c)=>a*31+c.charCodeAt(0)|0,0)%360;
-    return `<button type="button" class="folder" data-folder="${esc(p.id)}" aria-label="باز کردن ${esc(p.title)}">
+    return `<button type="button" class="folder${src||p.screenshot?'':' fallback-art'}" title="${esc(p.title)}" data-folder="${esc(p.id)}"  aria-label="باز کردن ${esc(p.title)}">
       <img class="folder-back" ${p.screenshot&&!src?'data-shotimg="'+esc(p.id)+'"':''} loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(src||('assets/public-demo/'+(music?'vinyl':'folder-insert')+'.webp'))}" style="${src||p.screenshot?'':'filter:hue-rotate('+hue+'deg)'}">
-      <span class="folder-front"><svg class="glass-lip" viewBox="0 0 300 180" preserveAspectRatio="none" aria-hidden="true"><path d="M1 22Q1 1 22 1H97Q106 1 113 7L139 28Q145 33 154 33H278Q299 33 299 55V158Q299 179 278 179H22Q1 179 1 158Z"/></svg><strong dir="auto">${esc(p.title)}</strong><small>${src||p.screenshot?'':music?'طرح پیش‌فرض · ':''}${fa(items(p).filter(x=>x.type==='note').length)} یادداشت</small>${icon('arrow-up-left')}</span></button>`;
+      <span class="folder-front"><svg class="glass-lip" viewBox="0 0 300 180" preserveAspectRatio="none" aria-hidden="true"><path d="M1 22Q1 1 22 1H97Q106 1 113 7L139 28Q145 33 154 33H278Q299 33 299 55V158Q299 179 278 179H22Q1 179 1 158Z"/></svg><strong dir="auto">${esc(p.title)}</strong><small>${fa(items(p).filter(x=>x.type==='note').length)} یادداشت</small>${icon('arrow-up-left')}</span></button>`;
   }
   function noteForm(){return `<form class="folder-note"><input class="input" name="text" required maxlength="2000" aria-label="نظر و توضیح" placeholder="نظر یا توضیح…"><button class="btn btn--small btn--ghost">ثبت</button></form>`}
   function noteRecord(v){
@@ -106,6 +106,12 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       panel.after(more);controls(more,p,true);return;
     }
     const list=[...source,...external];
+    if(!list.length&&!demo){
+      panel.innerHTML='<div class="missing-track"><span>بدون فایل صوتی</span>'+(el.classList.contains('folder-modal')?'<small>از بخش ضبط و مسترینگ، فایل مجاز را انتخاب کنید.</small>':'<button type="button" class="btn btn--ghost btn--small">افزودن صدا</button>')+'</div>';
+      const add=$('button',panel);
+      if(add)add.onclick=()=>{open(p);const f=$('#soundFile');if(f){f.scrollIntoView({block:'center'});f.focus()}};
+      return;
+    }
 
     panel.innerHTML=`<div class="deck-readout"><span dir="ltr">0:00 / ${clock(list[0]?.durationSec)}</span><b>${list.length?fa(list.length)+' نسخه':'بدون فایل صوتی'}</b></div>
       <audio preload="none"></audio>
@@ -501,6 +507,8 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     const record=items(p).findLast(v=>v.type==='engineering'),data=record?.data;
     const fields={product:'نوع محصول',goal:'ایده و هدف',sources:'لینک و مدرک مجاز',scope:'حقوق و محدوده',excluded:'موارد خارج از محدوده',deliverables:'خروجی‌های مورد انتظار'};
     host.innerHTML=`<h3>مهندسی معکوس نرم‌افزار · ${esc(p.title)}</h3>
+      <div class="evidence-line" aria-label="مسیر بررسی"></div>
+      <small class="stage-notes">${fa(new Set(db.stages.map(x=>x[1])).size)} نقش تخصصی · ثبت دستی شواهد · اجرای خودکار نقش‌ها تأیید نشده است</small>
       <form class="re-form"><section>${Object.entries(fields).map(([k,label])=>`<label>${label}<textarea name="${k}" maxlength="6000">${esc(data?.fields[k]||'')}</textarea></label>`).join('')}
       <label>مسیر تحلیل<select name="provider" class="select"><option value="gemini">Gemini</option><option value="gpt">GPT</option></select></label>
       <label>دامنهٔ تحویل<select name="mode" class="select"><option value="analysis">فقط بررسی</option><option value="build">اجازهٔ ساخت مستقل</option></select></label>
@@ -511,7 +519,18 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       ${(db.stages||[]).map(([label,role],i)=>`<details><summary>${fa(i+1)} · ${esc(label)} · ${esc(role)}</summary><textarea maxlength="6000" aria-label="${esc(label)}" name="stage${i}">${esc(data?.stages[i].evidence||'')}</textarea></details>`).join('')}</section></form>
       ${record?.packageHash?button('deliver','دانلود ZIP برای تحویل دستی به Codex'):''}`;
     const f=$('form',host);if(data){f.elements.mode.value=data.mode;f.elements.provider.value=data.provider}
-    f.elements.mode.onchange=()=>[11,12].forEach(i=>{f.elements['stage'+i].closest('details').hidden=f.elements.mode.value==='analysis'});
+    const line=$('.evidence-line',host);
+    line.innerHTML=db.stages.map(([label,role],i)=>`<button type="button" title="${esc(label)} · ${esc(role)}">${fa(i+1)}</button>`).join('');
+    f.elements.mode.onchange=()=>all('button',line).forEach((btn,i)=>{
+      const field=f.elements['stage'+i],details=field.closest('details');
+      btn.disabled=details.hidden=f.elements.mode.value==='analysis'&&[11,12].includes(i);
+      field.oninput=()=>{
+        btn.classList.toggle('documented',Boolean(field.value.trim())&&!btn.disabled);
+        btn.setAttribute('aria-label',btn.title+' · '+(btn.disabled?'خارج از محدوده':field.value.trim()?'دارای مدرک':'بدون مدرک'));
+      };
+      field.oninput();
+      btn.onclick=()=>{details.open=true;field.focus()};
+    });
     f.elements.mode.onchange();
     f.onsubmit=guard(async e=>{
       e.preventDefault();const mode=f.elements.mode.value;
@@ -543,7 +562,11 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
         <label>پایان به ثانیه<input class="input" type="number" step=".001" min=".5" name="end" required value="7"></label>
         <label><input type="checkbox" name="rights" required>مجوز ذخیرهٔ کل فایل روی سرور خصوصی و استفادهٔ انتخاب‌شده را دارم.</label>
         <button class="btn btn--solid">ذخیره و استخراج قاب‌ها</button><small role="status"></small>
-      </form><div class="rush-list"></div></details><form class="scene-form"><div></div>
+      </form><div class="rush-list"></div></details>
+      <div class="edit-strip" aria-label="خط زمان فیلم"></div>
+      <label class="cue-file">ورود زیرنویس SRT یا VTT · زمان هر متن باید با یک صحنه منطبق باشد
+      <input type="file" accept=".srt,.vtt"><output role="status"></output></label>
+      <form class="scene-form"><div></div>
       <section class="film-track"><label>موسیقی انتخاب‌شده در مسترینگ<select class="select" name="soundtrack"><option value="">بدون صدا</option>${options(music.map(a=>[a.id,db.projects.find(x=>x.id===a.projectId).title+' · '+a.filename]))}</select></label>
       <label>شروع صدا به ثانیه<input type="number" step=".1" min="0" name="offset" value="${selected?.offset??0}" class="input"></label>
       <label>بلندی صدا ٪<input type="number" min="1" max="100" step="1" name="volume" value="${Math.round(100*(selected?.volume??.8))}" class="input"></label>
@@ -596,7 +619,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       const row=document.createElement('fieldset');
       row.dataset.id=s.id;
       row.innerHTML=`<label>عنوان<input name="title" class="input" value="${esc(s.title)}" maxlength="52" required></label>
-       <label>زیرنویس<input name="caption" class="input" value="${esc(s.caption)}" maxlength="160"></label>
+       <label>زیرنویس<input name="caption" dir="auto" class="input" value="${esc(s.caption)}" maxlength="160"></label>
        <label>ثانیه<input name="seconds" class="input" type="number" step=".1" value="${s.seconds}" min=".5" max="90" required></label>
        <label>کلیپ مجاز<select name="clip" class="select">${clipList()}</select></label>
        <label>فاصله از شروع بازه (ثانیه)<input type="number" step=".001" min="0" name="offset" value="${s.clip?.offset??0}" class="input"></label>
@@ -605,9 +628,65 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       row.disabled=s.locked;$('[data-action=delete]',row).onclick=()=>{row.remove();dirty()};
       $('div',form).append(row);
     }
-    function dirty(){for(const k of ['preview','render'])if(act(k))act(k).disabled=true}
+    const strip=$('.edit-strip',host);
+    function cuts(){
+      let ms=0;
+      return all('fieldset',form).map(row=>{
+        const start=ms;
+        ms+=Math.round(row.elements.seconds.valueAsNumber*1000);
+        return {row,start,end:ms};
+      });
+    }
+    function drawCuts(){
+      strip.replaceChildren();
+      cuts().forEach(({row,start,end},i)=>{
+        const btn=document.createElement('button');
+        btn.type='button';
+        btn.style.flexGrow=String(Math.max(1,end-start));
+        btn.style.setProperty('--ink-edge',row.elements.color.value);
+        btn.innerHTML=`${fa(i+1)} · ${esc(row.elements.title.value||'صحنه')}<small dir="ltr">${Number.isFinite(end)?(start/1000).toFixed(1)+' – '+(end/1000).toFixed(1)+' s':'—'}</small>`;
+        btn.onclick=()=>{
+          row.scrollIntoView({block:'center'});
+          row.elements.caption.focus({preventScroll:true});
+        };
+        strip.append(btn);
+      });
+    }
+    const picker=$('.cue-file input',host),notice=$('.cue-file output',host);
+    picker.onchange=async()=>{
+      const file=picker.files[0];if(!file)return;
+      picker.disabled=true;
+      try{
+        if(file.size>128*1024)throw Error('حداکثر حجم ۱۲۸ کیلوبایت است.');
+        const blocks=(await file.text()).replace(/\r\n?/g,'\n').trim().split(/\n[ \t]*\n+/);
+        if(/^WEBVTT(?:\s|$)/.test(blocks[0]))blocks.shift();
+        if(!blocks.length)throw Error('متنی یافت نشد.');
+        const stamp=x=>{
+          const m=/^(?:(\d{2}):)?([0-5]\d):([0-5]\d)[.,](\d{3})$/.exec(x);
+          if(!m)throw Error('زمان نامعتبر است.');
+          return (+(m[1]||0)*3600 + +m[2]*60 + +m[3])*1000 + +m[4];
+        };
+        const updates=new Map(),timeline=cuts();
+        for(const block of blocks){
+          const lines=block.trim().split('\n');
+          if(!lines[0].includes('-->'))lines.shift();
+          const times=lines.shift()?.trim().split(/\s+-->\s+/);
+          if(times?.length!==2)throw Error('ساختار زیرنویس معتبر نیست.');
+          const from=stamp(times[0]),to=stamp(times[1]);
+          const cut=timeline.find(x=>x.start===from&&x.end===to);
+          const text=lines.join(' ').trim().replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&');
+          if(!cut||updates.has(cut)||!text||text.length>160||/[\0\ufffd]/.test(text))throw Error('زمان، تکرار یا طول متن را بررسی کنید.');
+          if(cut.row.disabled&&text!==cut.row.elements.caption.value)throw Error('صحنه قفل است.');
+          updates.set(cut,text);
+        }
+        for(const [cut,text] of updates)cut.row.elements.caption.value=text;
+        dirty();notice.textContent=fa(updates.size)+' متن وارد شد. برای ذخیره تایم‌لاین را ثبت کنید.';
+      }catch(err){notice.textContent='تغییری اعمال نشد. '+err.message}
+      finally{picker.value='';picker.disabled=false}
+    };
+    function dirty(){drawCuts();for(const k of ['preview','render'])if(act(k))act(k).disabled=true}
     form.oninput=dirty;act('scene').onclick=()=>{scene({id:'s_'+crypto.randomUUID(),seconds:7,title:'',caption:'',color:'#073344'});dirty()};
-    scenes.forEach(scene);if(!scenes.length)act('scene').click();
+    scenes.forEach(scene);if(!scenes.length)act('scene').click();else drawCuts();
     form.onsubmit=guard(async e=>{
       e.preventDefault();
       const scenes=all('fieldset',form).map(r=>({id:r.dataset.id,sourceId:r.elements.clip.value,offset:+r.elements.offset.value,seconds:+r.elements.seconds.value,title:r.elements.title.value,caption:r.elements.caption.value,locked:r.elements.locked.checked,color:r.elements.color.value}));
@@ -1006,16 +1085,16 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     root.innerHTML=`<h2>${routeLabels[kind]}</h2>${kind==='sara'?'<section id="saraQueue"></section>':''}
     ${demo?'<p>ایجاد پوشه در نسخهٔ خصوصی فعال است.</p>':`<form class="new-folder"><input class="input" name="title" placeholder="عنوان پوشهٔ تازه" aria-label="عنوان پوشهٔ تازه" required maxlength="200"><select class="select" name="category" aria-label="دستهٔ پروژه">${options(window.PORTAL_DATA.SPECIALTIES.map(v=>[v.id,v.name]))}</select><button class="btn btn--solid">ایجاد پوشه</button></form>`}
     <div class="folder-grid">${list.map(p=>`<article class="registry-card panel" data-work="${esc(p.id)}"></article>`).join('')}</div>`;
-    if(kind==='analysis'){
+    if(['analysis','film'].includes(kind)){
       root.classList.add('engineering-start');
       const title=$('h2',root),form=$('.new-folder',root)||$('p',root);
       const project=document.createElement('section');project.append(title,form);
       title.textContent='تعریف پروژه';
-      const steps=[['ایده و هدف','تعریف نیاز و محصول'],['بررسی منابع','مجوز، محدوده و شواهد'],['طراحی','مستندات فنی و بصری'],['تحویل','بستهٔ مستقل برای Codex'],['کنترل کیفیت','بازبینی و ثبت نتیجه']];
+      const steps=kind==='film'?[['فیلمنامه','ایده و استوری‌بورد'],['رسانه','بررسی قاب‌های ویدئو'],['تدوین','زمان، قفل و زیرنویس'],['صدا','انتخاب نسخه از مسترینگ'],['خروجی','پیش‌نمایش و رندر عمودی']]:[['ایده و هدف','تعریف نیاز و محصول'],['بررسی منابع','مجوز، محدوده و شواهد'],['طراحی','مستندات فنی و بصری'],['تحویل','بستهٔ مستقل برای Codex'],['کنترل کیفیت','بازبینی و ثبت نتیجه']];
       root.prepend(project);
       project.insertAdjacentHTML('afterend',`<section><h2>مسیر اجرا و تحویل</h2><ol>${steps.map(([name,desc],i)=>`<li><span>${fa(i+1)}</span><b>${name}</b><small>${desc}</small></li>`).join('')}</ol></section>`);
       if(!demo){
-        form.elements.title.placeholder='نام محصول یا ایده';
+        form.elements.title.placeholder=kind==='film'?'نام فیلم':'نام محصول یا ایده';
         form.elements.title.insertAdjacentHTML('beforebegin','<label for="analysisName">عنوان پروژه</label>');
         form.elements.title.id='analysisName';
         form.elements.category.insertAdjacentHTML('beforebegin','<label for="analysisCategory">دستهٔ تخصصی</label>');
@@ -1053,5 +1132,5 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     el.innerHTML=`<small>انتخاب محلی · تأیید انتشار نیست</small><h3>${esc(p.title)}</h3><div class="deck"></div>`;
     controls(el,p);
   }
-  return {library,mount,feature,open,refresh,commit,gallery,status,queue,assets,routeBanner,catalogReceipt};
+  return {dashboard:()=>listening?.dashboard(state().projects.filter(p=>p.kind==='music').sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt))),library,mount,feature,open,refresh,commit,gallery,status,queue,assets,routeBanner,catalogReceipt};
 };

@@ -91,6 +91,11 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
         card.locator('[data-play]').click()
         assert p.evaluate('libraryAudio.paused')
         p.wait_for_function('Array.from(document.querySelectorAll(".wave-shape")).filter(x=>x.querySelector(".here")).length===3')
+        bridge=card.locator('[data-at="8"]')
+        bridge.hover()
+        here=card.locator('[aria-current=time]')
+        assert here.count()==1 and here.inner_text()=='Chorus'
+        assert here.evaluate("e=>getComputedStyle(e).backgroundColor")!=bridge.evaluate("e=>getComputedStyle(e).backgroundColor")
         for w,h in [(1440,900),(1920,1080),(1080,1920),(390,844),(360,800)]:
             p.set_viewport_size(dict(width=w,height=h))
             p.wait_for_timeout(240)
@@ -100,6 +105,17 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
                 if name!='dock':
                     el.evaluate('e=>e.scrollIntoView({block:"center"})')
                 el.screenshot(path=out/f'{name}-{w}x{h}.png',style='body>*:not(svg),body>*:not(svg) *{visibility:hidden!important} .'+{'compare':'listen-focus','sleeve':'music-card[data-music-card=qa_sound]','dock':'now-playing'}[name]+' *{visibility:visible!important} '+{'compare':'.listen-focus','sleeve':'[data-music-card=qa_sound]','dock':'.now-playing'}[name]+'{visibility:visible!important}')
+        p.evaluate('location.hash="#/dashboard"')
+        song=p.locator('#recentAudio .recent-song').first
+        song.locator('[data-play]').click()
+        p.wait_for_function('!libraryAudio.paused')
+        song.locator('[data-next]').click()
+        p.wait_for_function('libraryAudio.currentTime<3 && !libraryAudio.paused')
+        song.locator('[data-play]').click()
+        assert p.evaluate('libraryAudio.paused')
+        assert song.locator('img').evaluate('e=>e.naturalWidth>0')
+        p.evaluate('location.hash="#/music"')
+        focus.wait_for()
         p.locator('.stop-deck').click()
         assert p.locator('.now-playing').is_hidden() and p.evaluate('!libraryAudio.hasAttribute("src")')
         focus.locator('.edit-parts').click()

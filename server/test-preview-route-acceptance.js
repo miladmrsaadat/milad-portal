@@ -13,7 +13,7 @@ const routes=[
   {name:'dashboard',hash:'#/dashboard',ready:`!!document.querySelector('.dashboard-page')`},
   {name:'news',hash:'#/news',ready:`!!document.querySelector('.news-hub')&&document.querySelectorAll('.news-category').length===15`},
   {name:'news-invalid',hash:'#/news/not-a-real-category',ready:`!!document.querySelector('.news-route-error')`},
-  {name:'command',hash:'#/command',ready:`!!document.querySelector('.v7-blocked')`},
+  {name:'command',hash:'#/command',ready:`!!document.querySelector('.command-vitals [role=status]') && !!document.querySelector('.command-room a[href="#/news"]') && !document.querySelector('.command-room #quickForm')`},
   {name:'music',hash:'#/music',ready:`!!document.querySelector('.music-studio')&&!!document.querySelector('#musicCreateProject')`}
 ];
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));

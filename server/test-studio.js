@@ -99,6 +99,9 @@ async function run(){
   assert.deepEqual(snapshot.tasks[0].watchers,['sara']);
   await submit('progress',{value:45});
   const token='device_'+require('node:crypto').randomBytes(32).toString('hex');
+  const win={client:'command',deviceHash:digest('command-fixture')};
+  await submit('pair',win);assert.equal(snapshot.commandDevices,1);
+  await submit('revoke',win);assert.equal(snapshot.commandDevices,0);
   const device={client:'sara',deviceHash:digest(token)};
   await submit('pair',device);
   const batch={schema:'milad-capture/1',client:'sara',projectId:'music_qa',items:[{id:'one',title:'تست',agent:'unmapped',attachments:[{name:'a.txt',size:3,sha256:digest('abc'),content:'YWJj'}]}]};

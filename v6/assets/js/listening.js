@@ -4,7 +4,8 @@ window.createListening=function({api,request,esc,hash,toast,items,assets,commit,
   const all=(key,root=document)=>[...root.querySelectorAll(key)];
   const maps=(p,a)=>items(p).findLast(v=>v.type==='takeMap'&&v.assetId===a.id&&v.hash===a.sourceSha256);
   const label=(p,a)=>maps(p,a)?.text||a.filename;
-  const cover=(p,a)=>maps(p,a)?.artwork||art(p,a)||'assets/public-demo/vinyl.webp';
+  const artwork=(p,a)=>maps(p,a)?.artwork||art(p,a);
+  const cover=(p,a)=>artwork(p,a)||'assets/public-demo/vinyl.webp';
   const audio=document.createElement('audio');
   audio.id='libraryAudio';audio.volume=.85;document.body.append(audio);
   const dock=document.createElement('aside');
@@ -102,7 +103,12 @@ window.createListening=function({api,request,esc,hash,toast,items,assets,commit,
     if(!seek.matches(':active'))seek.value=t;
     seek.setAttribute('aria-valuetext',clock(t));
     const parts=all('[data-at]',host);
-    parts.forEach((b,i)=>b.classList.toggle('here',active&&t>=+b.dataset.at&&(!parts[i+1]||t<+parts[i+1].dataset.at)));
+    parts.forEach((b,i)=>{
+      const playing=active&&t>=+b.dataset.at&&(!parts[i+1]||t<+parts[i+1].dataset.at);
+      if(playing===b.classList.contains('here'))return;
+      b.classList.toggle('here',playing);
+      if(playing)b.setAttribute('aria-current','time');else b.removeAttribute('aria-current');
+    });
   }
   function sync(){
     for(const el of all('[data-take]')){
@@ -132,9 +138,12 @@ window.createListening=function({api,request,esc,hash,toast,items,assets,commit,
   audio.onplay=sync;audio.onpause=sync;audio.onseeked=sync;
   async function play(p,a,second){
     const ticket=++serial;
+    const message=text=>all('[data-take="'+a.id+'"] .playback-status').forEach(e=>e.textContent=text);
+    all('.playback-status').forEach(e=>e.textContent='');
     try{
       if(current?.id===a.id&&second==null&&!audio.paused){audio.pause();return}
       if(current?.id!==a.id){
+        message('در حال بررسی فایل…');
         const res=await request('/api/v1/music/audio/assets/'+encodeURIComponent(a.id)+'/content');
         const bytes=await res.arrayBuffer();
         if(await hash(bytes)!==a.sourceSha256)throw Error('هش فایل صوتی تطابق ندارد');
@@ -143,17 +152,18 @@ window.createListening=function({api,request,esc,hash,toast,items,assets,commit,
         audio.src=URL.createObjectURL(new Blob([bytes],{type:a.mimeType}));
         audio.dataset.assetId=a.id;current=a;currentProject=p;
         paintDock(p,a);
-        for(const panel of all('.cue-panel'))if(panel.dataset.project===p.id)panel.selectTake?.(a);
+        for(const panel of all('.cue-panel,.recent-song'))if(panel.dataset.project===p.id)panel.selectTake?.(a);
         const focus=$('.listen-focus');
         if(focus&&!all('.take-row',focus).some(x=>x.dataset.take===a.id))compare(p,focus,false);
       }
       if(second!=null)audio.currentTime=second;
       all('audio,video.film-monitor').forEach(x=>{if(x!==audio)x.pause()});
-      await audio.play();sync();
-    }catch(e){if(ticket===serial)toast('پخش انجام نشد. فایل و دسترسی را بررسی کنید.','warn')}
+      await audio.play();if(ticket===serial){message('');sync()}
+    }catch(e){if(ticket===serial){message('فایل در دسترس نیست یا پخش نشد. دوباره امتحان کنید.');toast('پخش انجام نشد. فایل و دسترسی را بررسی کنید.','warn');sync()}}
   }
   function bindKeys(root,p,a,list){
     root.dataset.take=a.id;
+    if(!$('.playback-status',root))root.insertAdjacentHTML('beforeend','<small role="status" class="playback-status"></small>');
     $('[data-play]',root).onclick=()=>play(p,a);
     for(const [key,step] of [['prev',-1],['next',1]]){
       const b=$('[data-'+key+']',root);if(!b)continue;
@@ -298,6 +308,9 @@ window.createListening=function({api,request,esc,hash,toast,items,assets,commit,
         image.style.filter='none';
         $('.folder-front strong',folder).textContent=p.title;
         $('.folder-front small',folder).textContent=label(p,a);
+        folder.title=p.title+' — '+label(p,a);
+        folder.setAttribute('aria-label','باز کردن '+folder.title);
+        folder.classList.toggle('fallback-art',!artwork(p,a));
       }
       panel.innerHTML=`<div class="mini-wave"></div><div class="mini-transport">${buttons()}<time dir="ltr"><span class="elapsed">0:00</span> / ${clock(a.durationSec)}</time></div>`;
       wave(p,a,$('.mini-wave',panel),true);bindKeys(panel,p,a,list);sync();
@@ -310,5 +323,23 @@ window.createListening=function({api,request,esc,hash,toast,items,assets,commit,
     const host=document.createElement('section');host.className='listen-focus';
     $('.music-library').before(host);compare(p,host,false);
   }
-  return {mount,focus,audio};
+  function dashboard(projects){
+    const host=$('#recentAudio');if(!host)return;
+    const songs=projects.filter(p=>!p.sample&&assets(p).length).slice(0,3);
+    if(!songs.length)return;
+    host.innerHTML='<a href="#/music">آخرین آثار موسیقی</a>';
+    for(const p of songs){
+      const list=assets(p);
+      const a=list.find(v=>v.id===current?.id)||list.find(v=>v.id===p.selectedLocalAudioId)||list[0];
+      const row=document.createElement('div');row.className='recent-song';row.dataset.project=p.id;
+      row.selectTake=v=>{
+        row.innerHTML=`<img src="${esc(cover(p,v))}" alt=""><button type="button" class="song-name" data-folder="${esc(p.id)}" title="${esc(p.title)}">${esc(p.title)}<small>${esc(label(p,v))}${artwork(p,v)?'':' · طرح پیش‌فرض'}</small></button>
+          <time dir="ltr"><span class="elapsed">0:00</span> / ${clock(v.durationSec)}</time>${buttons()}`;
+        bindKeys(row,p,v,list);
+      };
+      row.selectTake(a);host.append(row);
+    }
+    sync();
+  }
+  return {mount,focus,audio,dashboard};
 };

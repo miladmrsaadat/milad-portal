@@ -429,6 +429,7 @@
         const node=$(section,updated.content);
         if(node)$(section,page)?.replaceWith(node);
       }
+      folders?.dashboard();
     }
     const box = $('#quickList');
     if (box) box.innerHTML = quickListHTML(visibleTasks().slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5));
@@ -899,7 +900,7 @@
     ];
     return traces[i]?`<svg class="threads etching" viewBox="0 0 230 60" aria-hidden="true" preserveAspectRatio="none"><path d="${traces[i]}"/></svg>`:lightThreads(i*3);
   }
-  function activityGraph(tasks){
+  function activityGraph(tasks,interactive=false){
     const now=Date.now(),bins=Array(30).fill(0);
     for(const t of tasks){
       const age=Math.floor((now-Date.parse(t.createdAt))/86400000);
@@ -908,7 +909,7 @@
     for(let i=1;i<bins.length;i++)bins[i]+=bins[i-1];
     const total=bins[29],max=Math.max(1,total);
     const pts=bins.map((value,i)=>`${(290*i/29)},${68-value/max*60}`).join(' ');
-    return `<a href="#/tasks" class="activity-chart"><span>روند تجمعی تسک‌ها · ۳۰ روز</span><b>${fa(total)}</b>
+    const graph=`<a href="#/tasks" class="activity-chart"><span>روند تجمعی تسک‌ها · ۳۰ روز</span><b>${fa(total)}</b>
       <svg aria-hidden="true" viewBox="-3 0 296 74" preserveAspectRatio="none">
         <defs><linearGradient id="sparkArea" x2="0" y2="1"><stop stop-color="#18fdb3" stop-opacity=".55"/><stop offset="1" stop-color="#07fdb6" stop-opacity="0"/></linearGradient></defs>
         <path d="M0 68 H290 M0 38 H290 M0 8 H290" stroke="#9ac9de30" stroke-dasharray="2 5"/>
@@ -916,7 +917,18 @@
         <polyline fill="none" stroke="#53ffc2" stroke-width="2" points="${pts}"/>
         <circle cx="290" cy="${68-bins[29]/max*60}" r="3" fill="#ffdc82"/>
       </svg></a>`;
+    return interactive?graph+`<label class="trend-slider"><output>امروز · ${fa(total)} تسک تا این روز</output><input type="range" dir="ltr" min="0" max="29" value="29" aria-label="روز نمودار تجمعی" data-trend="${bins.join(',')}"></label>`:graph;
   }
+  document.addEventListener('input',({target})=>{
+    if(!target.matches('.trend-slider input'))return;
+    const i=+target.value, bins=target.dataset.trend.split(',').map(Number);
+    const dot=target.closest('article').querySelector('circle');
+    dot.setAttribute('cx',10*i);
+    dot.setAttribute('cy',68-bins[i]/Math.max(1,bins[29])*60);
+    const text=`${i===29?'امروز':fa(29-i)+' روز پیش'} · ${fa(bins[i])} تجمعی · ${fa(bins[i]-(bins[i-1]||0))} جدید`;
+    target.previousElementSibling.textContent=text;
+    target.setAttribute('aria-valuetext',text);
+  });
   function summaryDials(){
     const projects=visibleProjects(),tasks=visibleTasks(),done=tasks.filter(x=>x.status==='done').length;
     const values=[['registry','پروژه‌ها',projects.length],['tasks','کل تسک‌ها',tasks.length],['tasks','تکمیل تسک‌ها',tasks.length?Math.round(done*100/tasks.length):null]];
@@ -989,12 +1001,12 @@
     const rows=(list,type)=>list.slice(0,3).map(p=>`<a href="${type==='task'?'#/tasks?focus='+encodeURIComponent(p.id):projectHref(p)}"><span>${esc(p.title)}</span>${type==='task'?esc(TASK_STATUS[p.status]?.name||p.status):rail(p.manualProgress??p.progress)}</a>`).join('')||'<small>هنوز موردی ثبت نشده</small>';
     return `<section class="dash-summary">
     <article class="completion-card"><a href="#charts">وضعیت تسک‌ها</a><div class="meter-ring" style="--pct:${tasks.length?done*100/tasks.length:0}%">${fa(done)} از ${fa(tasks.length)}</div><small>تکمیل شده</small></article>
-    <article class="trend-card">${activityGraph(tasks)}</article>
+    <article class="trend-card">${activityGraph(tasks,true)}</article>
     <article class="dial-card">${summaryDials()}</article>
     </section><section class="dash-summary newest">
     <article><a href="#/registry">پروژه‌های اخیر</a>${rows(projects)}</article>
     <article><a href="#/tasks">آخرین تسک‌ها</a>${rows(tasks.slice().sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)),'task')}</article>
-    <article><a href="#/music">آخرین آثار موسیقی</a>${rows(projects.filter(p=>p.kind==='music'))}</article>
+    <article id="recentAudio"><a href="#/music">آخرین آثار موسیقی</a>${rows(projects.filter(p=>p.kind==='music'))}</article>
     </section>`;
   }
   function dashboardHTML() {
@@ -1022,6 +1034,7 @@
     app.innerHTML = dashboardHTML();
     document.body.className = 'route-dashboard' + (S.settings.night ? ' night' : '') + (!S.settings.motion ? ' reduced' : '');
     $('.desk-grid').after($('.dash-summary.newest'));
+    folders?.dashboard();
     const form=$('#quickForm');
     const more=document.createElement('details');
     more.className='capture-more';more.innerHTML='<summary>تخصص، موعد و پیوست</summary>';
@@ -2022,7 +2035,10 @@ function renderRegistry(selectedAgent = '') {
   }
   function renderV7Studio(kind) {
     const music = kind === 'music';
-    if (!music) { v7Shell('استودیوی فیلم','FILM STUDIO · PIPELINE','پروژه، موسیقی تأییدشده و storyboard باید با ID انتخاب شوند؛ OpenMontage در این محیط unverified است.',`<div class="v7-grid"><section class="v7-card v7-card--wide"><h3>برنامهٔ تولید و render</h3><div class="v7-form"><input class="input" id="v7StudioTitle" placeholder="عنوان پروژه…"><button class="btn btn--solid" id="v7StudioPrepare">آماده‌سازی بسته</button></div><div id="v7StudioResult" class="v7-empty" style="margin-top:12px">فقط prepare-only؛ نتیجهٔ بیرونی ساخته نمی‌شود.</div></section>${v7Card('وضعیت اتصال','<p><span class="v7-chip">OpenMontage: unverified</span></p><p>منبع‌های مجاز و فایل‌های انتخاب‌شده باید پیش از dispatch بازبینی شوند.</p>','v7-blocked')}</div>`,'film','PREPARE ONLY / BLOCKED'); $('#v7StudioPrepare').onclick=()=>{const t=$('#v7StudioTitle').value.trim()||'untitled';$('#v7StudioResult').textContent=`بستهٔ محلی برای «${t}» آماده شد؛ dispatch واقعی انجام نشده است.`;}; return; }
+    if (!music) {
+      v7Shell('استودیوی فیلم','FILM STUDIO · 9∶16','قاب‌های مرجع، تدوین صحنه‌ها و موسیقی را داخل پوشهٔ فیلم مدیریت کنید.','','film','');
+      return;
+    }
     const musicRecords = S.projects.filter(p => p.specialtyId === 'music' && p.kind === 'music' && (window.__PORTAL_PUBLIC_DEMO__ === true || !p.sample)).sort(byUpdated);
     const projects = musicRecords;
     const approvedRecords = musicRecords.filter(p => { const v=(p.versions||[]).find(x=>x.id===p.approvedVersionId); return !!(v&&verifiedMusicAudio(v)); });
@@ -2219,7 +2235,35 @@ function renderRegistry(selectedAgent = '') {
     }
   }
   function renderV7Command() {
-    v7Shell('میلاد کامند','MILAD COMMAND · EXISTING WINDOWS CLIENT','این پیوند به مقصد داخلی پورتال می‌آید. برنامهٔ Windows یک محصول مستقل است و در این Preview پل جفت‌سازی یا receipt معتبر آن در دسترس نیست.', `<div class="v7-grid"><section class="v7-card v7-card--wide v7-blocked"><h3>اتصال Command</h3><p>برای جلوگیری از ساخت اتصال موازی، deep-link یا BroadcastChannel حدس‌زده اجرا نمی‌شود. وضعیت فعلی: برنامهٔ میزبان جداگانه، جفت‌سازی نشده در این Preview.</p><div class="v7-actions"><a class="btn btn--solid" href="#/news">بازکردن News Hub در پورتال</a><a class="btn btn--ghost" href="#/connections">مشاهدهٔ وضعیت Gateway</a></div></section>${v7Card('حالت اتصال','<p><span class="v7-chip">UNAVAILABLE / RECEIPT REQUIRED</span></p><p>دادهٔ News از snapshot مشترک پورتال می‌آید؛ انتقال به Command تا ثبت receipt از کلاینت موجود انجام نمی‌شود.</p>')}</div>`, 'command', 'EXISTING CLIENT / NOT PAIRED');
+    const demo=window.__PORTAL_PUBLIC_DEMO__===true;
+    const shortcuts=[['tasks','list-checks','تسک‌ها'],['registry','folders','پروژه‌ها'],['news','newspaper','اخبار'],['connections','plugs','اتصال‌ها']];
+    v7Shell('میلاد کامند','MILAD COMMAND · WINDOWS','ثبت سریع و پیگیری کارها در فضای مشترک',`
+      <div class="command-room">
+        <nav aria-label="میان‌بر کامند">${shortcuts.map(([route,icon,name])=>`<a href="#/${route}"><i class="ph ph-${icon}"></i>${name}</a>`).join('')}</nav>
+        <section class="command-vitals">
+          <h3>وضعیت اتصال</h3>
+          <div role="status">${demo?'نسخهٔ نمایشی · اطلاعات دستگاه خصوصی است':'در حال بررسی اتصال…'}</div>
+          ${demo?'':'<button class="btn btn--ghost" type="button">بررسی دوباره</button>'}
+        </section>${demo?'':quickHTML()}
+      </div>`,'command','');
+    if(demo)return;
+    const status=$('.command-vitals [role=status]'),button=$('.command-vitals button');
+    async function check(){
+      button.disabled=true;
+      status.textContent='در حال بررسی اتصال…';
+      try{
+        const signal=AbortSignal.timeout(8000);
+        const [health,studio]=await Promise.all([v7Api('/api/v1/health',{signal}),v7Api('/api/v1/studio',{signal})]);
+        const received=studio.entries.filter(x=>x.type==='assigned'&&x.client==='command').sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+        status.innerHTML=`<b>${health.emergencyStop?'توقف اضطراری':health.ok?'سرور در دسترس':'خطای سرور'}</b>
+          <p>مجوز فعال ویندوز · ${fa(studio.commandDevices??0)}</p><p>رسیدهای کامند · ${fa(received.length)}</p>
+          ${received.length?`<time>آخرین دریافت · ${esc(new Date(received[0].at).toLocaleString('fa-IR'))}</time>`:''}
+          <small>وضعیت آنلاین دستگاه تأیید نشده است.</small>`;
+      }catch{status.textContent='وضعیت تأیید نشد. اتصال سرور و ورود به حساب را بررسی کنید.'}
+      finally{button.disabled=false}
+    }
+    button.onclick=check;
+    bindQuickForm();syncServerTasks();check();
   }
 
   /* --------------------------------- router -------------------------------- */
@@ -2534,6 +2578,14 @@ function renderRegistry(selectedAgent = '') {
       sara.insertAdjacentHTML('beforeend',`<small>${fa(S.tasks.filter(t=>t.status==='referred').length)} ارجاع</small>`);
     }
     const bar=$('.home-quick-nav');
+    for(const el of $$('.landing-strip a,.landing-actions a,.modtile')){
+      el.addEventListener('pointermove',e=>{
+        if(e.pointerType!=='mouse'||!S.settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+        const box=el.getBoundingClientRect();
+        el.style.setProperty('--beam-x',100*(e.clientX-box.left)/box.width+'%');
+        el.style.setProperty('--beam-y',100*(e.clientY-box.top)/box.height+'%');
+      });
+    }
     if(bar)bar.insertAdjacentHTML('beforeend','<a href="#/analysis">تحلیل نرم‌افزار</a><a href="#/toop">توپ</a>');
   }
 
@@ -2563,7 +2615,7 @@ function renderRegistry(selectedAgent = '') {
     if(!window.__PORTAL_PUBLIC_DEMO__){
       const initial=location.hash;
       folders.refresh().then(async()=>{
-        folders.library?.board();
+        folders.library?.board();folders.dashboard();
         if(['#/sara','#/tasks'].includes(initial.split('?')[0]))await syncServerTasks();
         if(initial===location.hash&&!document.activeElement?.matches('input,textarea,select')&&$('#modalRoot').hidden&&!['','#/','#/dashboard'].includes(initial))render();
       }).catch(()=>{});
