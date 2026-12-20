@@ -1206,3 +1206,15 @@ body .stellar:active:after{opacity:1}
 .command-room{grid-template-columns:minmax(0,1fr)}
 .command-room nav a{padding:10px 0;font-size:13px}
 }
+.command-room .field label,.command-room .qtask,.command-room .seg button{font-size:13px}
+.evidence-line{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:5px}
+.evidence-line button{min-width:0;padding:9px 0}
+.evidence-line button:disabled{opacity:.42}
+@media(max-width:700px){.evidence-line{grid-template-columns:repeat(7,minmax(0,1fr))}}
+.toop-ball{position:fixed;left:18px;top:68%;width:60px;height:60px;border-radius:50%;border:1px solid #9af9f4;background:radial-gradient(circle at 29% 15%,white,#64fff5 5%,transparent 25%),radial-gradient(ellipse at 60% 70%,#615dff,transparent 58%),radial-gradient(circle at 46% 41%,#16789d,#021125 73%);color:white;box-shadow:inset -4px -6px 6px #030430b0,inset 2px 3px 4px #a5ffff,0 6px 20px #0009,0 0 24px #35fcfe63;touch-action:none;cursor:grab;z-index:5;font-size:23px}
+@media(prefers-reduced-motion:no-preference){body:not(.reduced) .toop-ball:not(:active){animation:toop-light 3s ease-in-out infinite alternate}}
+@keyframes toop-light{to{filter:brightness(1.28) drop-shadow(0 0 5px #63dcff99)}}
+.toop-sheet{position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(410px,94vw);max-height:88dvh;overflow:auto;background:linear-gradient(145deg,#12343e,#0c1020 70%);border:1px solid #6de9e9;border-radius:24px;padding:18px;box-shadow:0 12px 64px #000c,0 0 0 100vmax #020811a8}
+.toop-sheet:not([hidden]){display:grid;gap:12px}
+.toop-sheet label,.toop-sheet input,.toop-sheet select{display:block;width:100%;min-width:0;font:inherit}
+.toop-sheet output{color:#7ff6cd;overflow-wrap:anywhere}

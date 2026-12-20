@@ -2236,7 +2236,7 @@ function renderRegistry(selectedAgent = '') {
   }
   function renderV7Command() {
     const demo=window.__PORTAL_PUBLIC_DEMO__===true;
-    const shortcuts=[['tasks','list-checks','تسک‌ها'],['registry','folders','پروژه‌ها'],['news','newspaper','اخبار'],['connections','plugs','اتصال‌ها']];
+    const shortcuts=[['tasks','check-square','تسک‌ها'],['registry','folders','پروژه‌ها'],['news','newspaper','اخبار'],['connections','broadcast','اتصال‌ها']];
     v7Shell('میلاد کامند','MILAD COMMAND · WINDOWS','ثبت سریع و پیگیری کارها در فضای مشترک',`
       <div class="command-room">
         <nav aria-label="میان‌بر کامند">${shortcuts.map(([route,icon,name])=>`<a href="#/${route}"><i class="ph ph-${icon}"></i>${name}</a>`).join('')}</nav>

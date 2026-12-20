@@ -420,6 +420,128 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     $('[name=priority]',root).value=query.get('priority')||'';
     root.oninput=draw;draw();
   }
+  // One fixed UTF-8 JSON entry, stored without compression. No paths or extraction.
+  function captureZip(bytes){
+    const name=new TextEncoder().encode('capture.json');
+    let crc=0xffffffff;
+    for(const byte of bytes){
+      crc^=byte;
+      for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+    }
+    const offset=30+name.length+bytes.length, end=offset+46+name.length;
+    const out=new Uint8Array(end+22),view=new DataView(out.buffer);
+    const word=(i,v)=>view.setUint16(i,v,true),long=(i,v)=>view.setUint32(i,v,true);
+    long(0,0x04034b50);word(4,20);word(12,33);long(14,~crc);
+    long(18,bytes.length);long(22,bytes.length);word(26,name.length);
+    out.set(name,30);out.set(bytes,30+name.length);
+    long(offset,0x02014b50);word(offset+4,20);out.set(out.subarray(4,30),offset+6);
+    out.set(name,offset+46);long(end,0x06054b50);word(end+8,1);word(end+10,1);
+    long(end+12,end-offset);long(end+16,offset);
+    return out;
+  }
+  async function captureFile(file){
+    if(!/\.zip$/i.test(file.name))return JSON.parse(await file.text());
+    const raw=new Uint8Array(await file.arrayBuffer());
+    const payload=raw.slice(42,raw.length-80),expected=captureZip(payload);
+    if(raw.length!==expected.length||raw.some((byte,i)=>expected[i]!==byte))throw Error('بستهٔ توپ معتبر نیست یا آسیب دیده است.');
+    return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(payload));
+  }
+  function toopCapture(p,host){
+    const key='milad-capture/1:toop:'+p.id;
+    const read=()=>JSON.parse(localStorage.getItem(key)||'[]');
+    const batch=()=>({schema:'milad-capture/1',projectId:p.id,client:'toop',items:read()});
+    const zip=()=>captureZip(new TextEncoder().encode(JSON.stringify(batch())));
+    const dialog=host.closest('.modal');
+    dialog.insertAdjacentHTML('beforeend',`
+      <button type="button" class="toop-ball" aria-label="ثبت سریع توپ" aria-expanded="false"><i class="ph ph-plus"></i></button>
+      <form class="toop-sheet" hidden>
+        <header>توپ · ${esc(p.title)} ${button('fold','جمع کردن')} ${button('dismiss','پنهان کردن')}</header>
+        <label>عنوان<input class="input" name="title" maxlength="180" required></label>
+        <label>لینک<input class="input" name="link" dir="ltr" type="url" pattern="https?://.+" maxlength="1000"></label>
+        <label>دسته<input class="input" name="category" maxlength="80" required value="general"></label>
+        <label>اولویت<select name="priority" class="select">${options([['normal','عادی'],['low','کم'],['high','مهم'],['urgent','خیلی مهم']])}</select></label>
+        <label>مسئول<select name="agent" class="select">${options([['','بدون مسئول'],['sara','سارا'],['gpt','GPT'],['gemini','Gemini']])}</select></label>
+        <label>تصویر یا فایل · مجموع تا ۱ مگابایت<input type="file" name="files" multiple></label>
+        <button class="btn btn--solid">ثبت روی همین مرورگر</button>
+        <output role="status"></output>
+        <section>${button('zip','خروجی ZIP')} ${button('send','ثبت در تسک‌ها')} ${navigator.share?button('share','اشتراک‌گذاری'):''}</section>
+        <small>خروجی شامل پیوست‌هاست و رمزگذاری نشده است. ارسال به برنامه‌های دیگر فقط با انتخاب خودتان است.</small>
+      </form>`);
+    host.insertAdjacentHTML('afterbegin',button('orb','نمایش توپ'));
+    const ball=$('.toop-ball',dialog),sheet=$('.toop-sheet',dialog),msg=$('output',sheet);
+    const act=k=>$('[data-action='+k+']',sheet);
+    function summary(){
+      const items=read();
+      msg.textContent=fa(items.length)+' در صف · '+items.map(t=>t.title).join(' · ');
+      for(const id of ['zip','send','share'])if(act(id))act(id).disabled=!items.length;
+    }
+    function expand(open){
+      sheet.hidden=!open;ball.hidden=open;
+      ball.setAttribute('aria-expanded',String(open));
+      if(open){summary();sheet.elements.title.focus()}else ball.focus();
+    }
+    let drag,moved=false;
+    ball.onpointerdown=e=>{
+      const r=ball.getBoundingClientRect();
+      drag={x:e.clientX,y:e.clientY,left:r.left,top:r.top};
+      moved=false;ball.setPointerCapture(e.pointerId);
+    };
+    ball.onpointermove=e=>{
+      if(!drag)return;
+      const x=e.clientX-drag.x,y=e.clientY-drag.y;
+      if(Math.hypot(x,y)<5&&!moved)return;
+      moved=true;
+      ball.style.left=Math.max(0,Math.min(innerWidth-60,drag.left+x))+'px';
+      ball.style.top=Math.max(0,Math.min(innerHeight-60,drag.top+y))+'px';
+    };
+    ball.onlostpointercapture=()=>{drag=null};
+    ball.onclick=e=>{if(!moved||!e.detail)expand(true)};
+    $('[data-action=orb]',host).onclick=()=>{ball.style.cssText='';expand(true)};
+    act('fold').onclick=()=>expand(false);
+    act('dismiss').onclick=()=>{expand(false);ball.hidden=true;$('[data-action=orb]',host).focus()};
+    sheet.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();expand(false)}};
+    sheet.onsubmit=async e=>{
+      e.preventDefault();if(sheet.dataset.busy)return;
+      sheet.dataset.busy='1';
+      const f=sheet.elements;
+      const item={id:crypto.randomUUID(),title:f.title.value.trim(),category:f.category.value.trim(),priority:f.priority.value,agent:f.agent.value,kind:'task',notes:f.link.value,attachments:[]};
+      const files=[...f.files.files];
+      try{
+        if(!item.title||!item.category||files.length>20)throw Error('عنوان، دسته و تعداد فایل‌ها را بررسی کنید.');
+        let size=0;
+        for(const file of files){
+          size+=file.size;
+          if(size>1048576||/[\x00-\x1f/:\\]/.test(file.name)||file.name.length>255)throw Error('اندازه یا نام پیوست معتبر نیست.');
+          const bytes=new Uint8Array(await file.arrayBuffer());
+          let bin='';
+          for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
+          item.attachments.push({name:file.name,size:file.size,sha256:await hash(bytes),content:btoa(bin)});
+        }
+        const items=read();
+        for(const row of items)for(const a of row.attachments)size+=a.size;
+        if(size>1048576||items.length>=50)throw Error('ابتدا صف را به تسک‌ها منتقل کنید.');
+        localStorage.setItem(key,JSON.stringify([...items,item]));
+        sheet.reset();summary();
+      }catch(err){msg.textContent='ذخیره نشد · '+err.message}
+      finally{delete sheet.dataset.busy}
+    };
+    act('zip').onclick=()=>download('toop.zip',zip(),'application/zip');
+    if(act('share'))act('share').onclick=async()=>{
+      try{await navigator.share({files:[new File([zip()],'toop.zip',{type:'application/zip'})]})}
+      catch{msg.textContent='اشتراک انجام نشد. خروجی ZIP در دسترس است.'}
+    };
+    act('send').onclick=async()=>{
+      const work=batch();
+      act('send').disabled=true;
+      try{
+        await refresh();
+        await commit(p,'captureBatch',{batch:work});
+        const sent=new Set(work.items.map(t=>t.id));
+        localStorage.setItem(key,JSON.stringify(read().filter(t=>!sent.has(t.id))));
+        await sync();summary();msg.textContent+=' · ثبت تأیید شد';
+      }catch{summary();msg.textContent+=' · دریافت تأیید نشد. دوباره تلاش کنید.'}
+    };
+  }
   function adapters(p,host){
     const labels={toop:'ورود گروهی توپ',sara:'ثبت برای سارا',command:'ورود از کامند',news:'منابع خبر',prompt:'کتابخانهٔ پرامپت'};
     const client=['toop','command','sara'].includes(p.kind);
@@ -429,7 +551,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       <p>کلید تصادفی دستگاه را فقط در کلاینت مورد اعتماد وارد کنید. اعتبار یک روز است.</p>
       ${button('pair','ایجاد کلید یک‌بارنمایش')}<output dir="ltr"></output>
       <label>کلید برای لغو<input class="input" type="password" autocomplete="off"></label>${button('revoke','لغو مجوز')}</details>
-      <label>فایل milad-capture/1<input class="input" type="file" accept=".json"></label><p class="batch-summary"></p>
+      <label>فایل milad-capture/1 · JSON یا ZIP توپ<input class="input" type="file" accept=".json,.zip"></label><p class="batch-summary"></p>
       ${button('apply','ثبت موارد جدید','solid')}`:p.kind==='news'?`<label>فهرست خبرهای مجاز<input type="file" accept=".json"></label>
       <label><input type="checkbox">مجوز منبع و خلاصه‌ها را دارم</label>${button('apply','ثبت ورودی خبری')}`:`
       <form class="catalog-form">
@@ -480,7 +602,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     file.onchange=guard(async()=>{
       act('apply').disabled=true;
       const f=file.files[0];if(!f||f.size>1900000)throw Error('فایل JSON کوچک‌تر از ۱٫۹ مگابایت لازم است.');
-      loaded=JSON.parse(await f.text());
+      loaded=client?await captureFile(f):JSON.parse(await f.text());
       if(client){
         if(loaded.client!==p.kind)throw Error('برنامهٔ مبدأ تطابق ندارد.');
         const {preview}=await api('/api/v1/studio',{method:'POST',headers:{'Idempotency-Key':'preview-'+crypto.randomUUID()},body:JSON.stringify({action:'previewBatch',batch:loaded,projectId:p.id,expectedRevision:db.revision})});
@@ -494,6 +616,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       toast('ثبت شد.');open(p);
     });
     if(!client)return;
+    if(p.kind==='toop'&&!demo)toopCapture(p,host);
     for(const action of ['pair','revoke'])act(action).onclick=guard(async()=>{
       const inp=$('[type=password]',host),out=$('output',host);
       const token=action==='pair'?'device_'+Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join(''):inp.value;

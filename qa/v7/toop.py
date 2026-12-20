@@ -1,0 +1,84 @@
+"""Independent synthetic fixture. No external providers, accounts or real microphones."""
+import json, os, shutil, socket, subprocess, tempfile, time, urllib.request
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+from common import output_dir
+
+out=output_dir()
+with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1",0))
+        port=sock.getsockname()[1]
+    base=f"http://127.0.0.1:{port}"
+    env={k:v for k,v in os.environ.items() if not k.startswith('MILAD_')}
+    env.update(HOST="127.0.0.1",PORT=str(port),NODE_ENV='development',MILAD_V7_MODE='synthetic',MILAD_RUNTIME_DIR=runtime,MILAD_SYNTHETIC_TOKEN='qa-temporary-token')
+    def start():
+        process=subprocess.Popen(['node','server/index.js'],env=env)
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(base+'/api/v1/health').close()
+                return process
+            except OSError: time.sleep(.05)
+        process.terminate()
+        raise RuntimeError('server')
+    proc=start()
+    try:
+        browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
+        p=browser.new_page(reduced_motion='reduce',has_touch=True)
+        p.set_default_timeout(10000)
+        p.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
+        errors=[]
+        p.on('pageerror',lambda e: errors.append(str(e)))
+        import zipfile, hashlib
+        from pathlib import Path
+        p.set_viewport_size(dict(width=360,height=800))
+        p.goto(base+'/#/toop')
+        p.fill('.new-folder input','صندوق آزمون')
+        p.click('.new-folder button')
+        ball=p.locator('.toop-ball')
+        ball.tap()
+        p.context.set_offline(True)
+        sheet=p.locator('.toop-sheet')
+        sheet.locator('[name=title]').fill('تسک آفلاین')
+        sheet.locator('[name=link]').fill('https://example.org/ref')
+        sheet.locator('[name=priority]').select_option('urgent')
+        sheet.locator('[name=agent]').select_option('gemini')
+        sheet.locator('[name=files]').set_input_files(dict(name='آزمون.txt',mimeType='text/plain',buffer=b'QA'))
+        sheet.locator('button.btn--solid').click()
+        sheet.locator('output').filter(has_text='تسک آفلاین').wait_for()
+        with p.expect_download() as grab:
+            sheet.locator('[data-action=zip]').tap()
+        path=Path(runtime)/'qa.zip'
+        grab.value.save_as(path)
+        with zipfile.ZipFile(path) as z:
+            assert z.testzip() is None
+            data=json.loads(z.read('capture.json'))
+            assert data['items'][0]['attachments'][0]['sha256']==hashlib.sha256(b'QA').hexdigest()
+        sheet.locator('[data-action=send]').tap()
+        sheet.locator('output').filter(has_text='تأیید نشد').wait_for()
+        p.screenshot(path=out/'toop-offline.png')
+        p.context.set_offline(False)
+        p.reload()
+        p.locator('[data-folder="'+data['projectId']+'"]').first.click()
+        ball.tap()
+        assert 'تسک آفلاین' in sheet.locator('output').inner_text()
+        sheet.locator('[data-action=send]').tap()
+        sheet.locator('output').filter(has_text='ثبت تأیید شد').wait_for()
+        sheet.locator('[data-action=fold]').tap()
+        file=p.locator('.adapters input[type=file]')
+        bad=bytearray(path.read_bytes())
+        bad[48]^=1
+        file.set_input_files(dict(name='broken.zip',mimeType='application/zip',buffer=bytes(bad)))
+        p.get_by_text('بستهٔ توپ معتبر نیست',exact=False).first.wait_for()
+        assert p.locator('.adapters [data-action=apply]').is_disabled()
+        file.set_input_files(str(path))
+        p.locator('.batch-summary').filter(has_text='۱ تکراری').wait_for()
+        req=urllib.request.Request(base+'/api/v1/studio',headers={'Authorization':'Bearer qa-temporary-token'})
+        tasks=json.load(urllib.request.urlopen(req))['tasks']
+        assert len(tasks)==1 and tasks[0]['responsibleAgent']=='gemini' and tasks[0]['watchers']==['sara']
+        assert tasks[0]['priority']=='urgent' and tasks[0]['notes']=='https://example.org/ref'
+        assert not errors,errors
+        print('PASS')
+    finally:
+        proc.terminate()
+        proc.wait()
