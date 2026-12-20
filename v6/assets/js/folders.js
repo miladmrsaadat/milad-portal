@@ -339,6 +339,15 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     $('.folder-assign').onsubmit=guard(async e=>{
       e.preventDefault();await commit(p,'task',Object.fromEntries(new FormData(e.target)));await sync();repaint();toast('در صف مسئول و سارا ثبت شد.');
     });
+    if(p.kind==='sara'&&library){
+      const version=$('#folderVersion',el);
+      version.querySelector('textarea').placeholder='متن گفتگو یا درخواست برای این پروژه…';
+      version.querySelector('textarea').insertAdjacentHTML('afterend','<button type="button" class="btn btn--ghost" hidden data-local-speech>دیکتهٔ فارسی روی دستگاه</button><small class="voice-check">بررسی دیکتهٔ محلی…</small>');
+      const mic=$('[data-local-speech]',version);
+      library.dictation(mic,version.elements.text).catch(()=>{}).finally(()=>{
+        $('.voice-check',version).textContent=mic.hidden?'مدل محلی دیکتهٔ فارسی در این مرورگر در دسترس نیست.':'گفتار پیش از ذخیره قابل ویرایش است.';
+      });
+    }
     $('#folderVersion').onsubmit=guard(async e=>{
       e.preventDefault();const f=new FormData(e.target),providers=f.getAll('provider');
       await commit(p,'draft',{panel:f.get('panel'),providers:providers.length?providers:['local'],text:f.get('text'),authorized:f.has('authorized')});repaint();
@@ -458,6 +467,8 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
         <header>توپ · ${esc(p.title)} ${button('fold','جمع کردن')} ${button('dismiss','پنهان کردن')}</header>
         <label>عنوان<input class="input" name="title" maxlength="180" required></label>
         <label>لینک<input class="input" name="link" dir="ltr" type="url" pattern="https?://.+" maxlength="1000"></label>
+        <label>یادداشت<textarea class="input" name="memo" rows="2" maxlength="900"></textarea></label>
+        <label>موعد<input class="input" type="date" name="due"></label>
         <label>دسته<input class="input" name="category" maxlength="80" required value="general"></label>
         <label>اولویت<select name="priority" class="select">${options([['normal','عادی'],['low','کم'],['high','مهم'],['urgent','خیلی مهم']])}</select></label>
         <label>مسئول<select name="agent" class="select">${options([['','بدون مسئول'],['sara','سارا'],['gpt','GPT'],['gemini','Gemini']])}</select></label>
@@ -494,7 +505,10 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       ball.style.left=Math.max(0,Math.min(innerWidth-60,drag.left+x))+'px';
       ball.style.top=Math.max(0,Math.min(innerHeight-60,drag.top+y))+'px';
     };
-    ball.onlostpointercapture=()=>{drag=null};
+    ball.onlostpointercapture=()=>{
+      if(moved)ball.style.left=ball.getBoundingClientRect().left+30>innerWidth/2?Math.max(0,innerWidth-68)+'px':'8px';
+      drag=null;
+    };
     ball.onclick=e=>{if(!moved||!e.detail)expand(true)};
     $('[data-action=orb]',host).onclick=()=>{ball.style.cssText='';expand(true)};
     act('fold').onclick=()=>expand(false);
@@ -504,7 +518,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       e.preventDefault();if(sheet.dataset.busy)return;
       sheet.dataset.busy='1';
       const f=sheet.elements;
-      const item={id:crypto.randomUUID(),title:f.title.value.trim(),category:f.category.value.trim(),priority:f.priority.value,agent:f.agent.value,kind:'task',notes:f.link.value,attachments:[]};
+      const item={id:crypto.randomUUID(),title:f.title.value.trim(),category:f.category.value.trim(),priority:f.priority.value,agent:f.agent.value,kind:'task',notes:[f.memo.value.trim(),f.link.value].filter(Boolean).join('\n'),dueDate:f.due.value||null,attachments:[]};
       const files=[...f.files.files];
       try{
         if(!item.title||!item.category||files.length>20)throw Error('عنوان، دسته و تعداد فایل‌ها را بررسی کنید.');
@@ -1201,7 +1215,19 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
   }
   function queue(root){
     const tasks=db.tasks.filter(t=>t.watchers?.includes('sara')||t.responsibleAgent==='sara'||t.status==='referred');
-    root.innerHTML=`<h3>صف سارا · ${fa(tasks.length)}</h3>${tasks.map(t=>`<a class="folder-task" href="#/tasks?focus=${encodeURIComponent(t.id)}">${esc(t.title)} · ${esc(t.responsibleAgent||'سارا')} · ${esc(t.status)}</a>`).join('')}`;
+    const projects=db.projects.filter(p=>tasks.some(t=>t.projectId===p.id));
+    root.innerHTML=`<h3>صف سارا · ${fa(tasks.length)}</h3>
+      ${tasks.length?`<div class="v7-form"><select class="select" aria-label="پروژهٔ تسک‌ها">${options([['','همهٔ پروژه‌ها'],...projects.map(p=>[p.id,p.title])])}</select>
+        <input type="search" class="input" placeholder="جست‌وجو در تسک‌ها" aria-label="جست‌وجو در تسک‌های سارا"></div>`:''}
+      <div class="sara-results"></div>`;
+    const projectFilter=$('select',root),search=$('input',root);
+    function draw(){
+      const query=search?.value.trim().toLowerCase();
+      const matches=tasks.filter(t=>(!projectFilter.value||projectFilter.value===t.projectId)&&(!query||t.title.toLowerCase().includes(query)));
+      $('.sara-results',root).innerHTML=matches.map(t=>`<a class="folder-task" href="#/tasks?focus=${encodeURIComponent(t.id)}">${esc(t.title)} · ${esc(t.responsibleAgent||'سارا')} · ${esc(t.status)}</a>`).join('')||'<small>تسکی برای نمایش نیست.</small>';
+    }
+    if(search)search.oninput=projectFilter.onchange=draw;
+    draw();
   }
   function gallery(kind,root){
     const list=state().projects.filter(p=>p.kind===kind&&!p.sample);

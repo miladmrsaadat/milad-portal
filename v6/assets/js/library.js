@@ -205,5 +205,5 @@ window.createLibrary=function({api,request,merge,store,commit,guard,esc,hash,toa
     const anchor=document.querySelector('#app .team-overview');
     if(anchor)anchor.after(block);else document.querySelector('#app')?.append(block);
   }
-  return {reports,priorities,fields,save,restore,preview,focus,bind,board};
+  return {dictation,reports,priorities,fields,save,restore,preview,focus,bind,board};
 };

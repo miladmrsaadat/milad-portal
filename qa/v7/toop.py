@@ -41,6 +41,8 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
         sheet=p.locator('.toop-sheet')
         sheet.locator('[name=title]').fill('تسک آفلاین')
         sheet.locator('[name=link]').fill('https://example.org/ref')
+        sheet.locator('[name=memo]').fill('یادداشت')
+        sheet.locator('[name=due]').fill('2027-01-21')
         sheet.locator('[name=priority]').select_option('urgent')
         sheet.locator('[name=agent]').select_option('gemini')
         sheet.locator('[name=files]').set_input_files(dict(name='آزمون.txt',mimeType='text/plain',buffer=b'QA'))
@@ -76,7 +78,18 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
         req=urllib.request.Request(base+'/api/v1/studio',headers={'Authorization':'Bearer qa-temporary-token'})
         tasks=json.load(urllib.request.urlopen(req))['tasks']
         assert len(tasks)==1 and tasks[0]['responsibleAgent']=='gemini' and tasks[0]['watchers']==['sara']
-        assert tasks[0]['priority']=='urgent' and tasks[0]['notes']=='https://example.org/ref'
+        assert tasks[0]['priority']=='urgent' and tasks[0]['notes']=='یادداشت\nhttps://example.org/ref'
+        assert tasks[0]['dueDate']=='2027-01-21'
+        p.goto(base+'/#/sara')
+        p.fill('#saraQueue input','وجود ندارد')
+        assert p.locator('.sara-results a').count()==0
+        p.fill('#saraQueue input','آفلاین')
+        p.select_option('#saraQueue select',value=data['projectId'])
+        assert p.locator('.sara-results a').count()==1
+        p.fill('.new-folder input','گفتگوی آزمایشی')
+        p.click('.new-folder button')
+        p.wait_for_selector('.voice-check')
+        assert p.locator('#folderVersion [name=text]').is_visible()
         assert not errors,errors
         print('PASS')
     finally:
