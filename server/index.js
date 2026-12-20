@@ -782,6 +782,39 @@ for(const name of ['X-Project-ID','X-Expected-Revision','X-Library-Name','X-Libr
   if(existing)existing.description='Required for binary film and library uploads';
   else uploadOp.parameters.push({name,in:'header',description:'Required for library files',schema:{type:'string'}});
 }
+// A reviewed, date-specific local feed only. No outbound fetch or account access.
+function scheduledNews(at=now()) {
+  const hosts=(process.env.MILAD_NEWS_HOSTS||'').split(',').map(h=>h.trim()).filter(Boolean);
+  if(PUBLIC_DEMO_MODE||process.env.MILAD_NEWS_SCHEDULE!=='reviewed-files'||!hosts.length)return null;
+  const day=News.scheduledDate(at);
+  if(!day)return null;
+  return withWriteLock(()=>{
+    const {db}=loadDb();
+    const key=News.scheduleKey(day);
+    const prev=db.newsAttempts?.[key];
+    if(db.emergencyStop||db.newsRuns?.[key]||prev?.final||prev?.retryAt>Date.parse(at))return null;
+    const filename=path.join(RUNTIME,'news-inbox',day+'.json');
+    let rows;
+    try{
+      const meta=fs.lstatSync(filename);
+      if(meta.isFile()&&meta.size<=2*1024*1024&&fs.realpathSync(filename)===filename)
+        rows=JSON.parse(fs.readFileSync(filename,'utf8'));
+    }catch(err){
+      // A late drop is not a failed import. Check again within the catch-up window.
+      if(err.code==='ENOENT')return null;
+    }
+    const result=News.tick(db,{at,rows,hosts,authorized:true});
+    if(result){
+      if(db.newsRuns?.[key]){
+        db.newsSnapshot.generatedBy='reviewed-schedule';
+        db.newsSnapshot.message='ورودی زمان‌بندی‌شده از منابع مجاز';
+      }
+      db.revision++;
+      persistDb(db);
+    }
+    return result;
+  });
+}
 function start() {
   const server = http.createServer((req, res) => {
     applySecurityHeaders(res);
@@ -805,8 +838,17 @@ function start() {
     if ((req.url || '').startsWith('/api/')) return api(req, res).catch(e => { if (res.headersSent) { if (SYNTHETIC_MODE) console.error('API handler failed after headers were sent:', e.stack || e); res.destroy(e); return; } apiError(res, e); });
     return serveStatic(req, res);
   });
+  if(!PUBLIC_DEMO_MODE&&process.env.MILAD_NEWS_SCHEDULE==='reviewed-files'){
+    server.once('listening',()=>{
+      const check=()=>Promise.resolve().then(()=>scheduledNews()).catch(()=>console.warn('Scheduled news unavailable'));
+      check();
+      const timer=setInterval(check,30000);
+      timer.unref();
+      server.once('close',()=>clearInterval(timer));
+    });
+  }
   server.listen(PORT, HOST, () => console.log(`Milad V7 server listening at http://${HOST}:${PORT}`));
   return server;
 }
 if (require.main === module) start();
-module.exports = { start, loadDb, persistDb, emptyDb, openapi, RUNTIME, DB_FILE, BACKUP_FILE };
+module.exports = { start, scheduledNews, loadDb, persistDb, emptyDb, openapi, RUNTIME, DB_FILE, BACKUP_FILE };
