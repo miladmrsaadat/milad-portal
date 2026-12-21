@@ -56,7 +56,7 @@ function createRelay(login, port = 3970) {
         body = Buffer.concat(chunks);
         const data = JSON.parse(body);
         if (pair ? data.action !== 'exchange' || !/^[a-f0-9]{20}$/.test(data.code)
-                 : !['thread','message','task','edit','report','cancel'].includes(data.action)) return fail(403);
+                 : !['thread','message','task','edit','report','cancel','voiceStart','voiceStop'].includes(data.action)) return fail(403);
       } catch {return fail(400);}
     }
     const upstream = http.request({hostname:'127.0.0.1',port,path:route,method:req.method,headers,agent:false}, response => {

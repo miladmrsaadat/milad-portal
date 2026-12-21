@@ -102,7 +102,7 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
       if(x.action==='revoke'){
         ownerOnly(user);lookup(s.devices,x.deviceId).revoked=true;persistDb(db);return json(res,200,{revoked:true});
       }
-      if(db.emergencyStop)fail('emergency_stop',423);
+      if(db.emergencyStop&&x.action!=='voiceStop')fail('emergency_stop',423);
       const p=lookup(db.projects,x.projectId);
       if(!allowed(x))fail('scope_denied',403);
       if(x.action==='pair'){
@@ -116,6 +116,9 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
       const old=s.requests[key];
       if(old){
         if(old.fingerprint!==fingerprint)fail('idempotency_conflict',409);
+        // A delayed replay must never reopen a released or expired microphone.
+        if(x.action==='voiceStart'&&(!s.voice||s.voice.id!==old.result.leaseId||s.voice.expires<=time))
+          fail('voice_expired',409);
         return json(res,200,{...old.result,replayed:true});
       }
       const at=now(),operation={id:id('op'),projectId:p.id,type:'sara.'+x.action,actor};
@@ -124,6 +127,26 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
       const thread=()=>check(lookup(s.threads,x.threadId));
       const revise=item=>{if(x.revision!==item.revision)fail('stale_revision',409)};
       switch(x.action){
+        // Only a coordination lease. No audio, provider key or inference goes through this API.
+        case 'voiceStart':
+        case 'voiceStop':{
+          if(!device||!['android','windows'].includes(device.client))fail('native_required',403);
+          const context=thread();
+          if(x.action==='voiceStart'){
+            if(x.mode!=='local_dictation'||x.consent!==true)fail('local_consent_required',403);
+            if(device.expires-time<45000)fail('pair_again',403);
+            if(s.voice?.expires>time)fail('voice_busy',409);
+            s.voice={id:id('lease'),actor,projectId:p.id,threadId:context.id,expires:time+45000};
+            result.leaseId=s.voice.id;
+            result.expires=s.voice.expires;
+          }else{
+            if(!s.voice||s.voice.actor!==actor||s.voice.threadId!==context.id||s.voice.id!==x.leaseId)
+              fail('voice_not_owned',409);
+            delete s.voice;
+            result.released=true;
+          }
+          break;
+        }
         case 'thread':
           result.threadId=id('thread');
           s.threads.push({id:result.threadId,title:text(x.text,120),projectId:p.id,createdAt:at});

@@ -63,5 +63,13 @@ test('real local portal, synthetic Tailscale identity, paired scope and isolatio
   await check(200,auth,{action:'thread',projectId:'one',text:'ok'});
   const state=await (await fetch(bridge+route,{headers:{...auth,'tailscale-user-login':'test'}})).json();
   assert.equal(state.threads.length,1);
+  const voice={projectId:'one',threadId:state.threads[0].id};
+  const claim=await fetch(bridge+route,{method:'POST',headers:{...headers,...auth,
+    'idempotency-key':randomUUID(),'tailscale-user-login':'test'},
+    body:JSON.stringify({...voice,action:'voiceStart',consent:true,mode:'local_dictation'})});
+  assert.equal(claim.status,201);
+  const {leaseId}=await claim.json();
+  assert.ok(leaseId);
+  await check(201,{...auth,'idempotency-key':randomUUID()},{...voice,action:'voiceStop',leaseId});
   assert.deepEqual(state.projects.map(p=>p.id),['one']);
 });
