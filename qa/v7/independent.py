@@ -66,11 +66,15 @@ with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
             assert launch.get_attribute('href')==studio
             with ctx.expect_page() as nextpage:launch.click()
             child=nextpage.value
+            child.set_viewport_size(dict(width=width,height=height))
             child.wait_for_selector('#homePortal')
             child.wait_for_function('document.querySelector("#root").innerText.length>10')
             assert child.url==studio and child.evaluate('!opener && !document.referrer && localStorage.partition!=="mother"')
             assert not ctx.cookies(studio)
             child.evaluate('localStorage.partition="independent"')
+            assert child.evaluate("innerWidth") == width
+            assert child.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            print("Studio viewport",width,"overflow",child.evaluate("document.documentElement.scrollWidth-innerWidth"))
             child.screenshot(path=out/f'studio-isolated-{width}.png')
             child.click('#homePortal')
             child.wait_for_selector('.panel-launch')
@@ -95,6 +99,22 @@ with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
         page.click('[data-compose] button[value=task]')
         page.wait_for_selector('[data-stream] a')
         page.screenshot(path=out/'shared-sara.png')
+        page.get_by_text('حافظه و دستورهای پروژه · فقط مالک',exact=True).click()
+        page.fill('[data-import]','یادداشت نمونه\nیادداشت نمونه\nذخیره نشود')
+        page.click('[data-preview]')
+        for i in (0,1):page.locator('[data-selection] input').nth(i).check()
+        page.click('[data-save]')
+        page.wait_for_selector('[data-memory] [data-edit]')
+        assert page.locator('[data-memory] article').count()==1
+        page.on('dialog',lambda d:d.accept('یادداشت ویرایش شده') if d.type=='prompt' else d.accept())
+        page.click('[data-memory] [data-edit]')
+        page.locator('[data-memory] article').filter(has_text='ویرایش شده').wait_for()
+        page.fill('.sara-control input[type=search]','ناموجود')
+        assert not page.locator('[data-memory] article').count()
+        page.fill('.sara-control input[type=search]','ویرایش')
+        page.click('[data-forget]')
+        page.wait_for_selector('[data-memory] article',state='detached')
+        print('PASS selected memory import, edit, search, deletion')
         page.goto(portal+'#/command')
         page.wait_for_selector('.command-room')
         page.wait_for_selector('[data-stream] a')
@@ -131,6 +151,7 @@ with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
         login()
         state=auth.request.get(portal+'api/v1/sara').json()
         print(json.dumps({k:len(state[k]) for k in ['messages','tasks','files','receipts']}))
+        assert len(state['memory'])==1 and state['memory'][0]['deleted'] and not state['memory'][0]['text']
         assert len(state['tasks'])==2 and len(state['files'])==1
         browser.close()
         print('PASS')

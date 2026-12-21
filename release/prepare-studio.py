@@ -16,3 +16,15 @@ p.write_text(p.read_text().replace('= new GoogleGenAI({','= process.env.GEMINI_A
     if(req.path.startsWith('/api/'))return res.status(503).json({error:'External production disabled in RC'});
     next();
   });''').replace('"/{*path}"','"*"').replace('"0.0.0.0"','"127.0.0.1"'))
+# Apply in the private packaged copy only. Keep Gemini's source untouched.
+p=Path('index.html')
+p.write_text(p.read_text().replace('</head>','''<style>
+@media(max-width:850px){
+ header.sticky{flex-wrap:wrap;height:auto;padding-block:8px}
+ header.sticky>div{max-width:100%;flex-wrap:wrap}
+ header.sticky>div>*{max-width:100%}
+ header.sticky>div:last-child{margin-inline:auto}
+ #homePortal{bottom:6px!important;padding:7px 12px!important;font-size:12px!important}
+ main{padding-bottom:56px!important}
+}
+</style></head>'''))

@@ -32,7 +32,23 @@ async function test(){
  await call(phone,{action:'thread',projectId:'beta',text:'x'},403);
  input.threadId=(await call(cmd,{...input,action:'thread',text:'گفتگو'},201)).threadId;
  const key=crypto.randomUUID(),work={...input,action:'task',text:'آزمون'};
- await call(cmd,work,201,key); // Discard response before a restart.
+ // Drop the client socket only after the registry has committed, without
+ // ever forwarding the HTTP status or receipt to the sending client.
+ const proxy=require('node:http').createServer(async(req,res)=>{
+   let raw='';for await(const part of req)raw+=part;
+   const upstream=await fetch(base+'/api/v1/sara',{method:'POST',headers:{
+     authorization:req.headers.authorization,'idempotency-key':req.headers['idempotency-key'],
+     'content-type':'application/json'},body:raw});
+   assert.equal(upstream.status,201);await upstream.text();
+   res.destroy();
+ });
+ await new Promise(r=>proxy.listen(0,'127.0.0.1',r));
+ try{
+   await assert.rejects(fetch('http://127.0.0.1:'+proxy.address().port+'/',{method:'POST',
+     headers:{authorization:'Bearer '+cmd,'idempotency-key':key},body:JSON.stringify(work)}));
+   assert.equal(app.loadDb().db.tasks.length,1);
+ }finally{await new Promise(r=>proxy.close(r))}
+
  await new Promise(r=>server.close(r));await assert.rejects(fetch(base+'/api/v1/sara'));await start();
  const retry=await call(cmd,work,200,key);assert(retry.replayed);
  await call(cmd,{...work,text:'تغییر'},409,key);
@@ -41,6 +57,7 @@ async function test(){
  await call(win,edit,201);await call(win,edit,409);
  assert.equal((await call(phone)).tasks[0].title,'اصلاح');
  const job=await call(phone,{...input,action:'report'},201);
+ await new Promise(r=>server.close(r));await start();
  await new Promise(r=>setTimeout(r,600));
  const result=await call(owner);assert.equal(result.files[0].operationId,job.operationId);
  assert.match(result.files[0].body,/اصلاح/);
@@ -54,6 +71,18 @@ async function test(){
  await call(owner,{...input,projectId:'beta',action:'undo',consent:true,batch:batch.operationId},409);
  await call(owner,{...input,action:'undo',consent:true,batch:batch.operationId},201);
  assert.equal((await call(owner,memory,201)).added,0);
+ const note=await call(owner,{...input,action:'remember',text:'نسخه اول',consent:true},201);
+ const m=(await call(owner)).memory.find(x=>!x.deleted);
+ assert(m&&note.added===1);
+ const change={...input,memoryId:m.id,revision:m.revision,action:'remember',text:'نسخه دوم',consent:true};
+ await call(owner,change,201);await call(owner,change,409);
+ assert.equal((await call(owner)).memory.find(x=>x.id===m.id).history.length,1);
+ await call(owner,{...change,action:'forget',revision:2},201);
+ assert.equal((await call(owner,{...memory,items:[change.text]},201)).added,0);
+ const expiry=app.loadDb().db;
+ expiry.sara.devices.find(d=>d.id===devices[2].deviceId).expires=Date.now()-1;
+ app.persistDb(expiry);
+ await call(cmd,null,403);
  await call(owner,{action:'revoke',deviceId:devices[0].deviceId});
  await call(win,null,403);
  const halted=app.loadDb().db;halted.emergencyStop=true;app.persistDb(halted);
