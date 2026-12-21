@@ -35,6 +35,14 @@ public sealed class SharedWindow:Window {
     readonly MonitorService monitors=new();
     string project="",token="";
     bool exiting,busy;
+    const string Expired="نشست منقضی یا لغو شد. با همان پروژه دوباره جفت شوید و پیش از تلاش مجدد، تاریخچه را بررسی کنید.";
+    void Invalidate(){
+        token=project="";snapshot=null;threads.Items.Clear();tasks.Items.Clear();history.Text="";
+        File.Delete(Session);
+    }
+    static string[] ReadPending()=>JsonSerializer.Deserialize<string[]>(DpapiProtector.UnprotectString(File.ReadAllText(Pending)))!;
+    static bool HasExpired(JsonNode data)=>data["expires"]?.GetValue<long>() is long end&&end<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    long expires;
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
     [STAThread] public static void Main(){
@@ -67,7 +75,7 @@ public sealed class SharedWindow:Window {
         finally{body.IsEnabled=true;busy=false;}
     }
     public SharedWindow(){
-        Title="سارا · Milad Command | RC";Width=390;Height=730;MinWidth=285;MinHeight=240;Topmost=true;
+        Title="سارا · Milad Command | RC2";Width=390;Height=730;MinWidth=285;MinHeight=240;Topmost=true;
         FlowDirection=FlowDirection.RightToLeft;
         Background=new SolidColorBrush(Color.FromRgb(6,24,37));Foreground=Brushes.White;FontSize=15;
         Content=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
@@ -83,7 +91,7 @@ public sealed class SharedWindow:Window {
         Add("توپ · ثبت تسک",()=>Send("task"));Add("ویرایش عنوان تسک انتخابی",()=>Send("edit"));
         Add("تهیه گزارش",()=>Send("report"));Add("تلاش دوباره برای مورد در صف",Retry);
         Add("حذف از صف محلی",()=>{if(MessageBox.Show("ممکن است درخواست قبلاً ثبت شده باشد. حذف از صف؟","سارا",MessageBoxButton.YesNo)==MessageBoxResult.Yes)File.Delete(Pending);return Task.CompletedTask;});
-        Add("قطع نشست محلی",()=>{if(File.Exists(Pending))throw new InvalidOperationException("ابتدا مورد صف را بررسی کنید.");File.Delete(Session);token=project="";snapshot=null;threads.Items.Clear();tasks.Items.Clear();history.Text=input.Text="";status.Text="برای ابطال کامل از پورتال استفاده کنید.";return Task.CompletedTask;});
+        Add("قطع نشست محلی",()=>{if(File.Exists(Pending))throw new InvalidOperationException("ابتدا مورد صف را بررسی کنید.");Invalidate();code.Clear();input.Text="";status.Text="برای ابطال کامل از پورتال استفاده کنید.";return Task.CompletedTask;});
         tray.DoubleClick+=(_,_)=>Restore();
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("نمایش",null,(_,_)=>Restore());
@@ -95,7 +103,7 @@ public sealed class SharedWindow:Window {
         SourceInitialized+=(_,_)=>{
             var handle=new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle)?.AddHook(HotKey);
-            RegisterHotKey(handle,17,3,0x53);
+            if(!RegisterHotKey(handle,17,3,0x53))status.Text="میان‌بر در دسترس نیست. از آیکون کنار ساعت استفاده کنید.";
             Closed+=(_,_)=>UnregisterHotKey(handle,17);
         };
         Loaded+=async(_,_)=>{Place();if(File.Exists(Session))await Run(async()=>{Open(File.ReadAllText(Session));await Refresh();});};
@@ -103,21 +111,39 @@ public sealed class SharedWindow:Window {
     IntPtr HotKey(IntPtr h,int m,IntPtr w,IntPtr l,ref bool handled){if(m==0x0312)Restore();return IntPtr.Zero;}
     void Open(string cipher){
         var data=JsonNode.Parse(DpapiProtector.UnprotectString(cipher))!;
+        if(HasExpired(data)){Invalidate();throw new InvalidOperationException(Expired);}
+        expires=data["expires"]!.GetValue<long>();
         token=(string)data["token"]!;project=(string)data["projectId"]!;
     }
+    void CheckSession(){
+        if(token=="")throw new InvalidOperationException("ابتدا به پروژه متصل شوید.");
+        if(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()>=expires){
+            Invalidate();throw new InvalidOperationException(Expired);
+        }
+    }
     async Task<JsonNode> Request(string? json=null,string? key=null,bool pair=false){
+        if(!pair)CheckSession();
         using var req=new HttpRequestMessage(json==null?HttpMethod.Get:HttpMethod.Post,Endpoint);
         if(pair)req.Headers.Add("X-Sara-Pair","1");else req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
         if(key!=null)req.Headers.Add("Idempotency-Key",key);
         if(json!=null)req.Content=new StringContent(json,Encoding.UTF8,"application/json");
         using var response=await client.SendAsync(req);
+        if(!pair&&response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden){
+            Invalidate();throw new InvalidOperationException(Expired);
+        }
+        if(response.StatusCode==System.Net.HttpStatusCode.Conflict)
+            throw new InvalidOperationException("تعارض نسخه یا شناسهٔ ارسال. گفتگو را تازه کنید و پیش از حذف درخواست محلی، نتیجه را بررسی کنید.");
         if(!response.IsSuccessStatusCode)throw new InvalidOperationException("درخواست رد شد · "+(int)response.StatusCode);
         return JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
     }
     async Task Pair(){
-        if(token!=""||File.Exists(Pending))throw new InvalidOperationException("ابتدا صف و نشست قبلی را بررسی کنید.");
+        if(token!="")throw new InvalidOperationException("ابتدا صف و نشست قبلی را بررسی کنید.");
         var data=await Request(JsonSerializer.Serialize(new{action="exchange",code=code.Password.Trim()}),null,true);
-        code.Clear();var cipher=DpapiProtector.ProtectString(data.ToJsonString());File.WriteAllText(Session,cipher);Open(cipher);await Refresh();
+        code.Clear();
+        if(File.Exists(Pending)&&ReadPending()[2]!=data["projectId"]?.ToString())
+            throw new InvalidOperationException("پروژه متفاوت است. مجوز تازه را در پورتال باطل و کد پروژهٔ قبلی را دریافت کنید.");
+        var cipher=DpapiProtector.ProtectString(data.ToJsonString());File.WriteAllText(Session+".tmp",cipher);File.Move(Session+".tmp",Session,true);Open(cipher);await Refresh();
+        if(File.Exists(Pending))status.Text+=" · درخواست قبلی در صف است. پروژه و تاریخچه را بررسی کنید.";
     }
     JsonNode? snapshot;
     string? Selected=>((threads.SelectedItem as ComboBoxItem)?.Tag as JsonNode)?["id"]?.ToString();
@@ -130,12 +156,15 @@ public sealed class SharedWindow:Window {
     }
     Task Refresh()=>Refresh(null);
     async Task Refresh(string? newThread){
-        var tid=newThread??Selected;snapshot=await Request();
+        var tid=newThread??Selected;
+        var taskId=((tasks.SelectedItem as ComboBoxItem)?.Tag as JsonNode)?["id"]?.ToString();
+        snapshot=await Request();
         foreach(var pair in new[]{(threads,"threads"),(tasks,"tasks")}){
             pair.Item1.Items.Clear();
             foreach(var x in snapshot[pair.Item2]!.AsArray()){
                 var item=new ComboBoxItem{Tag=x,Content=x!["title"]!.ToString()};
-                pair.Item1.Items.Add(item);if(pair.Item1==threads&&x["id"]!.ToString()==tid)threads.SelectedItem=item;
+                pair.Item1.Items.Add(item);
+                if(x["id"]!.ToString()==(pair.Item1==threads?tid:taskId))pair.Item1.SelectedItem=item;
             }
         }
         if(threads.SelectedIndex<0)threads.SelectedIndex=threads.Items.Count-1;
@@ -144,25 +173,38 @@ public sealed class SharedWindow:Window {
     }
     async Task Send(string action){
         if(File.Exists(Pending))throw new InvalidOperationException("مورد قبلی در صف است");
-        if(token==""||action!="thread"&&Selected==null||action!="report"&&input.Text.Trim()=="")throw new InvalidOperationException("اتصال، گفتگو و متن را بررسی کنید.");
+        CheckSession();
+        if(action!="thread"&&Selected==null||action!="report"&&input.Text.Trim()=="")throw new InvalidOperationException("اتصال، گفتگو و متن را بررسی کنید.");
         var t=(tasks.SelectedItem as ComboBoxItem)?.Tag as JsonNode;
         if(action=="edit"&&t==null)throw new InvalidOperationException("تسک را انتخاب کنید");
-        var body=JsonSerializer.Serialize(new{action,projectId=project,threadId=Selected,route="local",text=input.Text,taskId=t?["id"],revision=t?["revision"]});
+        if(action=="thread"&&input.Text.Trim().Length>120)throw new InvalidOperationException("عنوان گفتگو حداکثر ۱۲۰ نویسه است.");
+        var payload=new JsonObject{{"action",action},{"projectId",project},{"route","local"}};
+        if(action!="thread")payload["threadId"]=Selected;
+        if(action!="report")payload["text"]=input.Text;
+        if(action=="edit"){
+            payload["taskId"]=t!["id"]!.ToString();
+            payload["revision"]=t["revision"]!.GetValue<long>();
+        }
+        var body=payload.ToJsonString();
         var item=JsonSerializer.Serialize(new[]{Guid.NewGuid().ToString(),body,project});
         File.WriteAllText(Pending+".tmp",DpapiProtector.ProtectString(item));File.Move(Pending+".tmp",Pending);
-        await Retry();
+        await Retry(true);
     }
-    async Task Retry(){
+    Task Retry()=>Retry(false);
+    async Task Retry(bool firstAttempt){
         if(!File.Exists(Pending))return;
-        var item=JsonSerializer.Deserialize<string[]>(DpapiProtector.UnprotectString(File.ReadAllText(Pending)))!;
+        CheckSession();var item=ReadPending();
         if(item[2]!=project)throw new InvalidOperationException("پروژه متفاوت است");
         JsonNode response;
         try{response=await Request(item[1],item[0]);}
         catch(HttpRequestException){throw new InvalidOperationException("رسید نامشخص · درخواست در صف است");}
         catch(TaskCanceledException){throw new InvalidOperationException("مهلت گذشت · همان مورد صف را دوباره بفرستید");}
         var receipt=response["receipt"]!["id"]!.ToString();
-        File.Delete(Pending);input.Text="";
-        try{await Refresh(response["threadId"]?.ToString());status.Text="رسید · "+receipt;}
+        var sent=JsonNode.Parse(item[1])!;
+        if(firstAttempt&&sent["action"]?.ToString()!="report"&&sent["text"]?.ToString()==input.Text)input.Text="";
+        try{File.Delete(Pending);}
+        catch{status.Text="ثبت قطعی، پاک‌سازی صف ناموفق · "+receipt;return;}
+        try{await Refresh((response["threadId"]??sent["threadId"])?.ToString());status.Text="رسید · "+receipt;}
         catch{status.Text="ثبت قطعی، تازه‌سازی ناموفق · "+receipt;}
     }
 }
