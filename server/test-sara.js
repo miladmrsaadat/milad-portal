@@ -68,8 +68,10 @@ async function test(){
  const result=await call(owner);assert.equal(result.files[0].operationId,job.operationId);
  assert.match(result.files[0].body,/اصلاح/);
  assert.equal(result.jobs[0].status,'completed');
+ assert.equal(result.messages.find(m=>m.operationId===job.operationId).state,'completed');
  const cancel=await call(win,{...input,action:'report'},201);
  await call(win,{...input,action:'cancel',operationId:cancel.operationId},201);
+ assert.equal((await call(win)).messages.find(m=>m.operationId===cancel.operationId).state,'cancelled');
  const memory={...input,action:'import',items:['یادداشت','یادداشت'],consent:true};
  await call(owner,{...memory,consent:false},403);
  await call(phone,memory,403);
@@ -87,6 +89,10 @@ async function test(){
  assert.equal((await call(owner)).memory.find(x=>x.id===m.id).history.length,1);
  await call(owner,{...change,action:'forget',revision:2},201);
  assert.equal((await call(owner,{...memory,items:[change.text]},201)).added,0);
+ assert.equal((await call(owner,{...memory,items:['نسخه اول']},201)).added,0);
+ const tombstone=(await call(owner)).memory.find(v=>v.id===m.id);
+ assert.equal(tombstone.text,'');assert.deepEqual(tombstone.history,[]);
+ assert.equal((await call(owner,{...memory,projectId:'beta',items:['نسخه اول']},201)).added,1);
  const expiry=app.loadDb().db;
  expiry.sara.devices.find(d=>d.id===devices[2].deviceId).expires=Date.now()-1;
  app.persistDb(expiry);

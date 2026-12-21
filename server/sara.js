@@ -11,6 +11,15 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
     if(typeof value!=='string'||!value.trim()||value.length>max||/-----BEGIN .*PRIVATE KEY|(?:access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|password|passwd|رمز\s*عبور|گذرواژه|توکن)\s*[:=]|AIza[\w-]{20,}|sk-[\w-]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|data:audio\/|Bearer\s+\S+/i.test(value))fail('invalid_text');
     return value.trim();
   };
+  function eraseMemory(item,at){
+    item.erasedDigests=[...new Set([item.digest,...item.history.map(h=>sha(h.text.normalize('NFC')))])];
+    Object.assign(item,{text:'',history:[],deleted:true,at,revision:item.revision+1});
+  }
+  const matchesMemory=(m,digest)=>m.digest===digest||m.erasedDigests?.includes(digest);
+  function updateReport(s,job){
+    const message=s.messages.find(m=>m.operationId===job.id);
+    if(message)message.state=job.status;
+  }
   function complete(){
     return withWriteLock(()=>{
       const {db}=loadDb();
@@ -27,6 +36,7 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
           db.sara.files.push(file);
           job.status='completed';job.fileId=file.id;
         }
+        updateReport(db.sara,job);
         receipt(db,{id:job.id,type:job.type,projectId:job.projectId},job,job.status);
         persistDb(db);
       }
@@ -128,7 +138,7 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
         case 'cancel':{
           const job=check(lookup(db.missions,x.operationId));
           if(job.type!=='sara.report'||job.status!=='queued')fail('not_queued',409);
-          job.status='cancelled';result.cancelled=job.id;break;
+          job.status='cancelled';updateReport(s,job);result.cancelled=job.id;break;
         }
         case 'remember':
         case 'forget':
@@ -140,15 +150,15 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
             if(!x.batch)fail('invalid_batch');
             const batch=s.memory.filter(m=>m.projectId===p.id&&m.batch===x.batch&&!m.deleted);
             if(!batch.length||batch.some(m=>m.revision!==1))fail('stale_batch',409);
-            for(const m of batch)Object.assign(m,{text:'',history:[],deleted:true,at,revision:2});
+            for(const m of batch)eraseMemory(m,at);
             result.removed=batch.length;break;
           }
           if(x.memoryId||x.action==='forget'){
             const m=check(lookup(s.memory,x.memoryId));revise(m);
             if(m.deleted)fail('deleted',409);
-            if(x.action==='forget')Object.assign(m,{text:'',history:[],deleted:true});
+            if(x.action==='forget'){eraseMemory(m,at);break;}
             else{const value=text(x.text),digest=sha(value.normalize('NFC'));
-              if(s.memory.some(a=>a!==m&&a.projectId===p.id&&a.digest===digest))fail('duplicate_memory',409);
+              if(s.memory.some(a=>a!==m&&a.projectId===p.id&&matchesMemory(a,digest)))fail('duplicate_memory',409);
               m.history.push({text:m.text,revision:m.revision,at:m.at});m.text=value;m.digest=digest}
             m.at=at;m.revision++;break;
           }
@@ -160,7 +170,7 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
             const kind=migrated?v.kind:'note';
             if(!['note','instruction'].includes(kind))fail('invalid_kind');
             const value=text(migrated?v.text:v),digest=sha(value.normalize('NFC'));
-            if(s.memory.some(m=>m.projectId===p.id&&(m.deleted||(m.kind||'note')===kind)&&(m.deleted?m.digest===digest:m.text.normalize('NFC')===value.normalize('NFC')))){
+            if(s.memory.some(m=>m.projectId===p.id&&(m.deleted||(m.kind||'note')===kind)&&(m.deleted?matchesMemory(m,digest):m.text.normalize('NFC')===value.normalize('NFC')))){
               result.duplicates++;continue;
             }
             s.memory.push({id:id('mem'),kind,projectId:p.id,batch:x.action==='import'?operation.id:null,text:value,digest,revision:1,at,history:[],modelConsent:false});

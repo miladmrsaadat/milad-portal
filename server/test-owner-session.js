@@ -27,6 +27,15 @@ server.once('listening',async()=>{
    assert.equal((await post('/api/v1/auth/logout',headers)).status,200);
    assert.equal((await get('/api/v1/studio',headers)).status,401);
    assert.equal((await get('/assets/js/app.js',headers)).status,401);
+   const second=await post('/api/v1/auth/login',auth);
+   const next={Cookie:second.headers.get('set-cookie').split(';')[0]};
+   assert.equal((await get('/api/v1/sara',next)).status,200);
+   const clock=Date.now;
+   try {
+     Date.now=()=>clock()+3600001;
+     for(const path of ['/api/v1/sara','/api/v1/studio','/assets/js/app.js'])
+       assert.equal((await get(path,next)).status,401);
+   } finally { Date.now=clock; }
    for(const f of fs.readdirSync(root))assert(!fs.readFileSync(path.join(root,f),'utf8').includes(secret));
    console.log('PASS production-mode loopback login, logout, static gate, origin, single-writer races and redaction');
  }catch(e){console.error(e);process.exitCode=1}
