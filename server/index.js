@@ -533,6 +533,7 @@ const persianMusicApi = createPersianMusicApi({ AUDIO_DIR, loadDb, withWriteLock
 const studio=require('./studio').createStudio({runtime:RUNTIME,loadDb,persistDb,withWriteLock,readJsonBody,requireIdempotency,expectedRevision,
   stringField,safeId,json,error,now,id,sha,audit,receipt,validateTaskInput,validateProjectInput});
 const sessions=new Map();
+const sara=require('./sara')({loadDb,persistDb,withWriteLock,readJsonBody,requireIdempotency,validateTaskInput,validateTaskPatch,receipt,sha,id,now,json,error});
 function session(req) {
   const match=/(?:^|; *)portal_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||'');
   if(match&&sessions.get(sha(match[1]))>Date.now())return sha(match[1]);
@@ -550,23 +551,6 @@ function privateLogin(req,res,logout){
   if(!logout)sessions.set(sha(sid),Date.now()+3600000);
   return json(res,200,{ok:true},{'set-cookie':'portal_session='+(logout?'':sid)+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(logout?0:3600)+(secure?'; Secure':'')});
 }
-// A reviewed standalone build gets its own origin and storage. Nothing in the
-// registry, location hash or upload metadata can choose the frame destination.
-function independentPanel(req){
-  const origin=process.env.MILAD_PANEL_ORIGIN;
-  const sha256=process.env.MILAD_PANEL_BUILD_SHA256;
-  if(!origin||!/^[a-f0-9]{64}$/.test(sha256||''))return null;
-  try{
-    const target=new URL(origin),portal=new URL('https://'+req.headers.host);
-    const local=SYNTHETIC_MODE&&target.protocol==='http:'&&['127.0.0.1','panel.milad.test'].includes(target.hostname);
-    if(target.origin!==origin||(!local&&target.protocol!=='https:')||
-       target.hostname===portal.hostname||target.hostname.endsWith('.'+portal.hostname)||
-       target.hostname.endsWith('.')||/(^|\.)(drive|docs|aistudio)\.google\.com$/.test(target.hostname))return null;
-    const route=process.env.MILAD_PANEL_STICKERS_PATH;
-    const stickersPath=/^\/(?:#\/)?[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(route||'')?route:null;
-    return {origin:target.origin,sha256,stickersPath};
-  }catch{return null}
-}
 async function api(req, res) {
   const url = new URL(req.url, `http://${HOST}:${PORT}`); const p = url.pathname;
   if (PUBLIC_DEMO_MODE && req.method !== 'GET') { res.setHeader('allow', 'GET'); req.resume(); return json(res, 405, { error: 'demo_read_only', message: 'This public demo is read-only; no data is submitted or stored.' }); }
@@ -581,16 +565,19 @@ async function api(req, res) {
   if(!PUBLIC_DEMO_MODE&&!SYNTHETIC_MODE&&req.method==='POST'&&['/api/v1/auth/login','/api/v1/auth/logout'].includes(p))
     return privateLogin(req,res,p.endsWith('logout'));
   const deviceToken=bearer(req);
+  if(!PUBLIC_DEMO_MODE&&p==='/api/v1/sara'){
+    const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    if(!local&&!req.socket.encrypted)return json(res,403,{error:'private_tls_required'});
+    const actor=deviceToken.startsWith('sara_')?{role:'companion',digest:sha(deviceToken)}:
+      req.headers['x-sara-pair']==='1'?{role:'exchange'}:authenticate(req,res);
+    if(actor)return sara.route(req,res,actor);
+    return;
+  }
   if(!PUBLIC_DEMO_MODE&&p==='/api/v1/studio'&&/^device_[a-f0-9]{64}$/.test(deviceToken)){
     const digest=sha(deviceToken);
     return studio(req,res,{role:'device',id:'device:'+digest.slice(0,16),digest});
   }
   const user = authenticate(req, res); if (!user) return;
-  if(!PUBLIC_DEMO_MODE&&p==='/api/v1/independent-panel'&&req.method==='GET'){
-    if(!['owner','synthetic-tester'].includes(user.role))return json(res,403,{error:'forbidden'});
-    const panel=independentPanel(req);
-    return json(res,200,panel?{status:'configured',...panel}:{status:'awaiting_export'});
-  }
   if(!PUBLIC_DEMO_MODE&&p==='/api/v1/clients'&&req.method==='GET'){
     requireScope(user,SCOPES.read);return json(res,200,require('./client-contracts').adapters);
   }
@@ -821,8 +808,7 @@ function start() {
     if(!PUBLIC_DEMO_MODE){
       res.setHeader('cache-control','private, no-store');
       res.setHeader('x-frame-options','DENY');
-      const panel=independentPanel(req);
-      res.setHeader('content-security-policy',"frame-ancestors 'none'; frame-src "+(panel?.origin||"'none'"));
+      res.setHeader('content-security-policy',"frame-ancestors 'none'; frame-src 'none'");
       if(req.headers['sec-fetch-site']==='cross-site'||
          (req.headers.origin&&![`http://${req.headers.host}`,`https://${req.headers.host}`].includes(req.headers.origin)))
         return json(res,403,{error:'cross_origin_denied'});
@@ -847,6 +833,7 @@ function start() {
       server.once('close',()=>clearInterval(timer));
     });
   }
+  if(!PUBLIC_DEMO_MODE)server.once('listening',sara.wake);
   server.listen(PORT, HOST, () => console.log(`Milad V7 server listening at http://${HOST}:${PORT}`));
   return server;
 }

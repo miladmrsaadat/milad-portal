@@ -941,7 +941,7 @@
         <div class="ridge-mist">${horizon()}</div><div class="luna"></div><i class="meteor" aria-hidden="true"></i>
         <div class="team-brand"><img src="${window.__PORTAL_PUBLIC_DEMO__?'assets/public-demo/portal-mark.svg':'assets/brand/logo-256.png'}" alt="">${window.__PORTAL_PUBLIC_DEMO__?'PORTAL V7':'MILAD AI TEAM'}</div>
         <div class="portraits">${[7,1,3,8,9].map(n=>`<a href="#/${n===3?'sara':'specialty/'+SPECIALTIES.find(x=>x.girl===String(n).padStart(2,'0'))?.id}" aria-label="${n===3?'سارا':esc(SPECIALTIES.find(x=>x.girl===String(n).padStart(2,'0'))?.name)}">${window.__PORTAL_PUBLIC_DEMO__?'<i class="ph ph-sparkle"></i>':`<img alt="" src="assets/${n===3?'media/sara':'girls/0'+n}.webp">`}</a>`).join('')}</div>
-      <header class="landing-title" aria-labelledby="landingTitle"><div class="landing-title__brand"><img src="${window.__PORTAL_PUBLIC_DEMO__ ? 'assets/public-demo/portal-mark.svg' : 'assets/brand/logo-256.png'}" alt="" width="64" height="64"><div><span class="landing-kicker">${window.__PORTAL_PUBLIC_DEMO__ ? 'PORTAL V7 · PUBLIC DEMO' : 'MILAD AI TEAM'}</span><h2 id="landingTitle">تیم <em>هوش مصنوعی</em> میلاد</h2><p>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی خواندنی با داده‌های ساختگی' : 'مرکز فرماندهی برای ساخت، تحلیل و مدیریت پروژه‌ها'}</p></div></div><div class="landing-actions"><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد <i class="ph ph-squares-four"></i></a>${window.__PORTAL_PUBLIC_DEMO__?'':`<a class="panel-launch" href="#/independent-panel"><span class="ph ph-sparkle" aria-hidden="true"></span><span>پنل مستقل <small dir="ltr">Google AI Studio</small></span><i class="ph ph-arrow-up-left" aria-hidden="true"></i></a>`}<a class="team-jump" href="#stageWrap">آشنایی با تیم <i class="ph ph-caret-down"></i></a></div></header>
+      <header class="landing-title" aria-labelledby="landingTitle"><div class="landing-title__brand"><img src="${window.__PORTAL_PUBLIC_DEMO__ ? 'assets/public-demo/portal-mark.svg' : 'assets/brand/logo-256.png'}" alt="" width="64" height="64"><div><span class="landing-kicker">${window.__PORTAL_PUBLIC_DEMO__ ? 'PORTAL V7 · PUBLIC DEMO' : 'MILAD AI TEAM'}</span><h2 id="landingTitle">تیم <em>هوش مصنوعی</em> میلاد</h2><p>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی خواندنی با داده‌های ساختگی' : 'مرکز فرماندهی برای ساخت، تحلیل و مدیریت پروژه‌ها'}</p></div></div><div class="landing-actions"><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد <i class="ph ph-squares-four"></i></a>${window.__PORTAL_PUBLIC_DEMO__?'':`<a class="panel-launch" href="http://localhost:3971/" target="_blank" rel="noopener noreferrer"><span class="ph ph-sparkle" aria-hidden="true"></span><span>استودیوی صدا و ویدیوی میلاد</span><i class="ph ph-arrow-up-left" aria-hidden="true"></i></a>`}<a class="team-jump" href="#stageWrap">آشنایی با تیم <i class="ph ph-caret-down"></i></a></div></header>
       </section>
 
       <section class="landing-strip" aria-label="ورود مستقیم به ابزارها">
@@ -953,7 +953,6 @@
       </section>
       <section class="team-overview"><a href="#/dashboard" class="dash-gold"><i class="ph ph-squares-four"></i> ورود به داشبورد</a><div><b>دسترسی یکپارچه به ابزارها</b><small>پروژه‌ها، تسک‌ها و فعالیت‌های اخیر</small></div>${summaryDials()}${activityGraph(visibleTasks())}</section>
       <div class="skyline">${horizon()}</div>
-      ${window.__PORTAL_PUBLIC_DEMO__?'':'<a class="sticker-launch" href="#/independent-panel?view=stickers"><i class="ph ph-note-pencil"></i> استیکرهای روزانه <span>↖</span></a>'}
       <section class="hero" aria-label="صحنهٔ فرماندهی تیم"><div class="stage-wrap" id="stageWrap"><div class="stage" id="stage">${stageHTML()}</div></div></section>
       <section class="home-status" aria-label="وضعیت این محیط"><span><i></i>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی عمومی · فقط دادهٔ ساختگی' : 'فضای خصوصی · دادهٔ این مرورگر'}</span><span><i></i><a href="#/connections">وضعیت اتصال‌ها</a></span><span><i></i>۹ دستهٔ پروژه</span></section>
     </div>`;
@@ -2201,38 +2200,111 @@ function renderRegistry(selectedAgent = '') {
     loadSnapshot(false);
   }
 
-  async function renderIndependentPanel(){
-    const stickers=new URLSearchParams(location.hash.split('?')[1]).get('view')==='stickers';
-    document.body.className='route-v7'+(S.settings.night?' night':'')+(S.settings.motion?'':' reduced');
-    $('#app').innerHTML=`<section class="independent-shell">
-      <header><a class="team-jump" href="#/"><i class="ph ph-house"></i>خانه</a>
-        <div><h2>${stickers?'استیکرهای روزانه':'پنل مستقل'}</h2><small dir="ltr">Google AI Studio</small></div>
-        <span>بدون همگام‌سازی با پورتال</span></header>
-      <div class="panel-stage"><p role="status">بررسی دسترسی…</p></div></section>`;
-    const root=$('.panel-stage');
-    try{
-      const panel=await v7Api('/api/v1/independent-panel');
-      if(!root.isConnected)return;
-      if(panel.status!=='configured'||(stickers&&!panel.stickersPath)){
-        root.innerHTML=`<div class="panel-wait"><i class="ph ph-sparkle"></i><h3>در انتظار نسخهٔ پنل</h3>
-          <p>پس از بررسی خروجی Google AI Studio، ${stickers?'صفحهٔ استیکرها':'صفحهٔ اصلی پنل'} در همین قاب باز می‌شود.</p>
-          <a href="#/" class="btn btn--ghost">بازگشت به خانه</a></div>`;
-        return;
-      }
-      const url=new URL(panel.origin);
-      if(url.origin!==panel.origin||url.hostname===location.hostname)throw Error('invalid_origin');
-      const frame=document.createElement('iframe');
-      frame.title='پنل مستقل Google AI Studio';
-      frame.referrerPolicy='no-referrer';
-      frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-downloads');
-      frame.allow="camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; payment 'none'";
-      const destination=new URL(stickers?panel.stickersPath:'/',url);
-      if(destination.origin!==url.origin)throw Error('invalid_path');
-      frame.src=destination.href;
-      root.replaceChildren(frame);
-    }catch{
-      if(root.isConnected)root.innerHTML='<p role="alert">دسترسی به پنل تأیید نشد. اتصال و ورود به پورتال را بررسی کنید.</p>';
+  function saraWorkspace(root){
+    if(window.__PORTAL_PUBLIC_DEMO__||!root)return;
+    const host=document.createElement('section');
+    root.before(host);host.className='sara-control';
+    host.innerHTML=`<header><h2>سارا · فضای مشترک</h2><button data-refresh class="btn btn--ghost">تازه‌سازی</button></header>
+      <output role="status">در حال دریافت…</output>
+      <div class="sara-stack"><section>
+        <label>پروژه<select id="sharedProject"></select></label>
+        <label>گفتگو<select id="sharedThread"></select></label>
+        <form data-create><input required maxlength="120" placeholder="عنوان گفتگوی تازه" aria-label="عنوان گفتگوی تازه"><button>گفتگوی تازه</button></form>
+        <label>مسیر پیشنهادی<select id="sharedRoute"><option value="local">محلی</option><option value="gemini">Gemini</option><option value="gpt">GPT</option></select></label>
+        <small>این مسیر در تاریخچه ثبت می‌شود. فراخوانی مدل و صدای زنده غیرفعال است.</small>
+        <details><summary>جفت‌سازی و مجوزها</summary><select aria-label="نوع دستگاه" id="sharedDevice"><option value="windows">Windows</option><option value="android">Android</option><option value="command">Command</option></select>
+        <button data-pair>کد یک‌بارمصرف</button><code dir="ltr"></code><div data-devices></div></details>
+      </section><section>
+        <div data-stream></div>
+        <form data-compose><textarea required maxlength="300" aria-label="درخواست" placeholder="پیام یا عنوان تسک"></textarea>
+        <button value="message">ثبت پیام</button><button value="task">ثبت تسک</button><button value="report" formnovalidate>ساخت گزارش</button></form>
+        <div data-results></div></section></div>
+        <details><summary>حافظه و دستورهای پروژه · فقط مالک</summary>
+          <input type="search" placeholder="جست‌وجوی حافظه" aria-label="جست‌وجوی حافظه">
+          <div data-memory></div>
+          <textarea data-import aria-label="متن انتخابی" placeholder="هر مورد در یک خط، بدون اطلاعات ورود"></textarea>
+          <button data-preview>پیش‌نمایش انتقال</button><div data-selection></div>
+          <button data-save>با رضایت من موارد انتخابی ذخیره شوند</button>
+          <small>انتقال به مدل خاموش است.</small></details>`;
+    const q=k=>$(k,host),project=q('#sharedProject'),thread=q('#sharedThread'),notice=q('output');
+    let data,serial=0,busy=false,last;
+    const select=(el,rows,value)=>{el.replaceChildren(...rows.map(r=>new Option(r.title,r.id)));if(rows.some(r=>r.id===value))el.value=value};
+    const mine=rows=>rows.filter(r=>r.projectId===project.value);
+    const current=rows=>mine(rows).filter(r=>r.threadId===thread.value);
+    function renderMessages(){
+      q('[data-stream]').innerHTML=current(data.messages).map(m=>`<article><small>${esc(m.route)} · ${esc(new Date(m.at).toLocaleString('fa-IR'))}</small><p dir="auto">${esc(m.text)}</p>${m.taskId?`<a href="#/tasks?focus=${encodeURIComponent(m.taskId)}">مشاهده تسک</a>`:''}</article>`).join('')||'گفتگو را بسازید یا انتخاب کنید.';
+      q('[data-results]').innerHTML=current(data.jobs).map(j=>`<article>${esc(j.title)} · ${esc(j.status)} ${j.status==='queued'?`<button data-cancel="${esc(j.id)}">لغو</button>`:j.fileId?`<button data-file="${esc(j.fileId)}">دریافت Markdown</button>`:''}</article>`).join('')+
+        '<details><summary>رسیدهای پروژه</summary>'+mine(data.receipts.map(r=>({...r,projectId:r.operation.projectId}))).reverse().map(r=>`<p>${esc(r.status)} · ${esc(r.operationId)}</p>`).join('')+'</details>';
     }
+    function memory(){
+      const needle=q('[type=search]').value.toLowerCase();
+      q('[data-memory]').innerHTML=mine(data.memory).filter(m=>!m.deleted&&m.text.toLowerCase().includes(needle)).map(m=>`<article><p>${esc(m.text)}</p><small>نسخه ${m.revision}</small>
+        <button data-edit="${m.id}">ویرایش</button><button data-forget="${m.id}">حذف</button>
+        ${m.batch?`<button data-undo="${m.batch}">بازگردانی این انتقال</button>`:''}
+        <details><summary>تاریخچه</summary>${m.history.map(h=>'<p>'+esc(h.text)+'</p>').join('')}</details></article>`).join('');
+    }
+    function renderProject(tid){
+      select(thread,mine(data.threads),tid);renderMessages();memory();
+      q('[data-devices]').innerHTML=mine(data.devices).filter(d=>!d.revoked&&d.expires>Date.now()).map(d=>`<p>${esc(d.client)} · ${esc(d.id.slice(-6))}<button data-revoke="${d.id}">ابطال</button></p>`).join('');
+    }
+    async function refresh(tid=thread.value,keep=false){
+      const n=++serial;
+      try{
+        const state=await v7Api('/api/v1/sara',{cache:'no-store'});
+        if(!host.isConnected||serial!==n)return;
+        data=state;select(project,data.projects,project.value);renderProject(tid);
+        if(!keep)notice.textContent=project.value?'متصل به سرویس مادر':'ابتدا یک پوشهٔ پروژه بسازید و صفحه را تازه کنید.';
+        if(current(data.jobs).some(j=>j.status==='queued'))setTimeout(()=>{if(host.isConnected&&!busy)refresh(thread.value,true)},900);
+      }catch{notice.textContent=keep?'ثبت قطعی انجام شد، تازه‌سازی ناموفق بود.':'میزبان در دسترس نیست یا نشست منقضی شده است.'}
+    }
+    async function send(action,fields={}){
+      if(!data||busy||!project.value)return;
+      if(['task','message','report'].includes(action)&&!thread.value){notice.textContent='ابتدا گفتگو را انتخاب کنید.';return}
+      const body=JSON.stringify({action,projectId:project.value,threadId:thread.value,route:q('#sharedRoute').value,...fields});
+      if(body!==last?.body)last={body,key:crypto.randomUUID()};
+      busy=true;project.disabled=thread.disabled=true;
+      try{
+        const r=await v7Api('/api/v1/sara',{method:'POST',headers:{'Idempotency-Key':last.key},body});
+        last=null;
+        if(r.code){
+          q('code').textContent=r.code;
+          setTimeout(()=>{if(q('code').textContent===r.code)q('code').textContent=''},120000);
+          notice.textContent='کد اتصال این پروژه تا دو دقیقه معتبر است.';return;
+        }
+        notice.textContent=r.added!=null?`ذخیره ${fa(r.added)} · تکراری ${fa(r.duplicates)}`:r.receipt?.status==='queued'?'گزارش در صف قرار گرفت.':'ثبت قطعی در سرویس مادر';
+        if(['task','message'].includes(action))q('[data-compose]').reset();
+        if(action==='thread')q('[data-create]').reset();
+        if(action==='import'){q('[data-selection]').replaceChildren();q('[data-import]').value=''}
+        await refresh(r.threadId||thread.value,true);
+        if(action==='task')syncServerTasks();
+      }catch(e){notice.textContent=e.status?'ثبت نشد · '+(e.data?.error||e.status):'رسید نامشخص · متن را تغییر ندهید و دوباره بفرستید.'}
+      finally{busy=false;project.disabled=thread.disabled=false}
+    }
+    q('[data-refresh]').onclick=()=>refresh();
+    q('[data-pair]').onclick=()=>send('pair',{client:q('#sharedDevice').value});
+    project.onchange=()=>{q('code').textContent='';q('[data-selection]').replaceChildren();q('[data-import]').value='';q('[data-compose]').reset();renderProject()};
+    thread.onchange=()=>{q('[data-compose]').reset();renderMessages()};
+    q('[data-create]').onsubmit=e=>{e.preventDefault();send('thread',{text:e.target.elements[0].value})};
+    q('[data-compose]').onsubmit=e=>{e.preventDefault();send(e.submitter.value,{text:e.target.elements[0].value})};
+    q('[type=search]').oninput=memory;
+    q('[data-import]').oninput=()=>q('[data-selection]').replaceChildren();
+    q('[data-preview]').onclick=()=>{
+      q('[data-selection]').innerHTML=q('[data-import]').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>`<label><input type="checkbox" value="${esc(x)}">${esc(x)}</label>`).join('');
+    };
+    q('[data-save]').onclick=()=>send('import',{items:$$('[data-selection] :checked',host).map(x=>x.value),consent:true});
+    host.addEventListener('click',e=>{
+      const d=e.target.dataset;
+      if(d.file){const f=mine(data.files).find(x=>x.id===d.file);if(f)download('report.md',f.body,'text/markdown')}
+      if(d.cancel)send('cancel',{operationId:d.cancel});
+      if(d.revoke&&confirm('مجوز این دستگاه باطل شود؟'))send('revoke',{deviceId:d.revoke});
+      if(d.undo&&confirm('همهٔ موارد این انتقال حذف شوند؟'))send('undo',{batch:d.undo,consent:true});
+      if(d.edit||d.forget){
+        const m=mine(data.memory).find(x=>x.id===(d.edit||d.forget));
+        const value=d.edit?prompt('ویرایش حافظه',m.text):confirm('از حافظه و تاریخچه حذف شود؟');
+        if(value)send(d.edit?'remember':'forget',{memoryId:m.id,revision:m.revision,text:value,consent:true});
+      }
+    });
+    refresh();
   }
   function renderV7Command() {
     const demo=window.__PORTAL_PUBLIC_DEMO__===true;
@@ -2263,7 +2335,7 @@ function renderRegistry(selectedAgent = '') {
       finally{button.disabled=false}
     }
     button.onclick=check;
-    bindQuickForm();syncServerTasks();check();
+    bindQuickForm();syncServerTasks();check();saraWorkspace($(".command-room"));
   }
 
   /* --------------------------------- router -------------------------------- */
@@ -2289,7 +2361,7 @@ function renderRegistry(selectedAgent = '') {
       else if(p){renderRegistry();folders.open(p)}
       else renderHome();
     } else if(key==='independent-panel'&&!window.__PORTAL_PUBLIC_DEMO__){
-      renderIndependentPanel();
+      renderHome();
     } else if(parts[0]==='production'){
       v7Shell('پنل‌های تولید','MILAD AI TEAM','پروژه و مسیر تولید را انتخاب کنید',productionHTML(),'production','');
     } else if (parts[0] === 'dashboard') {
@@ -2301,7 +2373,7 @@ function renderRegistry(selectedAgent = '') {
     } else if (parts[0] === 'registry') {
       ui.spec = ''; renderRegistry(params.get('agent') || '');
     } else if (parts[0] === 'sara') {
-      v7Shell('میز سارا','SARA','گفتگوها، ارجاع‌ها و رونوشت تسک‌ها','<section id="ws"></section>','sara','');folders.gallery('sara',$('#ws'));
+      v7Shell('میز سارا','SARA','گفتگوها، ارجاع‌ها و رونوشت تسک‌ها','<section id="ws"></section>','sara','');folders.gallery('sara',$('#ws'));saraWorkspace($('#ws'));
     } else if (parts[0] === 'projects') {
       ui.spec = ''; renderSara();
     } else if (parts[0] === 'tasks') {

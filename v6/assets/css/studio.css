@@ -1218,3 +1218,15 @@ body .stellar:active:after{opacity:1}
 .toop-sheet:not([hidden]){display:grid;gap:12px}
 .toop-sheet label,.toop-sheet input,.toop-sheet select{display:block;width:100%;min-width:0;font:inherit}
 .toop-sheet output{color:#7ff6cd;overflow-wrap:anywhere}
+.sara-control{background:radial-gradient(ellipse at top right,#13455288,transparent 60%),#071622ee;color:#e1f9ff;border:1px solid #457483;border-radius:24px;padding:clamp(14px,2vw,30px);margin:16px auto;overflow-wrap:anywhere;box-shadow:0 14px 30px #0004,inset 0 1px #fff1}
+.sara-control header,.sara-stack{display:flex;justify-content:space-between;gap:15px;align-items:center}
+.sara-stack{align-items:stretch;margin-block:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.sara-stack section{min-width:0}
+.sara-control :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;min-width:0;font:inherit;color:#eaffff;background:#051320;border:1px solid #457483;padding:10px;border-radius:12px;margin:6px 0}
+.sara-control :is(button,summary){cursor:pointer;font:inherit;color:#9effdc;background:linear-gradient(#163f46,#09222d);padding:8px 14px;border:1px solid #36797b;border-radius:14px;min-height:42px;margin:4px}
+.sara-control output,.sara-control code{display:block;color:#ffe095}
+.sara-control :is([data-stream],[data-memory],[data-results]){max-height:330px;overflow:auto}
+.sara-control article{border-inline-start:3px solid #55deb0;padding:10px;margin-block:10px;background:#00111f77;border-radius:10px}
+.sara-control [data-selection] label{display:block}
+.sara-control textarea{min-height:88px}
+@media(max-width:740px){.sara-stack{grid-template-columns:minmax(0,1fr)}.sara-control header{flex-wrap:wrap}}
