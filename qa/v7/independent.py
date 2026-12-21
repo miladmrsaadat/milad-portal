@@ -167,6 +167,7 @@ with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
         with page.expect_request(lambda req: req.url.endswith('/api/v1/sara') and req.method=='POST') as request:
             page.click('[data-compose] button[value=report]')
         assert 'text' not in request.value.post_data_json
+        page.locator('.sara-control output').filter(has_text='ثبت قطعی انجام شد، تازه‌سازی ناموفق بود.').first.wait_for(timeout=6000)
         page.wait_for_selector('[data-file]',timeout=10000)
         page.unroute('**/api/v1/sara',drop_first_refresh)
         assert report_calls.count('POST')==1 and report_calls.count('GET')>=2

@@ -71,6 +71,29 @@ async function run() {
   fs.chmodSync(dir,0o700);
   for(let n=0;n<30&&!count();n++)await delay(100);
   assert.equal(count(),1,'worker must recover without another request or restart');
+  // Cancel during a retry interval. Other outstanding jobs should still finish
+  // once, even when replayed while the worker is sleeping.
+  const batch=await Promise.all(Array.from({length:4},async()=>{
+    const key=randomUUID();
+    return {key,job:await send('report',{threadId},key)};
+  }));
+  fs.chmodSync(dir,0o500);
+  await delay(700);
+  fs.chmodSync(dir,0o700);
+  await send('cancel',{threadId,operationId:batch[0].job.operationId});
+  for(const {key,job} of batch){
+    assert.equal((await send('report',{threadId},key,200)).operationId,job.operationId);
+  }
+  for(let i=0;i<40&&app.loadDb().db.sara.files.length<5;i++)await delay(100);
+  const recovered=app.loadDb().db;
+  assert.equal(recovered.sara.files.length,5);
+  for(const [index,{job}] of batch.entries()){
+    const expected=index===0?'cancelled':'completed';
+    assert.equal(recovered.sara.messages.find(m=>m.operationId===job.operationId).state,expected);
+    assert.equal(recovered.missions.find(m=>m.id===job.operationId).status,expected);
+    assert.equal(recovered.sara.files.filter(f=>f.operationId===job.operationId).length,index===0?0:1);
+  }
+  console.log('PASS concurrent recovery, cancellation and idempotent replay while queued');
   const third=await send('report',{threadId});
   fs.chmodSync(dir,0o500);
   await delay(800);
@@ -83,7 +106,7 @@ async function run() {
   app.persistDb(stopped);
   await start();
   await delay(600);
-  assert.equal(app.loadDb().db.sara.files.length,2);
+  assert.equal(app.loadDb().db.sara.files.length,5);
   console.log('PASS automatic recovery without restart, no work after shutdown or emergency stop');
   console.log('PASS denied writes on task and report, restart after restoring access, replay, one task and one report file');
 }
