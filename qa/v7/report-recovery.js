@@ -63,6 +63,28 @@ async function run() {
   assert.equal(db.sara.files.length,1);
   assert.equal(db.sara.files[0].operationId,operationId);
   assert.ok(db.sara.files[0].body.includes(task.text));
+  const second=await send('report',{threadId});
+  fs.chmodSync(dir,0o500);
+  await delay(850);
+  const count=()=>app.loadDb().db.sara.files.filter(f=>f.operationId===second.operationId).length;
+  assert.equal(count(),0);
+  fs.chmodSync(dir,0o700);
+  for(let n=0;n<30&&!count();n++)await delay(100);
+  assert.equal(count(),1,'worker must recover without another request or restart');
+  const third=await send('report',{threadId});
+  fs.chmodSync(dir,0o500);
+  await delay(800);
+  await stop();
+  fs.chmodSync(dir,0o700);
+  await delay(1100);
+  const stopped=app.loadDb().db;
+  assert.equal(stopped.missions.find(m=>m.id===third.operationId).status,'queued');
+  stopped.emergencyStop=true;
+  app.persistDb(stopped);
+  await start();
+  await delay(600);
+  assert.equal(app.loadDb().db.sara.files.length,2);
+  console.log('PASS automatic recovery without restart, no work after shutdown or emergency stop');
   console.log('PASS denied writes on task and report, restart after restoring access, replay, one task and one report file');
 }
 run().finally(async ()=>{

@@ -2302,7 +2302,7 @@ function renderRegistry(selectedAgent = '') {
           <button data-save>با رضایت من موارد انتخابی ذخیره شوند</button>
           <small>انتقال به مدل خاموش است.</small></details>`;
     const q=k=>$(k,host),project=q('#sharedProject'),thread=q('#sharedThread'),notice=q('output');
-    let data,serial=0,busy=false,last;
+    let data,serial=0,busy=false,last,reportId,poll,refreshFailures=0;
     const target=new URLSearchParams(location.hash.split('?')[1]||'');
     const select=(el,rows,value)=>{el.replaceChildren(...rows.map(r=>new Option(r.title,r.id)));if(rows.some(r=>r.id===value))el.value=value};
     const mine=rows=>rows.filter(r=>r.projectId===project.value);
@@ -2335,6 +2335,21 @@ function renderRegistry(selectedAgent = '') {
     };
     function renderMessages(){
       q('[data-stream]').innerHTML=current(data.messages).map(m=>`<article><small>${esc(m.route)} · ${esc(new Date(m.at).toLocaleString('fa-IR'))}</small><p dir="auto">${esc(m.text)}</p>${(m.attachments||[]).map(a=>`<a data-capture-download href="/api/v1/studio/file/${esc(a.sha256)}" download="${esc(a.name)}">${esc(a.name)} ↓</a> `).join('')}${m.taskId?`<a href="#/tasks?focus=${encodeURIComponent(m.taskId)}">مشاهده تسک</a>`:''}</article>`).join('')||'گفتگو را بسازید یا انتخاب کنید.';
+      clearTimeout(poll);
+      const jobs=current(data.jobs);
+      const tracking=jobs.find(j=>j.id===reportId);
+      if(tracking){
+        const labels={queued:'گزارش در صف قرار گرفت.',completed:'گزارش آمادهٔ دریافت است.',cancelled:'گزارش لغو شد.',failed:'ساخت گزارش ناموفق بود.'};
+        notice.textContent=labels[tracking.status]||'وضعیت گزارش نامشخص است.';
+        if(tracking.status!=='queued')reportId=null;
+      }
+      if(jobs.some(j=>j.status==='queued')){
+        poll=setTimeout(function check(){
+          if(!host.isConnected)return;
+          if(busy){poll=setTimeout(check,900);return}
+          refresh(thread.value,true);
+        },900);
+      }
       q('[data-results]').innerHTML=current(data.jobs).map(j=>`<article>${esc(j.title)} · ${esc(j.status)} ${j.status==='queued'?`<button data-cancel="${esc(j.id)}">لغو</button>`:j.fileId?`<button data-file="${esc(j.fileId)}">دریافت Markdown</button>`:''}</article>`).join('')+
         '<details><summary>رسیدهای پروژه</summary>'+mine(data.receipts.map(r=>({...r,projectId:r.operation.projectId}))).reverse().map(r=>`<p>${esc(r.status)} · ${esc(r.operationId)}</p>`).join('')+'</details>';
     }
@@ -2360,11 +2375,21 @@ function renderRegistry(selectedAgent = '') {
             select(project,state.projects,match.projectId);tid=match.threadId;
           }else notice.textContent='تسک در پروژهٔ مورد نظر موجود نیست.';
         }
+        refreshFailures=0;
         data=state;select(project,data.projects,project.value);renderProject(tid);
         if(!project.value)q('[data-new-project]').open=true;
-        if(!keep)notice.textContent=project.value?'متصل به سرویس مادر':'برای آغاز، پروژه‌ای ثبت کنید.';
-        if(current(data.jobs).some(j=>j.status==='queued'))setTimeout(()=>{if(host.isConnected&&!busy)refresh(thread.value,true)},900);
-      }catch{notice.textContent=keep?'ثبت قطعی انجام شد، تازه‌سازی ناموفق بود.':'میزبان در دسترس نیست یا نشست منقضی شده است.'}
+        if(!keep&&!reportId)notice.textContent=project.value?'متصل به سرویس مادر':'برای آغاز، پروژه‌ای ثبت کنید.';
+
+      }catch(error){
+        if(!host.isConnected||serial!==n)return;
+        notice.textContent=keep?'ثبت قطعی انجام شد، تازه‌سازی ناموفق بود.':'میزبان در دسترس نیست یا نشست منقضی شده است.';
+        if(reportId&&![401,403].includes(error.status)&&refreshFailures<4){
+          clearTimeout(poll);
+          poll=setTimeout(()=>{
+            if(host.isConnected&&serial===n&&!busy&&reportId)refresh(thread.value,true);
+          },1000*2**refreshFailures++);
+        }
+      }
     }
     async function send(action,fields={},retry=null){
       if(!data||busy||!project.value)return;
@@ -2395,6 +2420,8 @@ function renderRegistry(selectedAgent = '') {
           setTimeout(()=>{if(q('code').textContent===r.code)q('code').textContent=''},120000);
           notice.textContent='کد اتصال این پروژه تا دو دقیقه معتبر است.';return;
         }
+        refreshFailures=0;
+        reportId=action==='report'?r.operationId:r.cancelled;
         notice.textContent=r.added!=null?`ذخیره ${fa(r.added)} · تکراری ${fa(r.duplicates)}`:r.receipt?.status==='queued'?'گزارش در صف قرار گرفت.':'ثبت قطعی در سرویس مادر';
         if(['task','message'].includes(action)&&q('[data-compose] textarea').value===JSON.parse(body).text)q('[data-compose]').reset();
         if(action==='thread')q('[data-create]').reset();
@@ -2432,10 +2459,10 @@ function renderRegistry(selectedAgent = '') {
     };
     q('[data-refresh]').onclick=()=>refresh();
     q('[data-pair]').onclick=()=>send('pair',{client:q('#sharedDevice').value});
-    project.onchange=()=>{q('code').textContent='';clearSelection();q('[data-import]').value='';q('[data-portable]').value='';q('[data-compose]').reset();renderProject()};
-    thread.onchange=()=>{q('[data-compose]').reset();renderMessages()};
+    project.onchange=()=>{serial++;reportId=null;notice.textContent='';q('code').textContent='';clearSelection();q('[data-import]').value='';q('[data-portable]').value='';q('[data-compose]').reset();renderProject()};
+    thread.onchange=()=>{serial++;reportId=null;notice.textContent='';q('[data-compose]').reset();renderMessages()};
     q('[data-create]').onsubmit=e=>{e.preventDefault();send('thread',{text:e.target.elements[0].value})};
-    q('[data-compose]').onsubmit=e=>{e.preventDefault();send(e.submitter.value,{text:e.target.elements[0].value})};
+    q('[data-compose]').onsubmit=e=>{e.preventDefault();const action=e.submitter?.value||'message';send(action,action==='report'?{}:{text:e.target.elements[0].value})};
     q('[type=search]').oninput=memory;
     let candidates=[],previewId=0;
     function clearSelection(){

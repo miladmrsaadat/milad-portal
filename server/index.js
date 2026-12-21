@@ -49,8 +49,14 @@ function atomicWrite(file, text) {
   fs.mkdirSync(RUNTIME, { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
   const fd = fs.openSync(tmp, 'w', 0o600);
-  try { fs.writeFileSync(fd, text, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  fs.renameSync(tmp, file);
+  try {
+    try { fs.writeFileSync(fd, text, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    // Never leave a private partial registry behind after an interrupted write.
+    try { fs.unlinkSync(tmp); } catch {}
+    throw err;
+  }
 }
 function envelope(db) { return { schema: SCHEMA, checksum: sha(db), payload: db }; }
 function validEnvelope(value) { return value && value.schema === SCHEMA && value.payload && value.checksum === sha(value.payload) && value.payload.schema === SCHEMA; }
@@ -842,7 +848,7 @@ function start() {
       server.once('close',()=>clearInterval(timer));
     });
   }
-  if(!PUBLIC_DEMO_MODE)server.once('listening',sara.wake);
+  if(!PUBLIC_DEMO_MODE)sara.attach(server);
   if(process.env.MILAD_MANAGED==='1'&&require.main===module){
     process.stdin.on('data',b=>{if(b.toString().trim()==='stop')server.close(()=>process.exit(0))});
     process.stdin.on('end',()=>server.close(()=>process.exit(0)));

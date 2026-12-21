@@ -20,8 +20,12 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
     const message=s.messages.find(m=>m.operationId===job.id);
     if(message)message.state=job.status;
   }
+  const hosts=new Set();
+  let timer, retryMs=0;
+  function active(){return [...hosts].some(host=>host.listening)}
   function complete(){
     return withWriteLock(()=>{
+      if(!active())return;
       const {db}=loadDb();
       if(db.emergencyStop||!db.sara)return;
       for(const job of db.missions.filter(m=>m.type==='sara.report'&&m.status==='queued')){
@@ -42,7 +46,29 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
       }
     });
   }
-  const wake=()=>setTimeout(()=>complete().catch(()=>console.warn('Report queue unavailable')),300).unref();
+  // Keep one timer for the durable queue. Always reload after a failed write.
+  function wake(){
+    if(timer||!active())return;
+    timer=setTimeout(async()=>{
+      timer=null;
+      try{
+        await complete();
+        retryMs=0;
+      }catch{
+        if(!active())return;
+        retryMs=Math.min(30000,retryMs?retryMs*2:1000);
+        console.warn('Report queue unavailable. Retrying in '+retryMs+'ms');
+        wake();
+      }
+    },retryMs||300).unref();
+  }
+  function attach(server){
+    server.once('listening',()=>{hosts.add(server);wake()});
+    server.once('close',()=>{
+      hosts.delete(server);
+      if(!hosts.size){clearTimeout(timer);timer=null;retryMs=0}
+    });
+  }
   async function route(req,res,user){
     const get=req.method==='GET';
     if(!get&&req.method!=='POST')fail('method',405);
@@ -188,5 +214,5 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
       return json(res,201,result);
     });
   }
-  return {route,wake};
+  return {route,attach};
 };

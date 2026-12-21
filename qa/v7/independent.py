@@ -154,10 +154,25 @@ with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
         page.goto(portal+'#/command')
         page.wait_for_selector('.command-room')
         page.wait_for_selector('[data-stream] a')
-        page.click('[data-compose] button[value=report]')
-        page.wait_for_timeout(900)
-        page.click('.sara-control [data-refresh]')
-        page.wait_for_selector('[data-file]')
+        draft='یادداشت خصوصی ارسال نشده'
+        page.fill('[data-compose] textarea',draft)
+        report_calls=[]
+        def drop_first_refresh(route):
+            report_calls.append(route.request.method)
+            if route.request.method=='GET' and report_calls.count('GET')==1:
+                route.abort()
+            else:
+                route.continue_()
+        page.route('**/api/v1/sara',drop_first_refresh)
+        with page.expect_request(lambda req: req.url.endswith('/api/v1/sara') and req.method=='POST') as request:
+            page.click('[data-compose] button[value=report]')
+        assert 'text' not in request.value.post_data_json
+        page.wait_for_selector('[data-file]',timeout=10000)
+        page.unroute('**/api/v1/sara',drop_first_refresh)
+        assert report_calls.count('POST')==1 and report_calls.count('GET')>=2
+        assert page.input_value('[data-compose] textarea')==draft
+        assert 'آماده' in page.locator('.sara-control output').first.inner_text()
+        print('PASS report excludes and preserves drafts, automatically displays completion')
         with page.expect_download() as download:page.click('[data-file]')
         assert 'تهیه فهرست' in download.value.path().read_text()
         page.screenshot(path=out/'shared-command.png')
