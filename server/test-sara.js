@@ -51,6 +51,7 @@ async function test(){
  await call(owner,{...memory,consent:false},403);
  await call(phone,memory,403);
  const batch=await call(owner,memory,201);assert.equal(batch.duplicates,1);
+ await call(owner,{...input,projectId:'beta',action:'undo',consent:true,batch:batch.operationId},409);
  await call(owner,{...input,action:'undo',consent:true,batch:batch.operationId},201);
  assert.equal((await call(owner,memory,201)).added,0);
  await call(owner,{action:'revoke',deviceId:devices[0].deviceId});

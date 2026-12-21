@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const exec=require('node:util').promisify(require('node:child_process').execFile);
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const media=require('./film-source');
-function timeline(data,previous,sources=[]){
+function timeline(data,previous,sources=[],cues=null){
   if(!Array.isArray(data)||data.length<1||data.length>12)throw Error('invalid_scenes');
   let duration=0;
   const ids=new Set();
@@ -18,11 +18,20 @@ function timeline(data,previous,sources=[]){
   });
   if(duration>90)throw Error('duration_limit');
   for(const old of previous?.scenes||[])if(old.locked&&JSON.stringify(old)!==JSON.stringify(scenes.find(x=>x.id===old.id)))throw Error('locked_scene');
-  return {scenes,duration};
+  if(cues==null)return {scenes,duration};
+  if(!Array.isArray(cues)||!cues.length||cues.length>100)throw Error('invalid_subtitles');
+  let last=0;
+  const track=cues.map(({start,end,caption})=>{
+    if(!Number.isFinite(start)||!Number.isFinite(end)||start<last||end<=start||end>duration+1e-6||
+      typeof caption!=='string'||!caption.trim()||caption.length>160||/[\r\n\x00]/.test(caption))throw Error('invalid_subtitles');
+    last=end;
+    return {start,end,caption};
+  });
+  return {scenes,duration,cues:track};
 }
 function subtitles(t,vtt=false){
   const stamp=sec=>new Date(Math.round(sec*1000)).toISOString().slice(11,23).replace('.',vtt?'.':',');
-  return (vtt?'WEBVTT\n\n':'')+t.scenes.filter(s=>s.caption).map((s,i)=>[i+1,stamp(s.start)+' --> '+stamp(s.end),s.caption.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')].join('\n')).join('\n\n')+'\n';
+  return (vtt?'WEBVTT\n\n':'')+(t.cues||t.scenes).filter(s=>s.caption).map((s,i)=>[i+1,stamp(s.start)+' --> '+stamp(s.end),s.caption.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')].join('\n')).join('\n\n')+'\n';
 }
 function soundtrack(input,db,duration){
   if(!input)return null;
@@ -56,7 +65,7 @@ async function render(t,root,preview,signal){
         filters.push(`drawbox=color=black@0.33:t=fill:${enabled}`);
       }else filters.push(`drawbox=color=0x${s.color.slice(1)}:t=fill:${enabled}`);
       filters.push(`drawbox=x=iw/8:y=ih*0.56:w=iw*0.75:h=4:color=0x50FBD0:t=fill:${enabled}`);
-      for(const [k,value,y,limit] of [['title',s.title,.42,22],['caption',s.caption,.70,34]]){
+      for(const [k,value,y,limit] of [['title',s.title,.42,22],['caption',t.cues?'':s.caption,.70,34]]){
         if(!value)continue;
         const file=k+i+'.txt',lines=[''];
         for(const word of value.split(' ')){
@@ -67,6 +76,12 @@ async function render(t,root,preview,signal){
         fs.writeFileSync(path.join(cwd,file),lines.join('\n'));
         filters.push(`drawtext=fontfile=font.ttf:textfile=${file}:expansion=none:text_shaping=1:fontsize=${Math.round(w/(k==='title'?21:35))}:fontcolor=white:shadowx=2:shadowy=2:shadowcolor=black:line_spacing=8:x=(w-text_w)/2:y=h*${y}-text_h/2+12*exp(-5*(t-${s.start})):${enabled}`);
       }
+    }
+    for(const [i,cue] of (t.cues||[]).entries()){
+      if(cue.start>=duration)break;
+      const file='cue'+i+'.txt';
+      fs.writeFileSync(path.join(cwd,file),Array.from(cue.caption).reduce((str,ch,j)=>str+(j&&j%32===0?'\n':'')+ch,''));
+      filters.push(`drawtext=fontfile=font.ttf:textfile=${file}:expansion=none:text_shaping=1:fontsize=${Math.round(w/35)}:fontcolor=white:shadowx=2:shadowy=2:shadowcolor=black:line_spacing=8:x=(w-text_w)/2:y=h*.72-text_h/2:enable='gte(t,${cue.start})*lt(t,${cue.end})'`);
     }
     const input=[],audio=['-an'];
     if(t.soundtrack){

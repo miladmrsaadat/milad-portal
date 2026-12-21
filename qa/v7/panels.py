@@ -77,11 +77,14 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
                 p.fill('.scene-form [name=title]','قاب آغاز')
                 p.locator('.edit-strip button').first.tap()
                 assert p.locator('.scene-form [name=caption]').evaluate('e=>e===document.activeElement')
-                for ext,cue,expected in [('srt','1\n00:00:00,000 --> 00:00:07,000\nسلام','سلام'),('vtt','WEBVTT\n\n00:00.000 --> 00:07.000\nآغاز','آغاز'),('srt','1\n00:00:00,000 --> 00:00:06,000\nرد','آغاز')]:
+                for ext,cue,expected in [('srt','1\n00:00:00,000 --> 00:00:07,000\nسلام','سلام'),('vtt','WEBVTT\n\n00:00.000 --> 00:07.000\nآغاز','آغاز'),('srt','1\n00:00:00,000 --> 00:00:08,000\nرد','آغاز')]:
                     p.set_input_files('.cue-file input',dict(name='test.'+ext,mimeType='text/plain',buffer=cue.encode()))
                     p.wait_for_function("!document.querySelector('.cue-file input').disabled")
                     assert p.input_value('.scene-form [name=caption]')==expected
                 assert 'تغییری' in p.inner_text('.cue-file output')
+                p.set_input_files('.cue-file input',dict(name='free.vtt',mimeType='text/plain',buffer='WEBVTT\n\n00:00.500 --> 00:02.450\nآزاد'.encode()))
+                p.wait_for_selector('.free-cues input')
+                assert p.input_value('.free-cues input')=='0.5'
                 shoot('film-work','.film-editor')
             p.keyboard.press('Escape')
         assert not errors,errors

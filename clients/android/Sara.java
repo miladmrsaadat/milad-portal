@@ -115,6 +115,9 @@ public class Sara extends Activity {
     view.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,titles));
     if(titles.length>0)view.setSelection(titles.length-1);
   }
+  String threadId(){
+    try{return selected("threads",threads).getString("id");}catch(Exception e){return "";}
+  }
   void send(String action){
     boolean pair=action.equals("exchange"),read=action.equals("read"),retry=action.equals("retry");
     if(!read&&!retry&&prefs.contains("pending")){status.setText("ابتدا مورد قبلی صف را بررسی کنید");return;}
@@ -125,6 +128,7 @@ public class Sara extends Activity {
       x.put("action",action);
       if(pair)x.put("code",code.getText().toString().trim());
       else if(!read&&!retry){
+        if(!prefs.contains("token"))throw new Exception();
         String value=text.getText().toString().trim();
         if(!action.equals("report")&&(value.isEmpty()||value.length()>(action.equals("thread")?120:300)))throw new Exception();
         x.put("projectId",prefs.getString("project","")).put("route","local").put("text",value);
@@ -132,6 +136,7 @@ public class Sara extends Activity {
         if(action.equals("edit")){JSONObject task=selected("tasks",tasks);x.put("taskId",task.getString("id")).put("revision",task.getLong("revision"));}
       }
     }catch(Exception e){status.setText("انتخاب پروژه، گفتگو و متن را بررسی کنید");return;}
+    final String chosen=action.equals("thread")?"":threadId();
     busy=true;status.setText("در حال ارتباط…");text.setEnabled(false);
     new Thread(()->{
       String receipt="";
@@ -150,8 +155,11 @@ public class Sara extends Activity {
         JSONObject fresh=request(address,null,null,false);
         String ack=receipt;
         runOnUiThread(()->{
-          snapshot=fresh;host.setEnabled(false);code.setText("");if(!read&&!retry)text.setText("");
-          try{populate(threads,"threads");populate(tasks,"tasks");showHistory();status.setText("متصل · "+fresh.getJSONArray("projects").getJSONObject(0).getString("title")+" "+ack);}
+          snapshot=fresh;host.setEnabled(false);code.setText("");if(!read&&!retry&&!pair)text.setText("");
+          try{populate(threads,"threads");populate(tasks,"tasks");
+          JSONArray list=fresh.getJSONArray("threads");
+          for(int i=0;i<list.length();i++)if(chosen.equals(list.getJSONObject(i).getString("id")))threads.setSelection(i);
+          showHistory();status.setText("متصل · "+fresh.getJSONArray("projects").getJSONObject(0).getString("title")+" "+ack);}
           catch(Exception e){status.setText("پاسخ ناسازگار");}
         });
       }catch(Exception e){

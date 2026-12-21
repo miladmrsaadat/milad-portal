@@ -79,7 +79,7 @@ function createStudio({runtime,loadDb,persistDb,withWriteLock,readJsonBody,requi
     });
   }
   function snapshot(db){
-    const commandDevices=(db.devices||[]).filter(d=>d.client==='command'&&!d.revoked&&d.expires>Date.now()).length;
+    const commandDevices=[...(db.devices||[]),...(db.sara?.devices||[])].filter(d=>d.client==='command'&&!d.revoked&&d.expires>Date.now()).length;
     return {commandDevices,stages:delivery.stages,revision:db.revision,projects:db.projects,entries:db.studioEntries||[],tasks:db.tasks,
       audio:db.audioAssets,stopped:db.emergencyStop,panels,agents,
       providers:Object.fromEntries(Object.keys(routes).map(k=>[k,config(k)]))};
@@ -290,7 +290,7 @@ function createStudio({runtime,loadDb,persistDb,withWriteLock,readJsonBody,requi
           if((prev?.hash??null)!==input.hash)fail('stale_timeline',409);
           if(input.action==='timeline'){
             let timeline;
-            try{timeline=film.timeline(input.scenes,prev?.timeline,log)}catch(e){fail(e.message)}
+            try{timeline=film.timeline(input.scenes,prev?.timeline,log,input.cues)}catch(e){fail(e.message)}
             if(input.soundtrack){
               try{timeline.soundtrack=film.soundtrack(input.soundtrack,db,timeline.duration)}catch{fail('invalid_soundtrack')}
               const track=timeline.soundtrack;

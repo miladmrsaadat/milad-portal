@@ -129,7 +129,8 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
           ownerOnly(user);
           if(x.consent!==true)fail('consent_required',403);
           if(x.action==='undo'){
-            const batch=s.memory.filter(m=>m.batch===x.batch&&!m.deleted);
+            if(!x.batch)fail('invalid_batch');
+            const batch=s.memory.filter(m=>m.projectId===p.id&&m.batch===x.batch&&!m.deleted);
             if(!batch.length||batch.some(m=>m.revision!==1))fail('stale_batch',409);
             for(const m of batch)Object.assign(m,{text:'',history:[],deleted:true,at,revision:2});
             result.removed=batch.length;break;
@@ -138,7 +139,7 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
             const m=check(lookup(s.memory,x.memoryId));revise(m);
             if(m.deleted)fail('deleted',409);
             if(x.action==='forget')Object.assign(m,{text:'',history:[],deleted:true});
-            else{m.history.push({text:m.text,revision:m.revision,at:m.at});m.text=text(x.text)}
+            else{m.history.push({text:m.text,revision:m.revision,at:m.at});m.text=text(x.text);m.digest=sha(m.text.normalize('NFC'))}
             m.at=at;m.revision++;break;
           }
           const list=x.action==='import'?x.items:[x.text];

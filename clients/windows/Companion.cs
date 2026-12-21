@@ -83,7 +83,7 @@ public sealed class SharedWindow:Window {
         Add("توپ · ثبت تسک",()=>Send("task"));Add("ویرایش عنوان تسک انتخابی",()=>Send("edit"));
         Add("تهیه گزارش",()=>Send("report"));Add("تلاش دوباره برای مورد در صف",Retry);
         Add("حذف از صف محلی",()=>{if(MessageBox.Show("ممکن است درخواست قبلاً ثبت شده باشد. حذف از صف؟","سارا",MessageBoxButton.YesNo)==MessageBoxResult.Yes)File.Delete(Pending);return Task.CompletedTask;});
-        Add("قطع نشست محلی",()=>{File.Delete(Session);token=project="";snapshot=null;threads.Items.Clear();tasks.Items.Clear();history.Text=input.Text="";status.Text="برای ابطال کامل از پورتال استفاده کنید.";return Task.CompletedTask;});
+        Add("قطع نشست محلی",()=>{if(File.Exists(Pending))throw new InvalidOperationException("ابتدا مورد صف را بررسی کنید.");File.Delete(Session);token=project="";snapshot=null;threads.Items.Clear();tasks.Items.Clear();history.Text=input.Text="";status.Text="برای ابطال کامل از پورتال استفاده کنید.";return Task.CompletedTask;});
         tray.DoubleClick+=(_,_)=>Restore();
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("نمایش",null,(_,_)=>Restore());
@@ -115,7 +115,7 @@ public sealed class SharedWindow:Window {
         return JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
     }
     async Task Pair(){
-        if(File.Exists(Pending))throw new InvalidOperationException("ابتدا صف قبلی را تعیین تکلیف کنید.");
+        if(token!=""||File.Exists(Pending))throw new InvalidOperationException("ابتدا صف و نشست قبلی را بررسی کنید.");
         var data=await Request(JsonSerializer.Serialize(new{action="exchange",code=code.Password.Trim()}),null,true);
         code.Clear();var cipher=DpapiProtector.ProtectString(data.ToJsonString());File.WriteAllText(Session,cipher);Open(cipher);await Refresh();
     }
@@ -128,8 +128,9 @@ public sealed class SharedWindow:Window {
         var jobs=snapshot["jobs"]!.AsArray().Where(j=>j!["threadId"]!.ToString()==tid).TakeLast(3);
         history.Text=string.Join("\n",lines.Concat(jobs.Select(j=>j!["status"]+" · "+snapshot["files"]!.AsArray().FirstOrDefault(f=>f!["operationId"]!.ToString()==j["id"]!.ToString())?["body"])));
     }
-    async Task Refresh(){
-        var tid=Selected;snapshot=await Request();
+    Task Refresh()=>Refresh(null);
+    async Task Refresh(string? newThread){
+        var tid=newThread??Selected;snapshot=await Request();
         foreach(var pair in new[]{(threads,"threads"),(tasks,"tasks")}){
             pair.Item1.Items.Clear();
             foreach(var x in snapshot[pair.Item2]!.AsArray()){
@@ -155,10 +156,13 @@ public sealed class SharedWindow:Window {
         if(!File.Exists(Pending))return;
         var item=JsonSerializer.Deserialize<string[]>(DpapiProtector.UnprotectString(File.ReadAllText(Pending)))!;
         if(item[2]!=project)throw new InvalidOperationException("پروژه متفاوت است");
-        var response=await Request(item[1],item[0]);
+        JsonNode response;
+        try{response=await Request(item[1],item[0]);}
+        catch(HttpRequestException){throw new InvalidOperationException("رسید نامشخص · درخواست در صف است");}
+        catch(TaskCanceledException){throw new InvalidOperationException("مهلت گذشت · همان مورد صف را دوباره بفرستید");}
         var receipt=response["receipt"]!["id"]!.ToString();
         File.Delete(Pending);input.Text="";
-        try{await Refresh();status.Text="رسید · "+receipt;}
+        try{await Refresh(response["threadId"]?.ToString());status.Text="رسید · "+receipt;}
         catch{status.Text="ثبت قطعی، تازه‌سازی ناموفق · "+receipt;}
     }
 }

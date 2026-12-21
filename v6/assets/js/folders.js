@@ -466,13 +466,14 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       <form class="toop-sheet" hidden>
         <header>توپ · ${esc(p.title)} ${button('fold','جمع کردن')} ${button('dismiss','پنهان کردن')}</header>
         <label>عنوان<input class="input" name="title" maxlength="180" required></label>
-        <label>لینک<input class="input" name="link" dir="ltr" type="url" pattern="https?://.+" maxlength="1000"></label>
+        <details><summary>جزئیات، پیوست و زمان‌بندی</summary><label>لینک<input class="input" name="link" dir="ltr" type="url" pattern="https?://.+" maxlength="1000"></label>
         <label>یادداشت<textarea class="input" name="memo" rows="2" maxlength="900"></textarea></label>
-        <label>موعد<input class="input" type="date" name="due"></label>
+        <label>موعد<input class="input" type="date" name="due"></label><small data-shamsi></small>
         <label>دسته<input class="input" name="category" maxlength="80" required value="general"></label>
         <label>اولویت<select name="priority" class="select">${options([['normal','عادی'],['low','کم'],['high','مهم'],['urgent','خیلی مهم']])}</select></label>
         <label>مسئول<select name="agent" class="select">${options([['','بدون مسئول'],['sara','سارا'],['gpt','GPT'],['gemini','Gemini']])}</select></label>
-        <label>تصویر یا فایل · مجموع تا ۱ مگابایت<input type="file" name="files" multiple></label>
+        <label>سقف پیوست‌ها به کیلوبایت<input class="input" type="number" min="1" max="1024" name="budget" value="1024" required></label>
+        <label>تصویر یا فایل<input type="file" name="files" multiple></label></details>
         <button class="btn btn--solid">ثبت روی همین مرورگر</button>
         <output role="status"></output>
         <section>${button('zip','خروجی ZIP')} ${button('send','ثبت در تسک‌ها')} ${navigator.share?button('share','اشتراک‌گذاری'):''}</section>
@@ -481,6 +482,11 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     host.insertAdjacentHTML('afterbegin',button('orb','نمایش توپ'));
     const ball=$('.toop-ball',dialog),sheet=$('.toop-sheet',dialog),msg=$('output',sheet);
     const act=k=>$('[data-action='+k+']',sheet);
+    const date=sheet.elements.due,limit=sheet.elements.budget;
+    limit.value=localStorage.getItem('toopKiB')||'1024';
+    limit.onchange=()=>{if(limit.checkValidity())localStorage.setItem('toopKiB',limit.value)};
+    date.oninput=()=>{$('[data-shamsi]',sheet).textContent=date.valueAsDate?
+      date.valueAsDate.toLocaleDateString('fa-IR-u-ca-persian',{dateStyle:'full',timeZone:'UTC'}):''};
     function summary(){
       const items=read();
       msg.textContent=fa(items.length)+' در صف · '+items.map(t=>t.title).join(' · ');
@@ -525,7 +531,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
         let size=0;
         for(const file of files){
           size+=file.size;
-          if(size>1048576||/[\x00-\x1f/:\\]/.test(file.name)||file.name.length>255)throw Error('اندازه یا نام پیوست معتبر نیست.');
+          if(size>Number(limit.value)*1024||/[\x00-\x1f/:\\]/.test(file.name)||file.name.length>255)throw Error('اندازه یا نام پیوست معتبر نیست.');
           const bytes=new Uint8Array(await file.arrayBuffer());
           let bin='';
           for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
@@ -533,9 +539,9 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
         }
         const items=read();
         for(const row of items)for(const a of row.attachments)size+=a.size;
-        if(size>1048576||items.length>=50)throw Error('ابتدا صف را به تسک‌ها منتقل کنید.');
+        if(size>Number(limit.value)*1024||items.length>=50)throw Error('ابتدا صف را به تسک‌ها منتقل کنید.');
         localStorage.setItem(key,JSON.stringify([...items,item]));
-        sheet.reset();summary();
+        sheet.reset();limit.value=localStorage.getItem('toopKiB')||'1024';date.oninput();summary();
       }catch(err){msg.textContent='ذخیره نشد · '+err.message}
       finally{delete sheet.dataset.busy}
     };
@@ -546,14 +552,15 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     };
     act('send').onclick=async()=>{
       const work=batch();
-      act('send').disabled=true;
+      act('send').disabled=true;let confirmed=false;
       try{
         await refresh();
         await commit(p,'captureBatch',{batch:work});
+        confirmed=true;
         const sent=new Set(work.items.map(t=>t.id));
         localStorage.setItem(key,JSON.stringify(read().filter(t=>!sent.has(t.id))));
         await sync();summary();msg.textContent+=' · ثبت تأیید شد';
-      }catch{summary();msg.textContent+=' · دریافت تأیید نشد. دوباره تلاش کنید.'}
+      }catch{summary();msg.textContent+=confirmed?' · ثبت قطعی، تازه‌سازی ناموفق':' · رسید نامشخص، دریافت تأیید نشد. دوباره تلاش کنید.'}
     };
   }
   function adapters(p,host){
@@ -701,8 +708,8 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
         <button class="btn btn--solid">ذخیره و استخراج قاب‌ها</button><small role="status"></small>
       </form><div class="rush-list"></div></details>
       <div class="edit-strip" aria-label="خط زمان فیلم"></div>
-      <label class="cue-file">ورود زیرنویس SRT یا VTT · زمان هر متن باید با یک صحنه منطبق باشد
-      <input type="file" accept=".srt,.vtt"><output role="status"></output></label>
+      <label class="cue-file">ورود زیرنویس SRT یا VTT · زمان آزاد در محدودهٔ فیلم، بدون هم‌پوشانی
+      <input type="file" accept=".srt,.vtt"><output role="status"></output></label><section class="free-cues"></section>
       <form class="scene-form"><div></div>
       <section class="film-track"><label>موسیقی انتخاب‌شده در مسترینگ<select class="select" name="soundtrack"><option value="">بدون صدا</option>${options(music.map(a=>[a.id,db.projects.find(x=>x.id===a.projectId).title+' · '+a.filename]))}</select></label>
       <label>شروع صدا به ثانیه<input type="number" step=".1" min="0" name="offset" value="${selected?.offset??0}" class="input"></label>
@@ -790,6 +797,16 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       });
     }
     const picker=$('.cue-file input',host),notice=$('.cue-file output',host);
+    const cueBox=$('.free-cues',host);
+    function writeTrack(track){
+      cueBox.innerHTML=track?.length?'<p>زیرنویس مستقل جایگزین متن صحنه‌ها در خروجی خواهد شد.</p>'+track.map(c=>`<div>
+        <input class="input" type="number" aria-label="شروع به ثانیه" step=".001" value="${c.start}">
+        <input class="input" type="number" aria-label="پایان به ثانیه" step=".001" value="${c.end}">
+        <input class="input" aria-label="متن مستقل" maxlength="160" dir="auto" value="${esc(c.caption)}"></div>`).join('')+button('clearTrack','استفاده از متن صحنه‌ها'):'';
+      if(act('clearTrack'))act('clearTrack').onclick=()=>{writeTrack([]);dirty()};
+    }
+    writeTrack(version?.timeline.cues);
+    cueBox.oninput=dirty;
     picker.onchange=async()=>{
       const file=picker.files[0];if(!file)return;
       picker.disabled=true;
@@ -803,7 +820,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
           if(!m)throw Error('زمان نامعتبر است.');
           return (+(m[1]||0)*3600 + +m[2]*60 + +m[3])*1000 + +m[4];
         };
-        const updates=new Map(),timeline=cuts();
+        const updates=new Map(),timeline=cuts(),track=[];
         for(const block of blocks){
           const lines=block.trim().split('\n');
           if(!lines[0].includes('-->'))lines.shift();
@@ -812,12 +829,16 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
           const from=stamp(times[0]),to=stamp(times[1]);
           const cut=timeline.find(x=>x.start===from&&x.end===to);
           const text=lines.join(' ').trim().replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&');
-          if(!cut||updates.has(cut)||!text||text.length>160||/[\0\ufffd]/.test(text))throw Error('زمان، تکرار یا طول متن را بررسی کنید.');
+          if(track.length>=100||from<(track.at(-1)?.end||0)*1000-.0001||to<=from||to>(timeline.at(-1)?.end||0)||!text||text.length>160||/[\0\ufffd]/.test(text))throw Error('زمان، تکرار یا طول متن را بررسی کنید.');
+          track.push({start:from/1000,end:to/1000,caption:text});
+          if(!cut)continue;
           if(cut.row.disabled&&text!==cut.row.elements.caption.value)throw Error('صحنه قفل است.');
           updates.set(cut,text);
         }
-        for(const [cut,text] of updates)cut.row.elements.caption.value=text;
-        dirty();notice.textContent=fa(updates.size)+' متن وارد شد. برای ذخیره تایم‌لاین را ثبت کنید.';
+        const separate=track.length!==updates.size||track.length!==timeline.length;
+        writeTrack(separate?track:[]);
+        if(!separate)for(const [cut,text] of updates)cut.row.elements.caption.value=text;
+        dirty();notice.textContent=fa(track.length)+' متن وارد شد. برای ذخیره تایم‌لاین را ثبت کنید.';
       }catch(err){notice.textContent='تغییری اعمال نشد. '+err.message}
       finally{picker.value='';picker.disabled=false}
     };
@@ -831,7 +852,8 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       if(f.soundtrack.value&&(!asset||!f.useRights.checked))throw Error('انتخاب نسخه و تأیید مجوز صدا لازم است.');
       const soundtrack=asset?{assetId:asset.id,projectId:asset.projectId,hash:asset.sourceSha256,offset:+f.offset.value,volume:+f.volume.value/100,rights:true}:null;
       if(asset&&soundtrack.offset+scenes.reduce((n,s)=>n+s.seconds,0)>asset.durationSec)throw Error('صدای انتخاب‌شده برای طول فیلم کافی نیست.');
-      await commit(p,'timeline',{hash:version?.hash??null,scenes,soundtrack});filmEditor(p,host);
+      const cues=all('div',cueBox).map(row=>({start:row.children[0].valueAsNumber,end:row.children[1].valueAsNumber,caption:row.children[2].value}));
+      await commit(p,'timeline',{hash:version?.hash??null,scenes,soundtrack,cues:cues.length?cues:null});filmEditor(p,host);
     });
     if(!version)return;
     for(const k of ['srt','vtt','json'])act(k).onclick=()=>download('timeline.'+k,k==='json'?JSON.stringify(version.timeline,null,2):version[k],'text/plain;charset=utf-8');

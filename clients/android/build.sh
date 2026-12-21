@@ -2,6 +2,7 @@
 set -eu
 umask 077
 out=$(mktemp -d)
+trap 'rm -f "$out/test.p12"' EXIT
 tools=$BUILD_TOOLS
 jar=$ANDROID_JAR
 java -jar "$ECJ" -proc:none -1.8 -bootclasspath "$jar:$tools/core-lambda-stubs.jar" -d "$out/classes" clients/android/*.java

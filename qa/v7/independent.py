@@ -1,85 +1,138 @@
-"""Fixture for the outer shell and browser boundary only, never the owner's export."""
-import json, os, shutil, socket, subprocess, tempfile, time, urllib.request, threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+"""Exercise both packaged local origins. Uses a new temporary private portal."""
+import json,os,secrets,shutil,subprocess,tempfile,time,urllib.request,uuid
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 from common import output_dir
-
-class Fixture(BaseHTTPRequestHandler):
-    def do_GET(self):
-        seen.append(dict(self.headers))
-        self.send_response(200)
-        self.send_header('Content-Type','text/html')
-        self.end_headers()
-        self.wfile.write(b'<h1>Independent test</h1><script>try{localStorage.setItem("partition","panel")}catch(e){document.body.dataset.blocked=e.name}</script>')
-
-seen=[]
 out=output_dir()
-with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as fixture:
-    threading.Thread(target=fixture.serve_forever,daemon=True).start()
-    origin='http://127.0.0.1:'+str(fixture.server_port)
-    sibling='http://panel.milad.test:'+str(fixture.server_port)
-    browser=pw.chromium.launch(executable_path=shutil.which('chromium'),args=[
-        '--no-proxy-server','--host-resolver-rules=MAP *.milad.test 127.0.0.1'])
-    for target in ['', 'https://drive.google.com',origin+'/unreviewed',origin,sibling]:
-        seen.clear()
-        with socket.socket() as sock:
-            sock.bind(('127.0.0.1',0))
-            port=sock.getsockname()[1]
-        base=('http://portal.milad.test:' if target==sibling else 'http://localhost:')+str(port)
-        env={k:v for k,v in os.environ.items() if not k.startswith('MILAD_')}
-        env.update(HOST='127.0.0.1',PORT=str(port),NODE_ENV='development',MILAD_V7_MODE='synthetic',
-            MILAD_RUNTIME_DIR=runtime,MILAD_SYNTHETIC_TOKEN='qa-temporary-token',
-            MILAD_PANEL_ORIGIN=target,MILAD_PANEL_STICKERS_PATH='/#/stickers',MILAD_PANEL_BUILD_SHA256='f'*64)
-        proc=subprocess.Popen(['node','server/index.js'],env=env)
+portal='http://127.0.0.1:3970/'
+studio='http://localhost:3971/'
+env={k:v for k,v in os.environ.items() if not k.startswith('MILAD_')}
+env.update(HOST='127.0.0.1',PORT='3970',NODE_ENV='production',MILAD_V7_MODE='private',
+           MILAD_LOOPBACK_ONLY='1',MILAD_MANAGED='1',MILAD_OWNER_TOKEN=secrets.token_hex(24))
+def await_cipher(page):
+    return page.evaluate("""()=>new Promise((resolve,reject)=>{
+       const open=indexedDB.open('milad-command-rc')
+       open.onsuccess=()=>{
+         const read=open.result.transaction('outbox').objectStore('outbox').getAll()
+         read.onsuccess=()=>resolve(read.result.length===1 && read.result[0].data instanceof ArrayBuffer)
+         read.onerror=reject
+       }
+    })""")
+def start():
+    p=subprocess.Popen(['node','server/index.js'],env=env,cwd=os.getenv('KIT_DIR','.'),stdin=subprocess.PIPE)
+    for _ in range(100):
+        assert p.poll() is None
         try:
-            for _ in range(80):
-                try:
-                    urllib.request.urlopen(f'http://127.0.0.1:{port}/api/v1/health').close()
-                    break
-                except OSError: time.sleep(.05)
-            page=browser.new_page(viewport=dict(width=1440,height=900))
-            page.set_default_timeout(5000)
-            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith((base+'/',origin+'/',sibling+'/')) else r.abort())
-            page.goto(base+'/#/')
-            page.evaluate('localStorage.setItem("partition","portal")')
-            page.context.add_cookies([dict(name='portal_session',value='test',url=base)])
-            assert not seen
-            for w,h in [(1440,900),(360,800)]:
-                page.set_viewport_size(dict(width=w,height=h))
-                page.wait_for_selector('.panel-launch')
-                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-                if not target:
-                    page.locator('.panel-launch').screenshot(path=out/f'launch-{w}.png')
-            page.click('.panel-launch')
-            if target in (origin,sibling):
-                frame=page.frame_locator('.panel-stage iframe')
-                frame.locator('h1').wait_for()
-                assert all(not any(h in req for h in ['Cookie','Authorization','Referer']) for req in seen)
-                assert frame.locator('h1').evaluate('()=>{try{return parent.document.title}catch(e){return e.name}}')=='SecurityError'
-                storage=frame.locator('h1').evaluate('()=>document.body.dataset.blocked||localStorage.partition')
-                print('child storage:',storage)
-                assert storage in ('panel','SecurityError')
-                if target==sibling:
-                    assert storage=='panel'
-                    frame.locator('h1').evaluate('()=>localStorage.setItem("siblingOnly","yes")')
-                    assert page.evaluate('localStorage.getItem("siblingOnly")') is None
-                assert page.evaluate('localStorage.partition')=='portal'
-            else:
-                page.wait_for_selector('.panel-wait')
-                assert not seen and not page.locator('iframe').count()
-            page.click('.independent-shell header a')
-            page.wait_for_selector('.panel-launch')
-            page.click('.sticker-launch')
-            if target in (origin,sibling):
-                frame=page.frame_locator('.panel-stage iframe')
-                assert frame.locator('h1').evaluate('()=>location.hash')=='#/stickers'
-                assert page.evaluate('localStorage.partition')=='portal'
-            else:
-                page.wait_for_selector('.panel-wait')
-                assert not page.locator('iframe').count()
-            page.close()
-        finally:
-            proc.terminate()
-            proc.wait()
-    fixture.shutdown()
-    print('PASS',len(seen))
+            urllib.request.urlopen(portal+'api/v1/health',timeout=1).close()
+            return p
+        except OSError:time.sleep(.05)
+    raise RuntimeError('startup failed')
+def stop(p):
+    p.communicate(b'stop\n',timeout=12)
+    assert p.returncode==0
+with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
+    env['MILAD_RUNTIME_DIR']=runtime
+    proc=start()
+    try:
+        browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
+        auth=browser.new_page()
+        def login():
+            auth.goto(portal)
+            auth.fill('#key',env['MILAD_OWNER_TOKEN'])
+            auth.click('form button')
+            auth.wait_for_selector('.panel-launch',timeout=7000)
+        auth.route('**/*',lambda r:r.continue_() if r.request.url.startswith(portal) else r.abort())
+        login()
+        video={'record_video_dir':out/'video','record_video_size':{'width':1440,'height':900}} if os.getenv('QA_VIDEO') else {}
+        ctx=browser.new_context(viewport=dict(width=1440,height=900),storage_state=auth.context.storage_state(),**video)
+        ctx.set_default_timeout(6500)
+        offline=False
+        leaks=[]
+        def guard(route):
+            req=route.request
+            if req.url.startswith(studio):
+                if any(k in req.all_headers() for k in ['cookie','authorization','referer']):leaks.append('credential')
+                if offline:return route.abort()
+                return route.continue_()
+            if req.url.startswith(portal):return route.continue_()
+            route.abort()
+        ctx.route('**/*',guard)
+        page=ctx.new_page()
+        page.goto(portal)
+        page.evaluate('localStorage.partition="mother"')
+        for width,height in [(1440,900),(360,800)]:
+            page.set_viewport_size(dict(width=width,height=height))
+            launch=page.locator('.panel-launch')
+            assert launch.get_attribute('href')==studio
+            with ctx.expect_page() as nextpage:launch.click()
+            child=nextpage.value
+            child.wait_for_selector('#homePortal')
+            child.wait_for_function('document.querySelector("#root").innerText.length>10')
+            assert child.url==studio and child.evaluate('!opener && !document.referrer && localStorage.partition!=="mother"')
+            assert not ctx.cookies(studio)
+            child.evaluate('localStorage.partition="independent"')
+            child.screenshot(path=out/f'studio-isolated-{width}.png')
+            child.click('#homePortal')
+            child.wait_for_selector('.panel-launch')
+            assert child.evaluate('localStorage.partition')=='mother' and child.url.startswith(portal)
+            child.close()
+            print('return + isolated storage',width,flush=True)
+        assert not leaks
+        offline=True
+        with ctx.expect_page() as failure:page.click('.panel-launch')
+        failure.value.wait_for_timeout(400)
+        failure.value.close()
+        page.goto(portal+'#/sara')
+        page.fill('[data-register] input','آزمون یکپارچه')
+        page.click('[data-register] button')
+        page.wait_for_selector('#sharedProject option',state='attached')
+        project=page.input_value('#sharedProject')
+        page.fill('[data-create] input','گفتگوی آزمایشی')
+        page.click('[data-create] button')
+        page.wait_for_selector('#sharedThread option',state='attached')
+        page.select_option('#sharedRoute','gemini')
+        page.fill('[data-compose] textarea','تهیه فهرست صحنه‌ها')
+        page.click('[data-compose] button[value=task]')
+        page.wait_for_selector('[data-stream] a')
+        page.screenshot(path=out/'shared-sara.png')
+        page.goto(portal+'#/command')
+        page.wait_for_selector('.command-room')
+        page.wait_for_selector('[data-stream] a')
+        page.click('[data-compose] button[value=report]')
+        page.wait_for_timeout(900)
+        page.click('.sara-control [data-refresh]')
+        page.wait_for_selector('[data-file]')
+        with page.expect_download() as download:page.click('[data-file]')
+        assert 'تهیه فهرست' in download.value.path().read_text()
+        page.screenshot(path=out/'shared-command.png')
+        print('task and report verified',flush=True)
+        page.set_viewport_size(dict(width=1440,height=900))
+        auth.close()
+        page.goto(portal+'command/index.html')
+        page.wait_for_function('document.querySelector("#root").innerText.length>10')
+        page.wait_for_timeout(700)
+        page.screenshot(path=out/'command-app.png')
+        page.wait_for_selector('#projects option',state='attached')
+        page.fill('input[maxlength="180"]','ثبت پس از بستن پورتال')
+        page.fill('input[list=projects]',project)
+        page.get_by_text('بازبینی',exact=True).click()
+        page.get_by_text('ذخیره محلی',exact=True).click()
+        page.get_by_text('ارسال به تسک‌های پورتال',exact=True).click()
+        page.wait_for_selector('a[href*="tasks?focus="]')
+        page.screenshot(path=out/'command-receipt.png')
+        page.reload()
+        page.wait_for_selector('#projects option',state='attached')
+        assert await_cipher(page)
+        print("Command task with portal closed. Outbox encrypted on reload.")
+        ctx.close()
+        auth=browser.new_page()
+        stop(proc)
+        proc=start()
+        login()
+        state=auth.request.get(portal+'api/v1/sara').json()
+        print(json.dumps({k:len(state[k]) for k in ['messages','tasks','files','receipts']}))
+        assert len(state['tasks'])==2 and len(state['files'])==1
+        browser.close()
+        print('PASS')
+    finally:
+        if proc.poll() is None:stop(proc)

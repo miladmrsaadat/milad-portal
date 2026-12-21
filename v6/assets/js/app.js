@@ -2204,9 +2204,11 @@ function renderRegistry(selectedAgent = '') {
     if(window.__PORTAL_PUBLIC_DEMO__||!root)return;
     const host=document.createElement('section');
     root.before(host);host.className='sara-control';
-    host.innerHTML=`<header><h2>سارا · فضای مشترک</h2><button data-refresh class="btn btn--ghost">تازه‌سازی</button></header>
+    host.innerHTML=`<header><img class="sara-avatar" src="assets/media/sara.webp" alt=""><h2>سارا · فضای مشترک</h2><button data-refresh class="btn btn--ghost">تازه‌سازی</button></header>
       <output role="status">در حال دریافت…</output>
       <div class="sara-stack"><section>
+        <details data-new-project><summary>پروژهٔ جدید در پورتال مادر</summary>
+        <form data-register><input aria-label="نام پروژه" required maxlength="200" placeholder="نام پروژه"><button>ثبت پروژه</button></form></details>
         <label>پروژه<select id="sharedProject"></select></label>
         <label>گفتگو<select id="sharedThread"></select></label>
         <form data-create><input required maxlength="120" placeholder="عنوان گفتگوی تازه" aria-label="عنوان گفتگوی تازه"><button>گفتگوی تازه</button></form>
@@ -2253,7 +2255,8 @@ function renderRegistry(selectedAgent = '') {
         const state=await v7Api('/api/v1/sara',{cache:'no-store'});
         if(!host.isConnected||serial!==n)return;
         data=state;select(project,data.projects,project.value);renderProject(tid);
-        if(!keep)notice.textContent=project.value?'متصل به سرویس مادر':'ابتدا یک پوشهٔ پروژه بسازید و صفحه را تازه کنید.';
+        if(!project.value)q('[data-new-project]').open=true;
+        if(!keep)notice.textContent=project.value?'متصل به سرویس مادر':'برای آغاز، پروژه‌ای ثبت کنید.';
         if(current(data.jobs).some(j=>j.status==='queued'))setTimeout(()=>{if(host.isConnected&&!busy)refresh(thread.value,true)},900);
       }catch{notice.textContent=keep?'ثبت قطعی انجام شد، تازه‌سازی ناموفق بود.':'میزبان در دسترس نیست یا نشست منقضی شده است.'}
     }
@@ -2280,6 +2283,26 @@ function renderRegistry(selectedAgent = '') {
       }catch(e){notice.textContent=e.status?'ثبت نشد · '+(e.data?.error||e.status):'رسید نامشخص · متن را تغییر ندهید و دوباره بفرستید.'}
       finally{busy=false;project.disabled=thread.disabled=false}
     }
+    let registering;
+    q('[data-register]').onsubmit=async e=>{
+      e.preventDefault();
+      if(!data||busy)return;
+      const form=e.target,title=form.elements[0].value.trim();
+      if(!title)return;
+      if(registering?.project.title!==title)registering={action:'create',projectId:'prj_'+crypto.randomUUID(),expectedRevision:data.revision,project:{title,kind:'project',specialtyId:'tech'}};
+      busy=true;form.elements[1].disabled=true;
+      try{
+        await v7Api('/api/v1/studio',{method:'POST',headers:{'Idempotency-Key':registering.projectId},body:JSON.stringify(registering)});
+        const id=registering.projectId;
+        registering=null;form.reset();q('[data-new-project]').open=false;
+        notice.textContent='ثبت قطعی پروژه';
+        await refresh('',true);
+        if(data.projects.some(p=>p.id===id)){project.value=id;project.onchange()}
+      }catch(err){
+        if(err.status===409){registering=null;await refresh();notice.textContent='اطلاعات تغییر کرده. فهرست را بررسی و دوباره ثبت کنید.'}
+        else notice.textContent=err.status?'ثبت پروژه رد شد.':'رسید نامشخص، بدون تغییر دوباره بفرستید.';
+      }finally{busy=false;form.elements[1].disabled=false}
+    };
     q('[data-refresh]').onclick=()=>refresh();
     q('[data-pair]').onclick=()=>send('pair',{client:q('#sharedDevice').value});
     project.onchange=()=>{q('code').textContent='';q('[data-selection]').replaceChildren();q('[data-import]').value='';q('[data-compose]').reset();renderProject()};

@@ -14,10 +14,14 @@ const db={projects:[{id:'music',kind:'music',selectedLocalAudioId:'version'}],
 assert.deepEqual(film.soundtrack(track,db,7),track);
 for(const invalid of [{hash:'b'.repeat(64)},{projectId:'wrong'},{rights:false},{offset:1.2},{volume:1.2},{assetId:'other'}])
   assert.throws(()=>film.soundtrack({...track,...invalid},db,7));
+const timed=film.timeline(seq,null,[],[{start:1.125,end:4.2,caption:'متن فارسی'}]);
+assert.match(film.subtitles(timed,true),/00:00:01.125 --> 00:00:04.200/);
+assert.throws(()=>film.timeline(seq,null,[],[...timed.cues,...timed.cues]),/invalid_subtitles/);
+assert.throws(()=>film.timeline(seq,null,[],[{start:6,end:8,caption:'end'}]),/invalid_subtitles/);
 async function test(){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'portal-film-'));
  try{
-   const preview=await film.render(first,dir,true);
+   const preview=await film.render(timed,dir,true);
    const second=film.timeline([seq[0],{...seq[1],title:'شروع یک روز تازه'}],first);
    assert.deepEqual(first.scenes[0],second.scenes[0]);
    const final=await film.render(second,dir,false);

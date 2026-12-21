@@ -807,8 +807,17 @@ function start() {
     applySecurityHeaders(res);
     if(!PUBLIC_DEMO_MODE){
       res.setHeader('cache-control','private, no-store');
+      if(process.env.MILAD_LOOPBACK_ONLY==='1'&&req.headers.host!=='127.0.0.1:'+PORT)
+        return json(res,403,{error:'loopback_required'});
       res.setHeader('x-frame-options','DENY');
       res.setHeader('content-security-policy',"frame-ancestors 'none'; frame-src 'none'");
+      // Browser return from the separate Studio origin. No session, response
+      // data, query parameters or redirects are accepted on this boundary.
+      if(req.method==='GET'&&req.url==='/'&&req.headers['sec-fetch-site']==='cross-site'&&
+          req.headers['sec-fetch-mode']==='navigate'&&req.headers['sec-fetch-dest']==='document'&&!req.headers.origin){
+        res.writeHead(200,{'content-type':'text/html; charset=utf-8','referrer-policy':'no-referrer'});
+        return res.end('<!doctype html><meta charset="utf-8"><a href="/">خانه پورتال</a><script>location.replace("/")</script>');
+      }
       if(req.headers['sec-fetch-site']==='cross-site'||
          (req.headers.origin&&![`http://${req.headers.host}`,`https://${req.headers.host}`].includes(req.headers.origin)))
         return json(res,403,{error:'cross_origin_denied'});
@@ -834,6 +843,10 @@ function start() {
     });
   }
   if(!PUBLIC_DEMO_MODE)server.once('listening',sara.wake);
+  if(process.env.MILAD_MANAGED==='1'&&require.main===module){
+    process.stdin.on('data',b=>{if(b.toString().trim()==='stop')server.close(()=>process.exit(0))});
+    process.stdin.on('end',()=>server.close(()=>process.exit(0)));
+  }
   server.listen(PORT, HOST, () => console.log(`Milad V7 server listening at http://${HOST}:${PORT}`));
   return server;
 }

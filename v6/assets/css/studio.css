@@ -1230,3 +1230,13 @@ body .stellar:active:after{opacity:1}
 .sara-control [data-selection] label{display:block}
 .sara-control textarea{min-height:88px}
 @media(max-width:740px){.sara-stack{grid-template-columns:minmax(0,1fr)}.sara-control header{flex-wrap:wrap}}
+.free-cues>div{display:grid;grid-template-columns:22% 22% minmax(0,1fr);gap:6px;margin-bottom:8px}.free-cues input{min-width:0}
+.sara-control .sara-avatar{width:72px;height:72px;object-fit:cover;object-position:top;border-radius:50%;box-shadow:0 0 0 1px #89ffe7,0 0 24px #0df6bc55;background:radial-gradient(circle,#166571,#051721)}
+.sara-control header h2{flex:1;font-size:clamp(17px,2vw,25px);min-width:130px}
+.sara-control button:active{transform:translateY(2px);box-shadow:inset 0 3px 9px #001820}
+.sara-control :focus-visible,.toop-sheet summary:focus-visible{outline:2px solid #ffe699;outline-offset:2px}
+.toop-sheet summary{cursor:pointer;color:#a3fff1;min-height:38px;padding:8px}
+.toop-sheet details[open]{display:grid;gap:8px}
+.constellation .portraits a:nth-child(n):after{opacity:1;filter:drop-shadow(0 -5px 12px color-mix(in srgb,var(--edge) 32%,transparent))}
+.constellation .portraits a:nth-child(3) img{filter:drop-shadow(-3px -1px 2px #ffdc9d99) drop-shadow(4px 0 8px #6eb6ff77)}
+.constellation .portraits a:not(:nth-child(3)) img{filter:drop-shadow(0 1px 4px #011221aa) drop-shadow(1px -2px 3px color-mix(in srgb,var(--edge) 30%,transparent))}

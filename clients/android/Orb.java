@@ -28,7 +28,10 @@ public class Orb extends Service {
    float x,y;int l,t;
    public boolean onTouch(View v,MotionEvent e){
     if(e.getAction()==0){x=e.getRawX();y=e.getRawY();l=p.x;t=p.y;}
-    if(e.getAction()==2){p.x=Math.max(0,l+(int)(e.getRawX()-x));p.y=Math.max(0,t+(int)(e.getRawY()-y));wm.updateViewLayout(ball,p);}
+    if(e.getAction()==2){android.util.DisplayMetrics screen=getResources().getDisplayMetrics();
+      p.x=Math.min(Math.max(0,screen.widthPixels-size),Math.max(0,l+(int)(e.getRawX()-x)));
+      p.y=Math.min(Math.max(0,screen.heightPixels-size),Math.max(0,t+(int)(e.getRawY()-y)));
+      try{wm.updateViewLayout(ball,p);}catch(RuntimeException ex){stopSelf();}}
     if(e.getAction()==1&&Math.hypot(x-e.getRawX(),y-e.getRawY())<16)v.performClick();
     return true;
    }

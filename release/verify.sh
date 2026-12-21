@@ -1,0 +1,11 @@
+#!/bin/bash
+# Local CI. Node 22, ffmpeg, Chromium, Playwright, Python, and axe-core.
+set -euo pipefail
+: "${PORTAL_QA_OUTPUT:?outside checkout}" "${AXE_JS:?absolute path to axe.min.js}"
+mkdir -p "$PORTAL_QA_OUTPUT"
+for t in run pages visual interaction offline panels studio listening library toop news affairs routes catalog notes-pilot performance; do
+  python3 -B "qa/v7/$t.py" >"$PORTAL_QA_OUTPUT/$t.log" 2>&1 || { echo "FAIL $t"; exit 1; }
+  echo "PASS $t"
+done
+# Start the independent package first and provide KIT_DIR for the extracted portal.
+if test -n "${KIT_DIR:-}"; then python3 -B qa/v7/independent.py; fi
