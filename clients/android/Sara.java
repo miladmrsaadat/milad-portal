@@ -17,12 +17,14 @@ import javax.crypto.spec.GCMParameterSpec;
 import org.json.*;
 
 public class Sara extends Activity {
+  LocalDictation dictation;
   SharedPreferences prefs;
   LinearLayout body;
   TextView status,history;
   EditText host,code,text;
   Spinner threads,tasks;
   JSONObject snapshot;
+  static final java.util.concurrent.Executor network=java.util.concurrent.Executors.newSingleThreadExecutor();
   static final java.util.concurrent.atomic.AtomicBoolean active=new java.util.concurrent.atomic.AtomicBoolean();
   static final String expired="مجوز منقضی یا لغو شد. به همان پروژه وصل شوید و تاریخچه را بررسی کنید.";
   static class Expired extends IOException { private static final long serialVersionUID=1L; }
@@ -35,13 +37,20 @@ public class Sara extends Activity {
     TextView t=new TextView(this);t.setTextColor(0xffbeffeb);t.setTextSize(16);t.setText(s);t.setPadding(10,12,10,12);body.addView(t);return t;
   }
   EditText input(String hint){EditText v=new EditText(this);v.setHint(hint);body.addView(v);return v;}
-  void button(String name,Runnable fn){Button b=new Button(this);b.setText(name);body.addView(b);b.setOnClickListener(v->{if(!active.get())fn.run();else status.setText("ارتباط قبلی هنوز پایان نیافته است");});}
+  void button(String name,Runnable fn){Button b=new Button(this);b.setText(name);body.addView(b);b.setOnClickListener(v->{if(dictation!=null&&dictation.running())return;if(!active.get())fn.run();else status.setText("ارتباط قبلی هنوز پایان نیافته است");});}
   public void onCreate(Bundle state){
     super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     prefs=getSharedPreferences("companion",MODE_PRIVATE);
     ScrollView scroll=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
-    body.setPadding(38,100,38,100);body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);body.setBackgroundColor(0xff081b27);
-    scroll.addView(body);setContentView(scroll);
+    body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);body.setBackgroundColor(0xff081b27);
+    LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+    panel.setBackgroundColor(0xff081b27);scroll.addView(body);
+    setContentView(panel);
+    panel.setOnApplyWindowInsetsListener((v,insets)->{
+      android.graphics.Rect edges=dialogInsets(insets);
+      v.setPadding(edges.left,edges.top,edges.right,edges.bottom);return insets;
+    });
+    body.setPadding(38,20,38,40);
     label("سارا  /  MILAD AI TEAM");status=label("اتصال خصوصی به میزبان");
     host=input("https://نشانی خصوصی");host.setText(prefs.getString("host",""));host.setEnabled(!prefs.contains("token")&&!prefs.contains("pending"));
     code=input("کد یک‌بارمصرف پورتال");code.setInputType(129);code.setSaveEnabled(false);
@@ -53,6 +62,8 @@ public class Sara extends Activity {
     });
     history=label("");tasks=new Spinner(this);body.addView(tasks);
     text=input("متن درخواست یا عنوان تسک");text.setSaveEnabled(false);
+    dictation=new LocalDictation(this,panel,body,text);
+    panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
     button("گفتگوی جدید",()->send("thread"));button("ثبت پیام",()->send("message"));
     button("توپ · ثبت تسک",()->send("task"));button("اصلاح تسک انتخابی",()->send("edit"));
     button("ساخت گزارش",()->send("report"));button("ارسال مجدد از صف",()->send("retry"));
@@ -68,6 +79,21 @@ public class Sara extends Activity {
     });
     if(prefs.contains("token"))send("read");
   }
+  android.graphics.Rect dialogInsets(WindowInsets insets){
+    if(android.os.Build.VERSION.SDK_INT>=30){
+      android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+      return new android.graphics.Rect(i.left,i.top,i.right,i.bottom);
+    }
+    return new android.graphics.Rect();
+  }
+  @Override public void onPause(){
+    if(dictation!=null)dictation.cancel();
+    super.onPause();
+  }
+  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
+    super.onRequestPermissionsResult(request,permissions,grants);
+    if(request==LocalDictation.AUDIO_REQUEST&&dictation!=null)dictation.permissionResult();
+  }
   String crypt(String value,boolean save)throws Exception{
     KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
     if(!store.containsAlias("milad1")){
@@ -81,20 +107,31 @@ public class Sara extends Activity {
     return new String(c.doFinal(Base64.decode(value.substring(split+1),2)),"UTF-8");
   }
   JSONObject request(String base,String body,String key,boolean pair)throws Exception{
+    return request(base,body,key,pair,prefs.getString("token",""));
+  }
+  static class Conflict extends IllegalStateException {
+    private static final long serialVersionUID=1L;
+    Conflict(){super("تعارض نسخه یا شناسهٔ ارسال. گفتگو را تازه کنید و پیش از حذف مورد محلی، نتیجه را بررسی کنید.");}
+  }
+  JSONObject request(String base,String body,String key,boolean pair,String encryptedToken)throws Exception{
+    return request(base,body,key,pair,encryptedToken,false);
+  }
+  JSONObject request(String base,String body,String key,boolean pair,String encryptedToken,boolean voicePoll)throws Exception{
     URL u=new URL(base);
     if(!u.getProtocol().equals("https")||u.getHost().isEmpty()||u.getUserInfo()!=null||u.getQuery()!=null||u.getRef()!=null||!u.getPath().isEmpty())throw new IOException();
     HttpURLConnection con=(HttpURLConnection)new URL(base+"/api/v1/sara").openConnection();
     try{
-      con.setConnectTimeout(6000);con.setReadTimeout(10000);con.setInstanceFollowRedirects(false);con.setUseCaches(false);
+      if(voicePoll)con.setRequestProperty("X-Sara-Voice","1");
+      con.setConnectTimeout(voicePoll?1300:6000);con.setReadTimeout(voicePoll?1500:10000);con.setInstanceFollowRedirects(false);con.setUseCaches(false);
       if(pair)con.setRequestProperty("X-Sara-Pair","1");
-      else con.setRequestProperty("Authorization","Bearer "+crypt(prefs.getString("token",""),false));
+      else con.setRequestProperty("Authorization","Bearer "+crypt(encryptedToken,false));
       if(body!=null){
         con.setRequestMethod("POST");con.setDoOutput(true);con.setRequestProperty("Content-Type","application/json");con.setRequestProperty("Idempotency-Key",key);
         try(OutputStream out=con.getOutputStream()){out.write(body.getBytes("UTF-8"));}
       }
       int response=con.getResponseCode();
       if(!pair&&(response==403||response==401))throw new Expired();
-      if(response==409)throw new IllegalStateException("تعارض نسخه یا شناسهٔ ارسال. گفتگو را تازه کنید و پیش از حذف مورد محلی، نتیجه را بررسی کنید.");
+      if(response==409)throw new Conflict();
       if(response/100!=2)throw new IllegalStateException("رد درخواست · "+con.getResponseCode());
       StringBuilder b=new StringBuilder();
       try(BufferedReader r=new BufferedReader(new InputStreamReader(con.getInputStream(),"UTF-8"))){String line;while((line=r.readLine())!=null)b.append(line);}
@@ -158,7 +195,7 @@ public class Sara extends Activity {
     if(!active.compareAndSet(false,true))return;
     status.setText("در حال ارتباط…");text.setEnabled(false);threads.setEnabled(false);tasks.setEnabled(false);
     host.setEnabled(false);code.setEnabled(false);
-    new Thread(()->{
+    network.execute(()->{
       String receipt="",target=chosen;
       try{
         if(!read){
@@ -199,6 +236,6 @@ public class Sara extends Activity {
         host.setEnabled(!prefs.contains("token")&&!prefs.contains("pending"));code.setEnabled(true);
         if(prefs.contains("token"))code.setText("");
       });}
-    }).start();
+    });
   }
 }
