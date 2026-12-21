@@ -17,7 +17,7 @@ using Forms=System.Windows.Forms;
 
 namespace PersonalAssistant.Core.Settings { public enum DockSide { Left,Right } }
 namespace PersonalAssistant.Companion {
-public sealed class SharedWindow:Window {
+public sealed partial class SharedWindow:Window {
     const string Endpoint="http://127.0.0.1:3970/api/v1/sara";
     static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MiladPortal","Companion");
     static readonly string Session=Path.Combine(Root,"session");
@@ -37,6 +37,7 @@ public sealed class SharedWindow:Window {
     bool exiting,busy;
     const string Expired="نشست منقضی یا لغو شد. با همان پروژه دوباره جفت شوید و پیش از تلاش مجدد، تاریخچه را بررسی کنید.";
     void Invalidate(){
+        StopDictation();
         token=project="";snapshot=null;threads.Items.Clear();tasks.Items.Clear();history.Text="";
         File.Delete(Session);
     }
@@ -75,10 +76,10 @@ public sealed class SharedWindow:Window {
         finally{body.IsEnabled=true;busy=false;}
     }
     public SharedWindow(){
-        Title="سارا · Milad Command | RC2";Width=390;Height=730;MinWidth=285;MinHeight=240;Topmost=true;
+        Title="سارا · Milad Command | RC3";Width=390;Height=730;MinWidth=285;MinHeight=240;Topmost=true;
         FlowDirection=FlowDirection.RightToLeft;
         Background=new SolidColorBrush(Color.FromRgb(6,24,37));Foreground=Brushes.White;FontSize=15;
-        Content=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        BuildDictationPanel();
         var dir=Path.Combine(AppContext.BaseDirectory,"Character");
         var path=Path.Combine(dir,"manifest.json");
         if(File.Exists(path)&&CharacterManifestValidator.TryLoad(File.ReadAllText(path),out _) is {} manifest)face.ApplyPack(manifest,dir);
@@ -97,7 +98,7 @@ public sealed class SharedWindow:Window {
         menu.Items.Add("نمایش",null,(_,_)=>Restore());
         menu.Items.Add("خروج",null,(_,_)=>{exiting=true;Close();});
         tray.ContextMenuStrip=menu;
-        Closing+=(_,e)=>{File.WriteAllText(Layout,JsonSerializer.Serialize(new[]{Left,Top,Width,Height}));if(!exiting){e.Cancel=true;Hide();}};
+        Closing+=(_,e)=>{StopDictation();File.WriteAllText(Layout,JsonSerializer.Serialize(new[]{Left,Top,Width,Height}));if(!exiting||voiceSession!=null){e.Cancel=true;Hide();}};
         Closed+=(_,_)=>{tray.Dispose();client.Dispose();SystemEvents.DisplaySettingsChanged-=Screens;};
         SystemEvents.DisplaySettingsChanged+=Screens;
         SourceInitialized+=(_,_)=>{
@@ -108,7 +109,7 @@ public sealed class SharedWindow:Window {
         };
         Loaded+=async(_,_)=>{Place();if(File.Exists(Session))await Run(async()=>{Open(File.ReadAllText(Session));await Refresh();});};
     }
-    IntPtr HotKey(IntPtr h,int m,IntPtr w,IntPtr l,ref bool handled){if(m==0x0312)Restore();return IntPtr.Zero;}
+    IntPtr HotKey(IntPtr h,int m,IntPtr w,IntPtr l,ref bool handled){if(m==0x0312)Restore();if(m==0x0219&&w.ToInt64() is 0x8004 or 0x0007)StopDictation();return IntPtr.Zero;}
     void Open(string cipher){
         var data=JsonNode.Parse(DpapiProtector.UnprotectString(cipher))!;
         if(HasExpired(data)){Invalidate();throw new InvalidOperationException(Expired);}
@@ -131,6 +132,8 @@ public sealed class SharedWindow:Window {
         if(!pair&&response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden){
             Invalidate();throw new InvalidOperationException(Expired);
         }
+        if(response.StatusCode==System.Net.HttpStatusCode.Conflict&&json!=null&&JsonNode.Parse(json)?["action"]?.ToString()=="voiceStart")
+            throw new InvalidOperationException("گفتگو در دستگاه دیگری در حال استفاده از صداست. ابتدا آن را متوقف کنید.");
         if(response.StatusCode==System.Net.HttpStatusCode.Conflict)
             throw new InvalidOperationException("تعارض نسخه یا شناسهٔ ارسال. گفتگو را تازه کنید و پیش از حذف درخواست محلی، نتیجه را بررسی کنید.");
         if(!response.IsSuccessStatusCode)throw new InvalidOperationException("درخواست رد شد · "+(int)response.StatusCode);

@@ -70,6 +70,9 @@ test('real local portal, synthetic Tailscale identity, paired scope and isolatio
   assert.equal(claim.status,201);
   const {leaseId}=await claim.json();
   assert.ok(leaseId);
+  const checkVoice=()=>fetch(bridge+route,{headers:{...auth,'tailscale-user-login':'test','X-Sara-Voice':'1'}}).then(r=>r.json());
+  assert.deepEqual(await checkVoice(),{activeLease:leaseId});
   await check(201,{...auth,'idempotency-key':randomUUID()},{...voice,action:'voiceStop',leaseId});
+  assert.deepEqual(await checkVoice(),{activeLease:null});
   assert.deepEqual(state.projects.map(p=>p.id),['one']);
 });

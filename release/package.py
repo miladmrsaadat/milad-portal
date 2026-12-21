@@ -22,7 +22,7 @@ for name in subprocess.check_output(['git','ls-files','-z','--','v6','server'],t
     (kit/f.parent).mkdir(exist_ok=True,parents=True)
     shutil.copy2(f,kit/f)
 shutil.copytree(base/'command/dist',kit/'v6/command')
-for i in [Path('release/START-FA.md'),Path('clients/LICENSE-SARA'),base/'net/LICENSE.txt',base/'net/ThirdPartyNotices.txt']:
+for i in [Path('release/START-FA.md'),Path('release/DEVICE-FA.md'),Path('clients/LICENSE-SARA'),base/'net/LICENSE.txt',base/'net/ThirdPartyNotices.txt']:
     shutil.copy(i,kit)
 for f in (kit/'Windows').glob('*.pdb'):f.unlink()
 create_commands(kit,{'MILAD':'start "" "%~dp0Windows\\MiladHost.exe"','Sara':'start "" "%~dp0Windows\\MiladCompanion.exe"','Command':'start "" "%~dp0Windows\\MiladCompanion.exe"\nstart "" "http://127.0.0.1:3970/command/index.html"'})

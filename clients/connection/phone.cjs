@@ -39,6 +39,7 @@ function createRelay(login, port = 3970) {
     const pair = isPost && h['x-sara-pair'] === '1' && !h.authorization;
     if (!pair && (h['x-sara-pair'] || !/^Bearer sara_[a-f0-9]{64}$/.test(h.authorization))) return fail(403);
     const headers = pair ? {'x-sara-pair':'1'} : {authorization:h.authorization};
+    if(!isPost&&h['x-sara-voice']==='1')headers['x-sara-voice']='1';
     let body;
     if (isPost) {
       if (!/^application\/json(?:;|$)/i.test(h['content-type'])) return fail(415);

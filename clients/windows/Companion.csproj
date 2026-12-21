@@ -9,7 +9,13 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>MiladCompanion</AssemblyName>
-    <Version>1.0.0-rc.2</Version>
+    <Version>1.0.0-rc.3</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
+    <PackageReference Include="System.Speech" Version="8.0.0" GeneratePathProperty="true" />
+    <Content Include="$(PkgSystem_Speech)/LICENSE.TXT" Link="System.Speech-LICENSE.TXT" CopyToPublishDirectory="Always" />
+    <Content Include="$(PkgSystem_Speech)/THIRD-PARTY-NOTICES.TXT" Link="System.Speech-NOTICES.TXT" CopyToPublishDirectory="Always" />
+  </ItemGroup>
 </Project>

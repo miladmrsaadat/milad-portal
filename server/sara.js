@@ -91,8 +91,14 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
       const allowed=t=>!device||t.projectId===device.projectId;
       const actor=device?.id||user.id;
       if(get){
+        if(req.headers['x-sara-voice']==='1'){
+          if(!device)fail('native_required',403);
+          const activeLease=!db.emergencyStop&&s.voice?.actor===actor&&s.voice.expires>time?s.voice.id:null;
+          return json(res,200,{activeLease});
+        }
         const projects=db.projects.filter(p=>!device||p.id===device.projectId).map(({id,title})=>({id,title}));
         return json(res,200,{schema:s.schema,actor,projects,revision:db.revision,
+          activeLease:!db.emergencyStop&&s.voice?.actor===actor&&s.voice.expires>time?s.voice.id:null,
           devices:device?[]:s.devices.map(({digest,...d})=>d),memory:device?[]:s.memory,
           threads:s.threads.filter(allowed),messages:s.messages.filter(allowed),
           tasks:db.tasks.filter(allowed).map(({id,title,status,revision,projectId})=>({id,title,status,revision,projectId})),

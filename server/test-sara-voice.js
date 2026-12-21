@@ -16,6 +16,12 @@ async function post(token,body,key=randomUUID()){
     {method:'POST',headers,body:JSON.stringify(body)});
   return {status:response.status,...await response.json()};
 }
+async function lease(token){
+  const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/v1/sara',
+    {headers:{authorization:'Bearer '+token}});
+  assert.equal(response.status,200);
+  return (await response.json()).activeLease;
+}
 async function run(){
   const initial=app.loadDb().db;
   initial.projects.push({id:'alpha',title:'الف'});
@@ -40,6 +46,9 @@ async function run(){
   assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
   const i=results.findIndex(r=>r.status===201),holder=tokens[i],other=tokens[1-i];
   const {leaseId,expires}=results[i];assert.ok(leaseId&&expires>Date.now());
+  assert.equal(await lease(holder),leaseId);
+  assert.equal(await lease(other),null);
+  assert.equal(await lease(owner),null);
   assert.equal((await post(other,stop(leaseId))).status,409);
   await new Promise(r=>server.close(r));
   server=app.start();await once(server,'listening');
@@ -56,6 +65,7 @@ async function run(){
   assert.equal(renewed.status,201);
   assert.equal((await post(other,stop(request.leaseId))).status,409);
   const halted=app.loadDb().db;halted.emergencyStop=true;app.persistDb(halted);
+  assert.equal(await lease(holder),null);
   assert.equal((await post(holder,start)).status,423);
   assert.equal((await post(holder,stop(renewed.leaseId))).released,true);
   const final=app.loadDb().db;
