@@ -1,0 +1,1 @@
+RC1 is the last distributed package, based on 2e4ff09. The goal checkpoint is 4edbf53. Obtain current HEAD and worktree from python3 release/resume.py. release/acceptance.csv and release/open.csv are canonical. Pending work includes live Gemini audio, private phone access, native Windows 10 and Android validation. See TEST-EVIDENCE for later checks.

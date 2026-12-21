@@ -1,0 +1,1 @@
+Run python3 release/resume.py. Verify changes against the last packaged code 2e4ff09. Rebuild affected clients and test the closed-tab workflow with the current server. Validate Windows 10 and Android separately. Follow release/open.csv by dependency, continuing local fixes while external services are unavailable.
