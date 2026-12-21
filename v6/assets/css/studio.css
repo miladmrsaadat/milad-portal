@@ -1246,3 +1246,73 @@ body .stellar:active:after{opacity:1}
 .sara-control [data-selection] input{accent-color:#21e7bb;width:20px;height:20px;vertical-align:middle}
 .report-library pre{max-height:22rem;overflow:auto;white-space:pre-wrap;font:inherit}
 .report-library>summary{list-style-position:inside}
+
+/* Home composition: keep the atmospheric planes anchored to the portrait
+   arc even when the Studio link wraps or the device changes orientation. */
+.route-home .constellation .luna{
+  top:calc(38px + var(--rise)*.035);
+  width:calc(var(--rise)*1.1);
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse at 10% 42%,#ffd89d70,transparent 36%),
+    radial-gradient(ellipse at 53% 68%,#02121f 30%,#082747 59%,#27528b 73%,#acfaff 88%);
+  box-shadow:inset 2px 1px 2px #fff0ce,inset -5px 2px 13px #5196ff99;
+  mask-image:linear-gradient(#000 36%,transparent 76%);
+}
+.route-home .constellation .luna::after{
+  content:"";position:absolute;inset:9% 74% 53% -9%;
+  background:radial-gradient(ellipse 6% 49%,#fffae6,transparent 94%),
+    radial-gradient(ellipse 46% 3%,white,transparent),
+    radial-gradient(closest-side,#fffdec 3%,#ffb763ab 22%,transparent);
+}
+.route-home .constellation .ridge-mist::after{
+  content:"";position:absolute;inset:0;
+  background:radial-gradient(ellipse 18% 12% at 15% 44%,#3ce7f561,transparent),
+    radial-gradient(ellipse 20% 10% at 84% 38%,#20dec756,transparent),
+    radial-gradient(ellipse 50% 29% at 50% 50%,#218bb0aa,transparent);
+}
+.route-home .constellation .portraits a:nth-child(n)::after{
+  inset-inline:9%;
+  background:radial-gradient(ellipse at 52% 58%,#00141fe0 38%,color-mix(in srgb,var(--edge) 36%,#01232f) 76%,var(--edge));
+  box-shadow:inset 0 1px 2px var(--edge),inset 0 3px 14px color-mix(in srgb,var(--edge) 37%,transparent);
+  mask-image:linear-gradient(black 33%,transparent 70%);
+}
+.route-home .constellation .portraits a:not(:nth-child(3)) img{
+  mask-image:radial-gradient(ellipse 48% 49% at 50% 29%,black 48%,transparent 94%),
+    linear-gradient(transparent,black 4% 24%,#0009 37%,transparent 49%);
+}
+.route-home .constellation .portraits a:nth-child(3) img{
+  mask-image:radial-gradient(ellipse 48% 58% at 50% 38%,black 60%,transparent 98%),
+    linear-gradient(black 43%,transparent 68%);
+}
+.route-home .constellation .portrait-label{
+  inset-inline:10%;bottom:33%;padding:8px 0;
+  background:radial-gradient(ellipse,#011521eb 15%,transparent 71%);
+}
+.route-home .constellation .portraits a:focus-visible{
+  outline-offset:-4px;border-radius:45%;z-index:3;
+}
+.route-home .landing-actions a:active,
+.route-home .landing-strip a:active{
+  border-color:#ccfff6;
+  box-shadow:inset 0 7px 16px #000b,inset 0 -2px 5px #9afcde94;
+}
+@media (prefers-reduced-motion:no-preference){
+  body.route-home:not(.reduced) .landing-strip a:active .machine-key{
+    transform:perspective(230px) rotateX(-12deg) translateZ(-22px);
+  }
+  body.route-home:not(.reduced) .landing-strip .machine-key{transition:transform .13s ease-out}
+}
+@media(max-width:760px){
+  .route-home .home-quick-nav{
+    flex-wrap:wrap;justify-content:center;gap:0 4px;padding:0;
+  }
+  .route-home .home-quick-nav a{
+    justify-content:center;min-width:44px;min-height:44px;padding-inline:8px;
+  }
+  .route-home .constellation .landing-actions a{min-height:44px}
+  .route-home .constellation .luna{width:min(37vw,var(--rise));top:48px}
+  .route-home .constellation .team-brand{height:34px;pointer-events:none}
+  .route-home .constellation .team-brand img{width:34px;height:34px}
+  .route-home .constellation .landing-title p{font-size:12px}
+}

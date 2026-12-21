@@ -19,7 +19,55 @@ sealed class HostWindow : Form
     readonly TextBox key=new(){ReadOnly=true,UseSystemPasswordChar=true,RightToLeft=RightToLeft.No};
     readonly Label health=new(){Text="در حال راه‌اندازی سرویس محلی",TextAlign=ContentAlignment.MiddleCenter};
     readonly FlowLayoutPanel stack=new(){Dock=DockStyle.Fill,AutoScroll=true,WrapContents=false,FlowDirection=FlowDirection.TopDown,Padding=new Padding(15)};
-    Process? node;
+    Process? node,bridge;
+    readonly Button phone=new(){Text="اتصال خصوصی گوشی",FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(16,65,74)};
+    readonly TextBox address=new(){ReadOnly=true,RightToLeft=RightToLeft.No,TextAlign=HorizontalAlignment.Center,Text="Tailscale · خاموش"};
+    void CloseBridge(){
+        var child=bridge;bridge=null;
+        phone.Text="اتصال خصوصی گوشی";
+        address.Text="Tailscale · خاموش";
+        if(child==null)return;
+        try{
+            child.StandardInput.Close();
+            if(!child.WaitForExit(1200))child.Kill(true);
+        }catch{address.Text="توقف را در وضعیت Tailscale بررسی کنید";}
+        finally{child.Dispose();}
+    }
+    void ToggleBridge(){
+        if(bridge!=null){CloseBridge();return;}
+        if(!Running||!listening||key.Text.Length==0){address.Text="ابتدا میزبان را فعال کنید";return;}
+        if(MessageBox.Show("ارتباط خصوصی سارا برای دستگاه‌های همین حساب روی پورت ۸۴۴۳ فعال شود؟ نام دستگاه ممکن است در فهرست عمومی گواهی HTTPS ثبت شود. راهنما در Windows/README-FA.md است.",
+            "Tailscale Serve",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(!Running||stopping)return;
+        var info=new ProcessStartInfo(Path.Combine(root,"node.exe"),"Windows/phone.cjs"){
+            WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,
+            RedirectStandardOutput=true,RedirectStandardError=true};
+        info.Environment.Clear();
+        foreach(var name in new[]{"SystemRoot","TEMP","TMP","USERPROFILE","LOCALAPPDATA","WINDIR","ProgramData"})
+            info.Environment[name]=Environment.GetEnvironmentVariable(name);
+        try{
+            var child=new Process{StartInfo=info};
+            bridge=child;
+            phone.Text="قطع اتصال خصوصی گوشی";address.Text="در حال بررسی Tailscale…";
+            child.OutputDataReceived+=(_,e)=>{
+                if(IsDisposed||Disposing||!IsHandleCreated)return;
+                try{BeginInvoke(new Action(()=>{
+                    if(bridge!=child)return;
+                    if(e.Data!=null&&System.Text.RegularExpressions.Regex.IsMatch(e.Data,@"^https://[a-z0-9-]+\.[a-z0-9-]+\.ts\.net:8443$")){
+                        address.Text=e.Data;return;
+                    }
+                    CloseBridge();
+                    address.Text=e.Data switch{
+                        "cli"=>"نصب Tailscale و ورود را بررسی کنید",
+                        "identity"=>"حساب شخصی و MagicDNS را بررسی کنید",
+                        "busy"=>"پورت رزرو شده یا Funnel فعال است",
+                        "relay"=>"ارتباط محلی آماده نشد",
+                        _=>"مجوز Serve و HTTPS را بررسی کنید"};
+                }));}catch(InvalidOperationException){}
+            };
+            child.Start();child.BeginOutputReadLine();child.BeginErrorReadLine();
+        }catch{CloseBridge();address.Text="فایل پل و مجوز اجرا را بررسی کنید";}
+    }
     bool checking,stopping,closing,listening;
     [STAThread] static void Main(){
         using var singleton=new Mutex(true,@"Local\MiladPrivateHost",out bool first);
@@ -44,7 +92,7 @@ sealed class HostWindow : Form
         };Add(check);
     }
     public HostWindow(){
-        Text="MILAD AI TEAM · RC 1";Font=new Font("Segoe UI",11);ClientSize=new Size(455,590);
+        Text="MILAD AI TEAM · RC 1";Font=new Font("Segoe UI",11);ClientSize=new Size(470,Math.Min(710,Screen.PrimaryScreen!.WorkingArea.Height-60));
         RightToLeft=RightToLeft.Yes;BackColor=Color.FromArgb(5,24,36);ForeColor=Color.White;
         Controls.Add(stack);Add(health);
         Add(new Label{Text="کلید مالک این اجرا · فقط برای ورود در همین رایانه"});
@@ -55,6 +103,9 @@ sealed class HostWindow : Form
         ButtonFor("کامند پس از ورود",()=>Open(Url+"command/index.html"));
         var companion=Path.Combine(AppContext.BaseDirectory,"MiladCompanion.exe");
         ButtonFor("گجت سارا و ثبت سریع",()=>Open(companion));
+        Add(phone);Add(address);
+        phone.Click+=(_,_)=>ToggleBridge();
+        FormClosed+=(_,_)=>CloseBridge();
         ButtonFor("شروع میزبان",Launch);
         ButtonFor("توقف میزبان",async()=>await Stop());
         Startup("MiladPortalHost",Application.ExecutablePath,"شروع میزبان هنگام ورود به ویندوز");
@@ -85,6 +136,7 @@ sealed class HostWindow : Form
     string secret="";
     void Launch(){
         if(Running||stopping)return;
+        if(bridge!=null)CloseBridge();
         key.Clear();key.UseSystemPasswordChar=true;listening=false;
         var info=new ProcessStartInfo(Path.Combine(root,"node.exe"),"server/index.js"){
             WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,
@@ -98,7 +150,12 @@ sealed class HostWindow : Form
         env["MILAD_MANAGED"]="1";env["MILAD_LOOPBACK_ONLY"]="1";env["MILAD_NEWS_SCHEDULE"]="reviewed-files";
         secret=Convert.ToHexString(RandomNumberGenerator.GetBytes(24));env["MILAD_OWNER_TOKEN"]=secret;
         try{
-            node?.Dispose();node=new Process{StartInfo=info};
+            node?.Dispose();node=new Process{StartInfo=info,EnableRaisingEvents=true};
+            node.Exited+=(s,_)=>{
+                try{BeginInvoke(new Action(()=>{
+                    if(ReferenceEquals(node,s)&&bridge!=null)CloseBridge();
+                }));}catch(InvalidOperationException){}
+            };
             node.OutputDataReceived+=(s,e)=>{if(e.Data?.Contains("listening at "+Url.TrimEnd('/'))==true)
                 BeginInvoke(new Action(async()=>{if(ReferenceEquals(node,s)){listening=true;await Check();}}));};
             node.Start();node.BeginOutputReadLine();node.BeginErrorReadLine();
@@ -107,7 +164,7 @@ sealed class HostWindow : Form
     async Task Check(){
         if(stopping||checking)return;
         var child=node;
-        if(!Running){key.Clear();health.Text=node==null?"میزبان خاموش است":"میزبان متوقف شد، پورت ۳۹۷۰ را بررسی کنید";return;}
+        if(!Running){if(bridge!=null)CloseBridge();key.Clear();health.Text=node==null?"میزبان خاموش است":"میزبان متوقف شد، پورت ۳۹۷۰ را بررسی کنید";return;}
         if(!listening)return;
         checking=true;
         try{
@@ -119,7 +176,7 @@ sealed class HostWindow : Form
     }
     async Task Stop(){
         if(!Running||stopping)return;
-        stopping=true;
+        stopping=true;CloseBridge();
         try{
             key.Clear();secret="";node!.StandardInput.WriteLine("stop");node.StandardInput.Close();
             using var timeout=new CancellationTokenSource(12000);await node.WaitForExitAsync(timeout.Token);

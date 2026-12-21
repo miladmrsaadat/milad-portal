@@ -15,3 +15,4 @@ if [[ "$(uname -s)" == Linux && "$(id -u)" != 0 ]]; then
 else
   echo "SKIP report-recovery (requires unprivileged Linux user)"
 fi
+node --test clients/connection/test-phone.cjs >"$PORTAL_QA_OUTPUT/phone.log" 2>&1

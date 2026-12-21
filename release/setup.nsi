@@ -1,5 +1,5 @@
 Unicode true
-Name "MILAD AI TEAM 1.0 RC1"
+Name "MILAD AI TEAM 1.0 RC2"
 OutFile "${TARGET}"
 InstallDir "$LOCALAPPDATA\MiladPortal\App"
 RequestExecutionLevel user
@@ -14,7 +14,7 @@ Section
   CreateShortcut "$DESKTOP\MILAD Portal RC.lnk" "$INSTDIR\Windows\MiladHost.exe"
   CreateShortcut "$DESKTOP\MILAD Sara RC.lnk" "$INSTDIR\Windows\MiladCompanion.exe"
   CreateShortcut "$DESKTOP\MILAD Command RC.lnk" "$INSTDIR\Start-Command.cmd"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiladPortalRC" "DisplayName" "MILAD AI TEAM RC1"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiladPortalRC" "DisplayName" "MILAD AI TEAM RC2"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiladPortalRC" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
 SectionEnd
 Section "Uninstall"
