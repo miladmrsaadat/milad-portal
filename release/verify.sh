@@ -9,3 +9,9 @@ for t in run pages scales visual interaction offline panels studio listening lib
 done
 # Start the independent package first and provide KIT_DIR for the extracted portal.
 if test -n "${KIT_DIR:-}"; then python3 -B qa/v7/independent.py; python3 -B qa/v7/host_resources.py; fi
+if [[ "$(uname -s)" == Linux && "$(id -u)" != 0 ]]; then
+  node qa/v7/report-recovery.js >"$PORTAL_QA_OUTPUT/report-recovery.log" 2>&1
+  echo "PASS report-recovery"
+else
+  echo "SKIP report-recovery (requires unprivileged Linux user)"
+fi
