@@ -11,7 +11,7 @@ export const initial = () => ({
   agentId: "",
   projectId: "",
   dueAt: "",
-  attachments: [] as string[],
+  attachments: [] as {name:string,size:number,sha256:string,content:string}[],
 });
 export type Draft = ReturnType<typeof initial>;
 export function valid(x: Draft) {
@@ -25,7 +25,9 @@ export function valid(x: Draft) {
       (s) => typeof s === "string",
     ) &&
     !!x.title.trim() &&
-    Array.isArray(x.attachments)
+    Array.isArray(x.attachments) && x.attachments.length<=1 &&
+    x.attachments.every(a=>a&&typeof a.name==="string"&&typeof a.content==="string"&&a.content.length<1400000&&
+      Number.isSafeInteger(a.size)&&a.size>0&&a.size<=1048576&&/^[a-f0-9]{64}$/.test(a.sha256))
   );
 }
 export function allowed(url: string, links: string[]) {

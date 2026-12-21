@@ -33,6 +33,27 @@ s=s.replace('  {x.projectId} {x.dueAt}', '''  {x.projectId} {x.dueAt}
 s=s.replace('<p>{t("Studio route unavailable")}</p>','{panel==="Film Studio" && open("Film Studio",base+"film")}')
 s=s.replace('const agents = snapshot ? snapshot.agents : offlineAgents;','const agents = snapshot?.agents?.length ? snapshot.agents : offlineAgents;')
 s=s.replace('  {p.receipts[x.operationId].revision.slice(0, 8)}','''  <a href={"/#/tasks?focus="+encodeURIComponent(p.receipts[x.operationId].serverId)}>{p.receipts[x.operationId].serverId}</a>''')
+s=s.replace('        {field("Destination", pick("destination", destinations))}',"""        <label>{local("Private attachment · 1 MiB", "پیوست خصوصی · تا ۱ مگابایت")}
+        <input type="file" data-private-file disabled={busy} onChange={async e=>{
+          const f=e.currentTarget.files?.[0]
+          e.currentTarget.value=""
+          if(!f)return
+          if(!f.size||f.size>1048576){alert(local("Check file size","اندازه فایل را بررسی کنید"));return}
+          lock(true)
+          try{
+            const raw=await f.arrayBuffer(),bytes=new Uint8Array(raw)
+            const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",raw))).map(v=>v.toString(16).padStart(2,"0")).join("")
+            let binary=""
+            for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.slice(i,i+8192))
+            setD(old=>({...old,attachments:[{name:f.name,size:f.size,sha256,content:btoa(binary)}]}))
+          }catch{failure()}finally{lock(false)}
+        }}/></label>
+        {d.attachments.map(a=><button type="button" key={a.sha256} onClick={()=>change({attachments:[]})}>{a.name} ×</button>)}
+        {field("Destination", pick("destination", destinations))}""")
+s=s.replace('<p>{d.body}</p>', '<p>{d.body}</p><small>{d.attachments.map(a=>a.name).join(" ")}</small>').replace('disabled={!d.title.trim()}', 'disabled={busy||!d.title.trim()}')
+s=s.replace('href={"/#/tasks?focus="+encodeURIComponent(p.receipts[x.operationId].serverId)}','href={"/#/sara?project="+encodeURIComponent(x.projectId)+"&task="+encodeURIComponent(p.receipts[x.operationId].serverId)}')
+backup=root/'src/Backup.tsx'
+backup.write_text(backup.read_text().replace('!x.attachments.length,','x.attachments.length<=1,').replace('  function write() {','  function write() { if(!confirm(fa?"خروجی شامل پیوست‌ها و بدون رمزگذاری است. ادامه می‌دهید؟":"Unencrypted export includes attachments. Continue?"))return;'))
 p.write_text(s)
 p=root/'src/storage.ts'
 s='import {lockRecord,unlockRecords,type RecordData} from "./vault";\n'+p.read_text()

@@ -1,5 +1,5 @@
 """Assemble clean private RC kits from staged, verified dependencies. No deployment."""
-import hashlib,os,shutil,subprocess,sys,zipfile
+import os,shutil,subprocess,sys,zipfile
 from pathlib import Path
 base,dest=map(lambda v:Path(v).resolve(),sys.argv[1:3])
 dest.mkdir(exist_ok=True)
@@ -13,8 +13,14 @@ def write_zip(root,name):
             if f.is_file():
                 assert not f.is_symlink() and f.name not in ('.env','v7-db.json','audit.jsonl') and f.suffix.lower() not in ['.p12','.key','.pem','.pdb','.jks']
                 z.write(f,f.relative_to(root))
-for directory in ['v6','server']:
-    shutil.copytree(directory,kit/directory,ignore=shutil.ignore_patterns('command','test-*.js','__pycache__','*.mp3'))
+# Copy only tracked inputs. Never pick up runtime media or local drafts.
+for name in subprocess.check_output(['git','ls-files','-z','--','v6','server'],text=True).split('\x00'):
+    if not name:continue
+    f=Path(name)
+    if f.match('test-*.js') or f.suffix.lower()=='.mp3':continue
+    if f.is_symlink():raise RuntimeError('unexpected source link')
+    (kit/f.parent).mkdir(exist_ok=True,parents=True)
+    shutil.copy2(f,kit/f)
 shutil.copytree(base/'command/dist',kit/'v6/command')
 for i in [Path('release/START-FA.md'),Path('clients/LICENSE-SARA'),base/'net/LICENSE.txt',base/'net/ThirdPartyNotices.txt']:
     shutil.copy(i,kit)

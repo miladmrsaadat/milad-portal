@@ -31,6 +31,12 @@ async function test(){
  assert.equal((await call(phone)).projects.length,1);
  await call(phone,{action:'thread',projectId:'beta',text:'x'},403);
  input.threadId=(await call(cmd,{...input,action:'thread',text:'گفتگو'},201)).threadId;
+ const file={name:'گزارش.txt',content:Buffer.from('test').toString('base64'),size:4,sha256:crypto.createHash('sha256').update('test').digest('hex')};
+ const task={...input,action:'task',text:'بارگذاری',attachments:[file]};
+ await call(phone,task,403);
+ await call(owner,{...task,attachments:[{...file,sha256:'f'.repeat(64)}]},422);
+ await call(owner,{...task,attachments:[{...file,name:'../test'}]},422);
+ assert.equal(app.loadDb().db.tasks.length,0);
  const key=crypto.randomUUID(),work={...input,action:'task',text:'آزمون'};
  // Drop the client socket only after the registry has committed, without
  // ever forwarding the HTTP status or receipt to the sending client.
@@ -67,6 +73,8 @@ async function test(){
  const memory={...input,action:'import',items:['یادداشت','یادداشت'],consent:true};
  await call(owner,{...memory,consent:false},403);
  await call(phone,memory,403);
+ await call(owner,{...memory,items:[{kind:'note',text:'توکن: test-only'}]},422);
+ await call(owner,{...memory,items:[{kind:'executable',text:'no execution'}]},422);
  const batch=await call(owner,memory,201);assert.equal(batch.duplicates,1);
  await call(owner,{...input,projectId:'beta',action:'undo',consent:true,batch:batch.operationId},409);
  await call(owner,{...input,action:'undo',consent:true,batch:batch.operationId},201);

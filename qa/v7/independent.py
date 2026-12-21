@@ -96,7 +96,22 @@ with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
         page.wait_for_selector('#sharedThread option',state='attached')
         page.select_option('#sharedRoute','gemini')
         page.fill('[data-compose] textarea','تهیه فهرست صحنه‌ها')
+        def lose_receipt(route):
+            if route.request.method=='POST':
+                response=route.fetch()
+                assert response.status==201
+                route.abort()
+            else:route.continue_()
+        page.route('**/api/v1/sara',lose_receipt)
         page.click('[data-compose] button[value=task]')
+        page.wait_for_selector('[data-retry-delivery]')
+        page.unroute('**/api/v1/sara',lose_receipt)
+        page.reload()
+        page.wait_for_selector('[data-retry-delivery]')
+        page.click('[data-retry-delivery]')
+        page.wait_for_selector('[data-pending]',state='hidden')
+        assert len(page.request.get(portal+'api/v1/sara').json()['tasks'])==1
+        print('PASS dropped receipt, encrypted browser queue, reload and exactly one task')
         page.wait_for_selector('[data-stream] a')
         page.screenshot(path=out/'shared-sara.png')
         page.get_by_text('حافظه و دستورهای پروژه · فقط مالک',exact=True).click()
@@ -114,6 +129,27 @@ with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
         page.fill('.sara-control input[type=search]','ویرایش')
         page.click('[data-forget]')
         page.wait_for_selector('[data-memory] article',state='detached')
+        page.fill('.sara-control input[type=search]','')
+        for fixture in [
+            {'format':'personal-assistant-memory-export-v1','entries':[
+                {'memoryNamespace':'profile','text':'مبنای قدیم'},
+                {'text':'رمز عبور: invalid-example'}, {'text':'منقضی','expiresAt':'2001-01-01'}]},
+            {'version':1,'documents':[{'project':'test','body':'منتقل نشود'}],
+             'instructions':{'enabled':True,'sections':[{'title':'قاعده','body':'پاسخ کوتاه','enabled':True}]}}]:
+            page.set_input_files('[data-portable]',dict(name='memory.json',mimeType='application/json',buffer=json.dumps(fixture).encode()))
+            page.locator('[data-selection] input').first.wait_for()
+            count=page.locator('[data-selection] input').count()
+            assert count==(1 if 'entries' in fixture else 2)
+            page.locator('[data-selection] input').last.check()
+            page.click('[data-save]')
+            page.wait_for_selector('[data-memory] [data-undo]')
+            assert page.locator('[data-memory] article').count()==1
+            if 'documents' in fixture:
+                assert 'دستور' in page.inner_text('[data-memory]')
+                assert 'منتقل نشود' not in page.inner_text('[data-memory]')
+            page.click('[data-undo]')
+            page.wait_for_selector('[data-memory] article',state='detached')
+        print('PASS legacy JSON and portable instructions, excluded fields, batch rollback')
         print('PASS selected memory import, edit, search, deletion')
         page.goto(portal+'#/command')
         page.wait_for_selector('.command-room')
@@ -125,7 +161,16 @@ with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
         with page.expect_download() as download:page.click('[data-file]')
         assert 'تهیه فهرست' in download.value.path().read_text()
         page.screenshot(path=out/'shared-command.png')
-        print('task and report verified',flush=True)
+        page.goto(portal+'#/prompt-hub')
+        page.click('.report-library > summary')
+        page.wait_for_selector('[data-report-download]')
+        page.fill('[data-report-query]','چیزی نیست')
+        assert page.locator('[data-report-download]').count()==0
+        page.fill('[data-report-query]','تهیه فهرست')
+        with page.expect_download() as second:page.click('[data-report-download]')
+        assert second.value.path().read_bytes()==download.value.path().read_bytes()
+        page.screenshot(path=out/'report-library.png')
+        print('PASS searchable library report matches task download',flush=True)
         page.set_viewport_size(dict(width=1440,height=900))
         auth.close()
         page.goto(portal+'command/index.html')
@@ -135,14 +180,25 @@ with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
         page.wait_for_selector('#projects option',state='attached')
         page.fill('input[maxlength="180"]','ثبت پس از بستن پورتال')
         page.fill('input[list=projects]',project)
+        page.set_input_files('[data-private-file]',dict(name='سند.txt',mimeType='text/plain',buffer=b'QA command file'))
+        page.get_by_text('سند.txt ×',exact=True).wait_for()
         page.get_by_text('بازبینی',exact=True).click()
         page.get_by_text('ذخیره محلی',exact=True).click()
         page.get_by_text('ارسال به تسک‌های پورتال',exact=True).click()
-        page.wait_for_selector('a[href*="tasks?focus="]')
+        link=page.locator('a[href*="sara?project="]').first
+        link.wait_for()
+        target=link.get_attribute('href')
         page.screenshot(path=out/'command-receipt.png')
         page.reload()
         page.wait_for_selector('#projects option',state='attached')
         assert await_cipher(page)
+        page.goto(portal+target.lstrip('/'))
+        page.wait_for_selector('[data-capture-download]')
+        assert page.input_value('#sharedProject')==project
+        assert 'ثبت پس از بستن' in page.inner_text('[data-stream]')
+        with page.expect_download() as grab:page.click('[data-capture-download]')
+        assert grab.value.path().read_bytes()==b'QA command file'
+        print('PASS Command project deep link and private attachment')
         print("Command task with portal closed. Outbox encrypted on reload.")
         ctx.close()
         auth=browser.new_page()
@@ -151,7 +207,7 @@ with tempfile.TemporaryDirectory() as runtime,sync_playwright() as pw:
         login()
         state=auth.request.get(portal+'api/v1/sara').json()
         print(json.dumps({k:len(state[k]) for k in ['messages','tasks','files','receipts']}))
-        assert len(state['memory'])==1 and state['memory'][0]['deleted'] and not state['memory'][0]['text']
+        assert len(state['memory'])==3 and all(m['deleted'] and not m['text'] for m in state['memory'])
         assert len(state['tasks'])==2 and len(state['files'])==1
         browser.close()
         print('PASS')

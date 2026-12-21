@@ -45,7 +45,7 @@ export async function exchange(_session:string,draft?:Draft){
  const projectId=draft.projectId
  const conversation=await call({action:'thread',text:'Milad Command',projectId},'command-thread-'+projectId)
  const item=await call({projectId,threadId:conversation.threadId,route:'local',action:'task',text:draft.title,
-  notes:draft.body,category:draft.kind,priority:draft.priority==='Normal'?'normal':draft.priority==='High'?'high':'urgent',
+  ...(draft.attachments.length?{attachments:draft.attachments}:{}),notes:draft.body,category:draft.kind,priority:draft.priority==='Normal'?'normal':draft.priority==='High'?'high':'urgent',
   dueDate:draft.dueAt?.slice(0,10)||null},'command-'+draft.operationId)
  const receipt:Receipt={operationId:draft.operationId,serverId:item.taskId,revision:String(item.receipt.revision)}
  if(reconcile(draft,receipt)!=='acknowledged')throw Error('409')

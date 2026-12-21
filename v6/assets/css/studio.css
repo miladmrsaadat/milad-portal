@@ -1240,3 +1240,9 @@ body .stellar:active:after{opacity:1}
 .constellation .portraits a:nth-child(n):after{opacity:1;filter:drop-shadow(0 -5px 12px color-mix(in srgb,var(--edge) 32%,transparent))}
 .constellation .portraits a:nth-child(3) img{filter:drop-shadow(-3px -1px 2px #ffdc9d99) drop-shadow(4px 0 8px #6eb6ff77)}
 .constellation .portraits a:not(:nth-child(3)) img{filter:drop-shadow(0 1px 4px #011221aa) drop-shadow(1px -2px 3px color-mix(in srgb,var(--edge) 30%,transparent))}
+
+.sara-control [data-selection]{max-height:300px;overflow:auto;white-space:pre-wrap}
+.sara-control [data-selection] label{border-bottom:1px solid #5ecdb433;padding:10px;cursor:pointer}
+.sara-control [data-selection] input{accent-color:#21e7bb;width:20px;height:20px;vertical-align:middle}
+.report-library pre{max-height:22rem;overflow:auto;white-space:pre-wrap;font:inherit}
+.report-library>summary{list-style-position:inside}

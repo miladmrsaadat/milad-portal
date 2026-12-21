@@ -1869,6 +1869,7 @@ function renderRegistry(selectedAgent = '') {
       v7Shell('کتابخانهٔ پرامپت‌ها','PROMPT HUB','در هر پوشه عکس، ویدیو، لینک یا یادداشت ثبت کنید. متن پرامپت اختیاری است.',
         '<div class="v7-actions"><button class="btn btn--small btn--ghost" id="v7CatalogExport">دریافت فهرست نسخه‌ها</button></div>',
         kind,'ثبت خصوصی · بدون اجرای خودکار');
+      mountReportLibrary($('.v7-surface'));
       $('#v7CatalogExport').onclick=()=>download('v7-catalog-receipt.json',JSON.stringify(folders.catalogReceipt(),null,2),'application/json');
       return;
     }
@@ -2200,6 +2201,73 @@ function renderRegistry(selectedAgent = '') {
     loadSnapshot(false);
   }
 
+  // One sealed delivery per browser profile. Retrying preserves the exact
+  // request bytes and key, even when the previous tab lost its receipt.
+  async function pendingDelivery(mode,item){
+    const open=indexedDB.open('milad-sara-outbox-1',1);
+    open.onupgradeneeded=()=>open.result.createObjectStore('pending');
+    const db=await new Promise((resolve,reject)=>{
+      open.onsuccess=()=>resolve(open.result);
+      open.onerror=()=>reject(open.error);
+    });
+    try{
+      let record;
+      if(mode==='save'){
+        const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+        const iv=crypto.getRandomValues(new Uint8Array(12));
+        const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(item.body));
+        record={key,iv,cipher,id:item.key};
+      }
+      const previous=await new Promise((resolve,reject)=>{
+        const tx=db.transaction('pending','readwrite'),store=tx.objectStore('pending');
+        const read=store.get('request');
+        read.onsuccess=()=>{
+          if(mode==='save'&&!read.result)store.add(record,'request');
+          if(mode==='clear'&&read.result?.id===item.key)store.delete('request');
+        };
+        tx.oncomplete=()=>resolve(read.result);
+        tx.onabort=()=>reject(tx.error);
+      });
+      if(!previous||mode==='clear')return null;
+      const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:previous.iv},previous.key,previous.cipher);
+      return {key:previous.id,body:new TextDecoder().decode(decoded)};
+    }finally{db.close()}
+  }
+  async function mountReportLibrary(root){
+    const box=document.createElement('details');
+    box.className='sara-control report-library';
+    box.innerHTML=`<summary>گزارش‌های سارا</summary>
+      <label>جست‌وجو در پروژه، متن و شناسه گزارش<input type="search" data-report-query></label>
+      <label>پروژه<select data-report-project></select></label>
+      <output role="status">در حال دریافت…</output><div data-report-rows></div>`;
+    root.append(box);
+    const notice=$('output',box),search=$('input',box),select=$('select',box),rows=$('[data-report-rows]',box);
+    try{
+      const data=await v7Api('/api/v1/sara',{cache:'no-store'});
+      const titles=new Map(data.projects.map(p=>[p.id,p.title]));
+      select.add(new Option('همه پروژه‌ها',''));
+      for(const [id,title] of titles)select.add(new Option(title,id));
+      function show(){
+        const query=search.value.trim().toLocaleLowerCase();
+        const matches=data.files.filter(f=>titles.has(f.projectId)&&(!select.value||select.value===f.projectId)&&
+          [titles.get(f.projectId),f.body,f.operationId,f.id].some(t=>t.toLocaleLowerCase().includes(query))).reverse();
+        notice.textContent=matches.length?fa(matches.length)+' گزارش ثبت‌شده':'گزارشی پیدا نشد.';
+        rows.replaceChildren();
+        for(const file of matches){
+          const entry=document.createElement('article');
+          entry.innerHTML=`<strong>${esc(titles.get(file.projectId))}</strong> · <time>${esc(new Date(file.createdAt).toLocaleString('fa-IR'))}</time>
+          <details><summary>متن گزارش</summary><pre dir="auto">${esc(file.body)}</pre><small dir="ltr">${esc(file.operationId)}</small></details>
+          <button data-report-download>دریافت Markdown</button>`;
+          $('button',entry).onclick=async()=>{
+            if(await sha(file.body)!==file.sha256){notice.textContent='اثر انگشت فایل معتبر نیست.';return}
+            download(file.id+'.md',file.body,'text/markdown');
+          };
+          rows.append(entry);
+        }
+      }
+      search.oninput=select.onchange=show;show();
+    }catch{notice.textContent='گزارش‌ها در دسترس نیستند. اتصال یا نشست مالک را بررسی کنید.'}
+  }
   function saraWorkspace(root){
     if(window.__PORTAL_PUBLIC_DEMO__||!root)return;
     const host=document.createElement('section');
@@ -2217,6 +2285,8 @@ function renderRegistry(selectedAgent = '') {
         <details><summary>جفت‌سازی و مجوزها</summary><select aria-label="نوع دستگاه" id="sharedDevice"><option value="windows">Windows</option><option value="android">Android</option><option value="command">Command</option></select>
         <button data-pair>کد یک‌بارمصرف</button><code dir="ltr"></code><div data-devices></div></details>
       </section><section>
+        <section data-pending hidden><p></p><button data-retry-delivery>ارسال مجدد همان درخواست</button>
+        <button data-discard-delivery>حذف از صف این مرورگر</button></section>
         <div data-stream></div>
         <form data-compose><textarea required maxlength="300" aria-label="درخواست" placeholder="پیام یا عنوان تسک"></textarea>
         <button value="message">ثبت پیام</button><button value="task">ثبت تسک</button><button value="report" formnovalidate>ساخت گزارش</button></form>
@@ -2224,29 +2294,59 @@ function renderRegistry(selectedAgent = '') {
         <details><summary>حافظه و دستورهای پروژه · فقط مالک</summary>
           <input type="search" placeholder="جست‌وجوی حافظه" aria-label="جست‌وجوی حافظه">
           <div data-memory></div>
+          <label>خروجی JSON حافظهٔ سارا ۰٫۲ یا اندروید<input data-portable type="file" accept=".json,application/json"></label>
+          <small>فایل روی همین دستگاه خوانده می‌شود. دستورها فقط متن‌اند. حداکثر ۱۰۰ مورد در هر انتقال انتخاب کنید.</small>
+          <div data-preview-count role="status"></div>
           <textarea data-import aria-label="متن انتخابی" placeholder="هر مورد در یک خط، بدون اطلاعات ورود"></textarea>
           <button data-preview>پیش‌نمایش انتقال</button><div data-selection></div>
           <button data-save>با رضایت من موارد انتخابی ذخیره شوند</button>
           <small>انتقال به مدل خاموش است.</small></details>`;
     const q=k=>$(k,host),project=q('#sharedProject'),thread=q('#sharedThread'),notice=q('output');
     let data,serial=0,busy=false,last;
+    const target=new URLSearchParams(location.hash.split('?')[1]||'');
     const select=(el,rows,value)=>{el.replaceChildren(...rows.map(r=>new Option(r.title,r.id)));if(rows.some(r=>r.id===value))el.value=value};
     const mine=rows=>rows.filter(r=>r.projectId===project.value);
     const current=rows=>mine(rows).filter(r=>r.threadId===thread.value);
+    let pending;
+    async function readPending(){
+      try{
+        const saved=await pendingDelivery('get');
+        pending=saved;
+        const el=q('[data-pending]');
+        el.hidden=!saved;
+        if(!saved)return;
+        const request=JSON.parse(saved.body);
+        const same=request.projectId===project.value;
+        const name=data.projects.find(p=>p.id===request.projectId)?.title;
+        $('p',el).textContent='در صف · '+(name||'پروژه در دسترس نیست')+(same?' · '+(request.text||'گزارش'):' · برای ادامه پروژه را انتخاب کنید.');
+        q('[data-retry-delivery]').disabled=!same||!name;
+      }catch{notice.textContent='صف رمزگذاری‌شده این مرورگر در دسترس نیست.'}
+    }
+    q('[data-retry-delivery]').onclick=()=>{
+      if(!pending||busy)return;
+      const request=JSON.parse(pending.body);
+      if(request.projectId!==project.value||!['message','task','thread','report'].includes(request.action))return;
+      if(request.action!=='thread'&&!mine(data.threads).some(t=>t.id===request.threadId))return;
+      send(request.action,{},pending);
+    };
+    q('[data-discard-delivery]').onclick=async()=>{
+      if(busy||!pending||!confirm('ممکن است قبلاً روی سرور ثبت شده باشد. فقط نسخهٔ محلی حذف شود؟'))return;
+      await pendingDelivery('clear',pending);last=null;await readPending();
+    };
     function renderMessages(){
-      q('[data-stream]').innerHTML=current(data.messages).map(m=>`<article><small>${esc(m.route)} · ${esc(new Date(m.at).toLocaleString('fa-IR'))}</small><p dir="auto">${esc(m.text)}</p>${m.taskId?`<a href="#/tasks?focus=${encodeURIComponent(m.taskId)}">مشاهده تسک</a>`:''}</article>`).join('')||'گفتگو را بسازید یا انتخاب کنید.';
+      q('[data-stream]').innerHTML=current(data.messages).map(m=>`<article><small>${esc(m.route)} · ${esc(new Date(m.at).toLocaleString('fa-IR'))}</small><p dir="auto">${esc(m.text)}</p>${(m.attachments||[]).map(a=>`<a data-capture-download href="/api/v1/studio/file/${esc(a.sha256)}" download="${esc(a.name)}">${esc(a.name)} ↓</a> `).join('')}${m.taskId?`<a href="#/tasks?focus=${encodeURIComponent(m.taskId)}">مشاهده تسک</a>`:''}</article>`).join('')||'گفتگو را بسازید یا انتخاب کنید.';
       q('[data-results]').innerHTML=current(data.jobs).map(j=>`<article>${esc(j.title)} · ${esc(j.status)} ${j.status==='queued'?`<button data-cancel="${esc(j.id)}">لغو</button>`:j.fileId?`<button data-file="${esc(j.fileId)}">دریافت Markdown</button>`:''}</article>`).join('')+
         '<details><summary>رسیدهای پروژه</summary>'+mine(data.receipts.map(r=>({...r,projectId:r.operation.projectId}))).reverse().map(r=>`<p>${esc(r.status)} · ${esc(r.operationId)}</p>`).join('')+'</details>';
     }
     function memory(){
       const needle=q('[type=search]').value.toLowerCase();
-      q('[data-memory]').innerHTML=mine(data.memory).filter(m=>!m.deleted&&m.text.toLowerCase().includes(needle)).map(m=>`<article><p>${esc(m.text)}</p><small>نسخه ${m.revision}</small>
+      q('[data-memory]').innerHTML=mine(data.memory).filter(m=>!m.deleted&&m.text.toLowerCase().includes(needle)).map(m=>`<article><small>${m.kind==='instruction'?'دستور':'یادداشت'}</small><p>${esc(m.text)}</p><small>نسخه ${m.revision}</small>
         <button data-edit="${m.id}">ویرایش</button><button data-forget="${m.id}">حذف</button>
         ${m.batch?`<button data-undo="${m.batch}">بازگردانی این انتقال</button>`:''}
         <details><summary>تاریخچه</summary>${m.history.map(h=>'<p>'+esc(h.text)+'</p>').join('')}</details></article>`).join('');
     }
     function renderProject(tid){
-      select(thread,mine(data.threads),tid);renderMessages();memory();
+      select(thread,mine(data.threads),tid);renderMessages();memory();readPending();
       q('[data-devices]').innerHTML=mine(data.devices).filter(d=>!d.revoked&&d.expires>Date.now()).map(d=>`<p>${esc(d.client)} · ${esc(d.id.slice(-6))}<button data-revoke="${d.id}">ابطال</button></p>`).join('');
     }
     async function refresh(tid=thread.value,keep=false){
@@ -2254,20 +2354,41 @@ function renderRegistry(selectedAgent = '') {
       try{
         const state=await v7Api('/api/v1/sara',{cache:'no-store'});
         if(!host.isConnected||serial!==n)return;
+        if(!data&&target.has('project')&&target.has('task')){
+          const match=state.messages.find(m=>m.projectId===target.get('project')&&m.taskId===target.get('task'));
+          if(match){
+            select(project,state.projects,match.projectId);tid=match.threadId;
+          }else notice.textContent='تسک در پروژهٔ مورد نظر موجود نیست.';
+        }
         data=state;select(project,data.projects,project.value);renderProject(tid);
         if(!project.value)q('[data-new-project]').open=true;
         if(!keep)notice.textContent=project.value?'متصل به سرویس مادر':'برای آغاز، پروژه‌ای ثبت کنید.';
         if(current(data.jobs).some(j=>j.status==='queued'))setTimeout(()=>{if(host.isConnected&&!busy)refresh(thread.value,true)},900);
       }catch{notice.textContent=keep?'ثبت قطعی انجام شد، تازه‌سازی ناموفق بود.':'میزبان در دسترس نیست یا نشست منقضی شده است.'}
     }
-    async function send(action,fields={}){
+    async function send(action,fields={},retry=null){
       if(!data||busy||!project.value)return;
-      if(['task','message','report'].includes(action)&&!thread.value){notice.textContent='ابتدا گفتگو را انتخاب کنید.';return}
-      const body=JSON.stringify({action,projectId:project.value,threadId:thread.value,route:q('#sharedRoute').value,...fields});
+      if(!retry&&['task','message','report'].includes(action)&&!thread.value){notice.textContent='ابتدا گفتگو را انتخاب کنید.';return}
+      const body=retry?.body||JSON.stringify({action,projectId:project.value,threadId:thread.value,route:q('#sharedRoute').value,...fields});
+      const durable=['thread','task','message','report'].includes(action);
+      if(retry)last=retry;
       if(body!==last?.body)last={body,key:crypto.randomUUID()};
       busy=true;project.disabled=thread.disabled=true;
       try{
+        if(durable){
+          let old;
+          try{old=await pendingDelivery('save',last)}
+          catch{notice.textContent='ذخیرهٔ امن ممکن نیست. درخواست ارسال نشد.';return}
+          if(old){
+            if(old.body!==body||retry&&old.key!==retry.key){notice.textContent='ابتدا مورد قبلی صف را بررسی کنید.';await readPending();return}
+            last=old;
+          }
+        }
         const r=await v7Api('/api/v1/sara',{method:'POST',headers:{'Idempotency-Key':last.key},body});
+        if(durable){
+          try{await pendingDelivery('clear',last)}
+          catch{notice.textContent='ثبت قطعی انجام شد. حذف از صف ناموفق بود.';return}
+        }
         last=null;
         if(r.code){
           q('code').textContent=r.code;
@@ -2275,12 +2396,18 @@ function renderRegistry(selectedAgent = '') {
           notice.textContent='کد اتصال این پروژه تا دو دقیقه معتبر است.';return;
         }
         notice.textContent=r.added!=null?`ذخیره ${fa(r.added)} · تکراری ${fa(r.duplicates)}`:r.receipt?.status==='queued'?'گزارش در صف قرار گرفت.':'ثبت قطعی در سرویس مادر';
-        if(['task','message'].includes(action))q('[data-compose]').reset();
+        if(['task','message'].includes(action)&&q('[data-compose] textarea').value===JSON.parse(body).text)q('[data-compose]').reset();
         if(action==='thread')q('[data-create]').reset();
-        if(action==='import'){q('[data-selection]').replaceChildren();q('[data-import]').value=''}
-        await refresh(r.threadId||thread.value,true);
+        if(action==='import'){clearSelection();q('[data-import]').value='';q('[data-portable]').value=''}
+        await refresh(r.threadId||(retry&&JSON.parse(body).threadId)||thread.value,true);
         if(action==='task')syncServerTasks();
-      }catch(e){notice.textContent=e.status?'ثبت نشد · '+(e.data?.error||e.status):'رسید نامشخص · متن را تغییر ندهید و دوباره بفرستید.'}
+      }catch(e){
+        if(durable){
+          if([400,409,413,422].includes(e.status))await pendingDelivery('clear',last);
+          await readPending();
+        }
+        notice.textContent=e.status?'ثبت نشد · '+(e.data?.error||e.status):'رسید نامشخص · متن را تغییر ندهید و دوباره بفرستید.';
+      }
       finally{busy=false;project.disabled=thread.disabled=false}
     }
     let registering;
@@ -2305,16 +2432,59 @@ function renderRegistry(selectedAgent = '') {
     };
     q('[data-refresh]').onclick=()=>refresh();
     q('[data-pair]').onclick=()=>send('pair',{client:q('#sharedDevice').value});
-    project.onchange=()=>{q('code').textContent='';q('[data-selection]').replaceChildren();q('[data-import]').value='';q('[data-compose]').reset();renderProject()};
+    project.onchange=()=>{q('code').textContent='';clearSelection();q('[data-import]').value='';q('[data-portable]').value='';q('[data-compose]').reset();renderProject()};
     thread.onchange=()=>{q('[data-compose]').reset();renderMessages()};
     q('[data-create]').onsubmit=e=>{e.preventDefault();send('thread',{text:e.target.elements[0].value})};
     q('[data-compose]').onsubmit=e=>{e.preventDefault();send(e.submitter.value,{text:e.target.elements[0].value})};
     q('[type=search]').oninput=memory;
-    q('[data-import]').oninput=()=>q('[data-selection]').replaceChildren();
+    let candidates=[],previewId=0;
+    function clearSelection(){
+      previewId++;candidates=[];
+      q('[data-selection]').replaceChildren();q('[data-preview-count]').textContent='';
+    }
+    function preview(items){
+      const privatePattern=/-----BEGIN .*PRIVATE KEY|(?:access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|password|passwd|رمز\s*عبور|گذرواژه|توکن)\s*[:=]|Bearer\s+\S+|AIza[\w-]{20,}|sk-[\w-]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|data:audio\//i;
+      candidates=items.filter(row=>typeof row.text==='string'&&row.text.trim()&&row.text.length<=4000&&!privatePattern.test(row.text)&&
+        !row.disabled&&!row.expired);
+      q('[data-preview-count]').textContent=`${fa(candidates.length)} قابل انتخاب · ${fa(items.length-candidates.length)} مورد مسدود یا نامعتبر · مقصد ${project.selectedOptions[0]?.text||'انتخاب نشده'}`;
+      for(const [i,row] of candidates.entries()){
+        const label=document.createElement('label'),check=document.createElement('input');
+        check.type='checkbox';check.value=String(i);
+        label.append(check,document.createTextNode((row.kind==='instruction'?'دستور':'یادداشت')+' · '+(row.source||'متن')+' · '+row.text));
+        q('[data-selection]').append(label);
+      }
+    }
+    q('[data-import]').oninput=()=>{clearSelection();q('[data-portable]').value=''};
     q('[data-preview]').onclick=()=>{
-      q('[data-selection]').innerHTML=q('[data-import]').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>`<label><input type="checkbox" value="${esc(x)}">${esc(x)}</label>`).join('');
+      clearSelection();
+      preview(q('[data-import]').value.split('\n').filter(Boolean).map(text=>({text,kind:'note'})));
     };
-    q('[data-save]').onclick=()=>send('import',{items:$$('[data-selection] :checked',host).map(x=>x.value),consent:true});
+    q('[data-portable]').onchange=async e=>{
+      clearSelection();q('[data-import]').value='';
+      const file=e.target.files[0],ticket=previewId;
+      if(!file)return;
+      try{
+        if(file.size>2*1024*1024)throw Error();
+        const doc=JSON.parse(await file.text());
+        if(ticket!==previewId)return;
+        let items;
+        if(doc.format==='personal-assistant-memory-export-v1'&&Array.isArray(doc.entries)){
+          items=doc.entries.map(r=>({kind:'note',source:r.memoryNamespace,text:r.text,disabled:r.retention==='Session',
+            expired:!!r.expiresAt&&!(Date.parse(r.expiresAt)>Date.now())}));
+        }else if(doc.version===1&&Array.isArray(doc.documents)){
+          items=doc.documents.map(r=>({kind:'note',source:r.project,text:r.body}));
+          for(const row of doc.instructions?.sections||[])items.push({kind:'instruction',source:row.title,text:row.body,
+            disabled:doc.instructions.enabled!==true||row.enabled!==true});
+        }else throw Error();
+        if(items.length>2000)throw Error();
+        preview(items);
+      }catch{if(ticket===previewId){clearSelection();q('[data-preview-count]').textContent='قالب نامعتبر یا بیش از ۲ مگابایت. هیچ موردی منتقل نشد.'}}
+    };
+    q('[data-save]').onclick=()=>{
+      const items=$$('[data-selection] :checked',host).map(x=>candidates[Number(x.value)]).map(({kind,text})=>({kind,text}));
+      if(!items.length||items.length>100){notice.textContent='بین یک و صد مورد انتخاب کنید.';return}
+      send('import',{items,consent:true});
+    };
     host.addEventListener('click',e=>{
       const d=e.target.dataset;
       if(d.file){const f=mine(data.files).find(x=>x.id===d.file);if(f)download('report.md',f.body,'text/markdown')}

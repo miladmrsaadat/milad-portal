@@ -8,7 +8,7 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
   const store=db=>db.sara??={schema:'milad.sara/1',devices:[],codes:[],threads:[],messages:[],memory:[],requests:{},files:[]};
   const ownerOnly=user=>{if(!['owner','synthetic-tester'].includes(user.role))fail('owner_required',403)};
   const text=(value,max=4000)=>{
-    if(typeof value!=='string'||!value.trim()||value.length>max||/-----BEGIN .*PRIVATE KEY|(?:access_token|api[_-]?key|password)\s*[:=]|Bearer\s+\S+/i.test(value))fail('invalid_text');
+    if(typeof value!=='string'||!value.trim()||value.length>max||/-----BEGIN .*PRIVATE KEY|(?:access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|password|passwd|رمز\s*عبور|گذرواژه|توکن)\s*[:=]|AIza[\w-]{20,}|sk-[\w-]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|data:audio\/|Bearer\s+\S+/i.test(value))fail('invalid_text');
     return value.trim();
   };
   function complete(){
@@ -18,10 +18,11 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
       for(const job of db.missions.filter(m=>m.type==='sara.report'&&m.status==='queued')){
         const p=db.projects.find(x=>x.id===job.projectId);
         const tasks=db.tasks.filter(t=>t.projectId===job.projectId);
+        const md=value=>String(value).replace(/[\r\n]+/g,' ').replace(/([\\`*_[\]<>!])/g,'\\$1');
         db.revision++;
         if(!p)job.status='failed';
         else{
-          const body=['# '+p.title,now(),...tasks.map(t=>'- ['+t.status+'] '+t.title)].join('\n');
+          const body=['# '+md(p.title),now(),...tasks.map(t=>'- ['+t.status+'] '+md(t.title))].join('\n');
           const file={id:id('report'),projectId:p.id,operationId:job.id,body,sha256:sha(body),createdAt:now()};
           db.sara.files.push(file);
           job.status='completed';job.fileId=file.id;
@@ -100,8 +101,15 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
           const message={id:id('msg'),actor,threadId:conversation.id,projectId:p.id,operationId:operation.id,at,route:x.route,
             text:x.action==='report'?'گزارش پروژه':text(x.text),state:x.action==='message'?'recorded':'committed'};
           if(x.action==='task'){
-            const task=validateTaskInput({title:text(x.text,300),notes:x.notes||null,projectId:p.id,priority:x.priority||'normal',dueDate:x.dueDate,category:x.category||'general'},db);
+            if(x.attachments!=null)ownerOnly(user);
+            const attachments=require('./client-contracts').validateFiles(x.attachments,fail);
+            const task=validateTaskInput({attachments,title:text(x.text,300),notes:x.notes||null,projectId:p.id,priority:x.priority||'normal',dueDate:x.dueDate,category:x.category||'general'},db);
             Object.assign(task,{createdAt:at,updatedAt:at,revision:db.revision+1,watchers:['sara'],history:[{at,event:'sara.created'}]});
+            if(attachments.length){
+              db.captureFiles??={};
+              for(const file of x.attachments)db.captureFiles[file.sha256]=file.content;
+              message.attachments=attachments;
+            }
             db.tasks.push(task);message.taskId=result.taskId=task.id;
           }
           if(x.action==='edit'){
@@ -139,18 +147,23 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
             const m=check(lookup(s.memory,x.memoryId));revise(m);
             if(m.deleted)fail('deleted',409);
             if(x.action==='forget')Object.assign(m,{text:'',history:[],deleted:true});
-            else{m.history.push({text:m.text,revision:m.revision,at:m.at});m.text=text(x.text);m.digest=sha(m.text.normalize('NFC'))}
+            else{const value=text(x.text),digest=sha(value.normalize('NFC'));
+              if(s.memory.some(a=>a!==m&&a.projectId===p.id&&a.digest===digest))fail('duplicate_memory',409);
+              m.history.push({text:m.text,revision:m.revision,at:m.at});m.text=value;m.digest=digest}
             m.at=at;m.revision++;break;
           }
           const list=x.action==='import'?x.items:[x.text];
           if(!Array.isArray(list)||!list.length||list.length>100)fail('invalid_selection');
           result.added=0;result.duplicates=0;
           for(const v of list){
-            const value=text(v),digest=sha(value.normalize('NFC'));
-            if(s.memory.some(m=>m.projectId===p.id&&(m.deleted?m.digest===digest:m.text.normalize('NFC')===value.normalize('NFC')))){
+            const migrated=typeof v==='object'&&v!==null;
+            const kind=migrated?v.kind:'note';
+            if(!['note','instruction'].includes(kind))fail('invalid_kind');
+            const value=text(migrated?v.text:v),digest=sha(value.normalize('NFC'));
+            if(s.memory.some(m=>m.projectId===p.id&&(m.deleted||(m.kind||'note')===kind)&&(m.deleted?m.digest===digest:m.text.normalize('NFC')===value.normalize('NFC')))){
               result.duplicates++;continue;
             }
-            s.memory.push({id:id('mem'),projectId:p.id,batch:x.action==='import'?operation.id:null,text:value,digest,revision:1,at,history:[],modelConsent:false});
+            s.memory.push({id:id('mem'),kind,projectId:p.id,batch:x.action==='import'?operation.id:null,text:value,digest,revision:1,at,history:[],modelConsent:false});
             result.added++;
           }
           break;

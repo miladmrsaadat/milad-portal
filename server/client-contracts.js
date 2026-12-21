@@ -8,23 +8,27 @@ const adapters=Object.freeze({
  routes:{sara:'#/sara',news:'#/news',music:'#/music',film:'#/film',projects:'#/registry',gemini:'#/production',tasks:'#/tasks'},
  caveira:'disabled',paperclip:'disabled',liveVoice:'unverified'
 });
+function validateFiles(files,fail,counter={size:0}){
+  if(files!=null&&(!Array.isArray(files)||files.length>20))fail('invalid_attachment');
+  return (files||[]).map(a=>{
+     if(!a||typeof a.content!=='string'||typeof a.name!=='string'||/[\x00-\x1f/:\\]/.test(a.name)||a.name==='.'||a.name==='..')fail('unsafe_file');
+     const bytes=Buffer.from(a.content,'base64');counter.size+=bytes.length;
+     if(counter.size>adapters.maxBytes||bytes.toString('base64')!==a.content||bytes.length!==a.size||hash(bytes)!==a.sha256)fail('invalid_file_hash');
+     return {name:a.name,sha256:a.sha256,size:a.size,type:'application/octet-stream'};
+   });
+}
 function capture({db,project,input,add,validateTaskInput,fail,now,agents},preview=false){
  const batch=input.batch;
  if(!batch||batch.schema!=='milad-capture/1'||!clients.includes(batch.client)||batch.projectId!==project.id||
    !Array.isArray(batch.items)||!batch.items.length||batch.items.length>50)fail('invalid_capture');
  const ids=new Set(),pending=[];
- let size=0;
+ const counter={size:0};
  for(const row of batch.items){
    if(!row||typeof row.id!=='string'||!/^[a-zA-Z0-9_-]{1,60}$/.test(row.id)||ids.has(row.id))fail('invalid_capture_id');
    ids.add(row.id);
    const id='tsk_'+hash(JSON.stringify([batch.client,project.id,row.id])).slice(0,40);
    if(row.attachments!=null&&!Array.isArray(row.attachments))fail('invalid_attachment');
-   const attachments=(row.attachments||[]).map(a=>{
-     if(!a||typeof a.content!=='string'||typeof a.name!=='string'||/[\x00-\x1f/:\\]/.test(a.name)||a.name==='.'||a.name==='..')fail('unsafe_file');
-     const bytes=Buffer.from(a.content,'base64');size+=bytes.length;
-     if(size>adapters.maxBytes||bytes.toString('base64')!==a.content||bytes.length!==a.size||hash(bytes)!==a.sha256)fail('invalid_file_hash');
-     return {name:a.name,sha256:a.sha256,size:a.size,type:'application/octet-stream'};
-   });
+   const attachments=validateFiles(row.attachments,fail,counter);
    const agent=agents.includes(row.agent)?row.agent:null;
    const fingerprint=hash(JSON.stringify(row));
    const previous=db.tasks.find(x=>x.id===id);
@@ -42,7 +46,7 @@ function capture({db,project,input,add,validateTaskInput,fail,now,agents},previe
    for(const a of files)db.captureFiles[a.sha256]=a.content;
    db.tasks.push(task);add('assigned',{taskId:task.id,text:task.title,agent:task.responsibleAgent,client:task.client});
  }
- return {accepted:pending.length,duplicates:batch.items.length-pending.length,unassigned:pending.filter(v=>!v.task.responsibleAgent).length,bytes:size};
+ return {accepted:pending.length,duplicates:batch.items.length-pending.length,unassigned:pending.filter(v=>!v.task.responsibleAgent).length,bytes:counter.size};
 }
 function registerDevice({input,project,db,fail,add}){
  db.devices??=[];
@@ -89,3 +93,5 @@ function prompt({input,project,entries,add,fail,stringField}){
     parent:previous?.id||null,status:'quarantined'});
 }
 module.exports={adapters,capture,registerDevice,prompt};
+
+module.exports.validateFiles=validateFiles;
