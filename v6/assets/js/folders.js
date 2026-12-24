@@ -66,7 +66,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     const src=/^data:image\/webp;base64,/.test(p.folderCover||'')?p.folderCover:safeUrl(p.coverUrl||p.versions?.find(v=>v.coverUrl)?.coverUrl);
     const music=p.kind==='music';
     const hue=[...String(p.id)].reduce((a,c)=>a*31+c.charCodeAt(0)|0,0)%360;
-    return `<button type="button" class="folder${src||p.screenshot?'':' fallback-art'}" title="${esc(p.title)}" data-folder="${esc(p.id)}"  aria-label="باز کردن ${esc(p.title)}">
+    return `<button type="button" class="folder${src||p.screenshot?'':' fallback-art'}" title="${esc(p.title)}" data-folder="${esc(p.id)}">
       <img class="folder-back" ${p.screenshot&&!src?'data-shotimg="'+esc(p.id)+'"':''} loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(src||('assets/public-demo/'+(music?'vinyl':'folder-insert')+'.webp'))}" style="${src||p.screenshot?'':'filter:hue-rotate('+hue+'deg)'}">
       <span class="folder-front"><svg class="glass-lip" viewBox="0 0 300 180" preserveAspectRatio="none" aria-hidden="true"><path d="M1 22Q1 1 22 1H97Q106 1 113 7L139 28Q145 33 154 33H278Q299 33 299 55V158Q299 179 278 179H22Q1 179 1 158Z"/></svg><strong dir="auto">${esc(p.title)}</strong><small>${fa(items(p).filter(x=>x.type==='note').length)} یادداشت</small>${icon('arrow-up-left')}</span></button>`;
   }

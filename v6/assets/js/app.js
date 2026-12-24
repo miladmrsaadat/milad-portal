@@ -233,7 +233,7 @@
         <div class="pod__inner">
           <a class="pod__lid" href="#/specialty/${sp.id}" aria-label="باز کردن ${esc(sp.name)}"></a>
           <div class="pod__glass">
-            <a class="pod__media" href="#/specialty/${sp.id}" aria-label="باز کردن صفحهٔ ${esc(sp.name)}">
+            <a class="pod__media" href="#/specialty/${sp.id}" aria-label="${window.__PORTAL_PUBLIC_DEMO__ ? esc(sp.code) + ' · ' : ''}باز کردن صفحهٔ ${esc(sp.name)}">
               ${media}
               <span class="pod__scan"></span>
             </a>
@@ -986,7 +986,7 @@
         const group=projects.filter(p=>p.specialtyId===sp.id).sort(byUpdated);
         const title=esc(sp.name);
         return `<article style="--accent:${sp.accent}">
-          <a class="affairs-link" href="#/specialty/${sp.id}" aria-label="${title}"><b>${title}</b><small>${fa(group.length)} پروژه</small></a>
+          <a class="affairs-link" href="#/specialty/${sp.id}"><b>${title}</b><small>${fa(group.length)} پروژه</small></a>
           ${[0,1,2].map(n=>{
             const p=group[n];
             if(!p)return '<div aria-hidden="true" class="affairs-blank"></div>';
