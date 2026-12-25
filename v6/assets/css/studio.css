@@ -1340,3 +1340,11 @@ body .stellar:active:after{opacity:1}
 .tb p{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){.tb-intake{grid-template-columns:1fr;justify-items:center}.tb-fields{width:100%}.tb-row{grid-template-columns:72px minmax(0,1fr)}.tb-cover{width:72px;height:60px}}
 @media(prefers-reduced-motion:reduce){.tb-ball{transition:none}}
+.tb-chips{display:flex;flex-wrap:wrap;gap:8px}
+.tb-chip{padding:6px 14px;border-radius:999px;border:1px solid #ffffff33;background:#061321da;color:#ecf7ff;cursor:pointer;font-family:inherit}
+.tb-chip.is-on{border-color:#70f5d2;box-shadow:0 0 16px #18efcf55}
+.tb-rail{display:flex;align-items:center;gap:10px}
+.tb-rail__bar{flex:1;height:10px;border-radius:999px;background:#ffffff1a;overflow:hidden}
+.tb-rail__bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#18efcf,#4fe3c1,#ffe08a);transition:width .25s}
+.tb-rail input[type=range]{width:130px;accent-color:#4fe3c1}
+.tb-vacuum{border-color:#70f5d288}

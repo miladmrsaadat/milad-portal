@@ -47,10 +47,20 @@ const upload = (name, body, note = '') => call('/file', { method: 'POST', body, 
     assert.equal(got.data.toString(), '<script>1</script>');
     assert.equal((await upload('empty.txt', Buffer.alloc(0))).res.status, 422);
     assert.equal((await call('/item/' + pdf.id, { method: 'PATCH', body: JSON.stringify({ title: 'تازه', thumb: 'javascript:1' }) })).data.item.thumb, '');
+    // Vacuum source, progress/priority/favorite/tags, export + idempotent import.
+    const vac = (await call('', { method: 'POST', body: JSON.stringify({ text: 'صفحه‌ی نمونه\nhttps://example.com/vacuum', source: 'vacuum' }) })).data.item;
+    assert.equal(vac.source, 'vacuum');
+    const patched = (await call('/item/' + vac.id, { method: 'PATCH', body: JSON.stringify({ progress: 80, priority: 'high', favorite: true, tags: ['توپ'] }) })).data.item;
+    assert.deepEqual([patched.progress, patched.priority, patched.favorite, patched.tags], [80, 'high', true, ['توپ']]);
+    assert.equal((await call('/item/' + vac.id, { method: 'PATCH', body: JSON.stringify({ progress: 140 }) })).data.item.progress, 100);
+    const bundle = (await call('/export')).data;
+    assert.equal(bundle.app, 'milad-toop');
+    const reimport = (await call('/import', { method: 'POST', body: JSON.stringify({ items: bundle.items }) })).data;
+    assert.equal(reimport.added, 0);
     await call('/item/' + link.id, { method: 'DELETE' });
     await stop(); await start();
     const after = (await call('')).data.items;
-    assert.equal(after.length, 3);
+    assert.equal(after.length, 4);
     assert.equal(after.find(x => x.id === pdf.id).title, 'تازه');
     assert.equal(fs.readdirSync(path.join(runtime, 'toop-box', 'files')).length, 2);
     console.log('test-toop-box: PASS');

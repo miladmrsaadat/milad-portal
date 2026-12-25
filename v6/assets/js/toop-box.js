@@ -12,17 +12,22 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   note.setAttribute('aria-label', 'متن یا لینک برای توپ');
   const addText = el('button', { type: 'button', className: 'btn btn--solid', textContent: 'بده به توپ' });
   const addFolder = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'انتخاب یک پوشه' });
+  const vacuum = el('button', { type: 'button', className: 'btn btn--ghost tb-vacuum', textContent: '🧹 جاروبرقی صفحه' });
+  vacuum.title = 'همه‌ی لینک‌های قابل مشاهده‌ی این صفحه را جمع می‌کند و داخل توپ می‌اندازد';
+  const exportBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'خروجی بکاپ' });
   const status = el('output', { className: 'tb-status' }); status.setAttribute('role', 'status');
   const search = el('input', { className: 'input', type: 'search', id: 'tbSearch', placeholder: 'جست‌وجو در همه‌ی ذخیره‌ها' });
   search.setAttribute('aria-label', 'جست‌وجو در توپ');
   const shelves = el('div', { className: 'tb-shelves' }), rows = el('div', { className: 'tb-rows' });
+  const chips = el('div', { className: 'tb-chips', role: 'group' }); chips.setAttribute('aria-label', 'نمای سریع توپ');
+  const norm = value => String(value || '').toLocaleLowerCase('fa').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ه').replace(/[\u064b-\u0652\u0670]/g, '').replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim();
   const root = el('section', { className: 'tb' },
-    el('div', { className: 'tb-intake' }, ball, el('div', { className: 'tb-fields' }, note, el('div', { className: 'tb-actions' }, addText, addFolder), status)),
-    picker, folderPicker, search, shelves, rows);
+    el('div', { className: 'tb-intake' }, ball, el('div', { className: 'tb-fields' }, note, el('div', { className: 'tb-actions' }, addText, addFolder, vacuum, exportBtn), status)),
+    picker, folderPicker, search, chips, shelves, rows);
   host.prepend(root);
-  if (demo) { status.textContent = 'در نسخه‌ی نمایشی ذخیره خاموش است.'; addText.disabled = addFolder.disabled = ball.disabled = true; }
+  if (demo) { status.textContent = 'در نسخه‌ی نمایشی ذخیره خاموش است.'; addText.disabled = addFolder.disabled = ball.disabled = vacuum.disabled = exportBtn.disabled = true; }
 
-  let data = { items: [], categories: [] }, open = '';
+  let data = { items: [], categories: [] }, open = '', view = 'all';
   const api = async (url, options) => (await fetcher('/api/v1/toop-box' + url, options)).json();
   const refresh = async () => { data = demo ? data : await api(''); draw(); };
 
@@ -48,7 +53,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
     const ghost = el('span', { className: 'tb-ghost', textContent: label.slice(0, 28) });
     ball.append(ghost); ghost.addEventListener('animationend', () => ghost.remove());
   }
-  async function addOne(text) { swallow(text); return api('', { method: 'POST', body: JSON.stringify({ text }) }); }
+  async function addOne(text, source = 'manual') { swallow(text); return api('', { method: 'POST', body: JSON.stringify({ text, source }) }); }
   async function addFile(file, caption) {
     swallow(file.name);
     const result = await api('/file', { method: 'POST', body: file, headers: { 'content-type': 'application/octet-stream', 'x-toop-name': encodeURIComponent(file.name), 'x-toop-note': encodeURIComponent(caption.slice(0, 4000)) } });
@@ -59,21 +64,47 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   }
   async function take(files, text = '') {
     if (demo) return;
-    // Exported browser bookmarks become one row per link.
     const jobs = [];
+    const queueText = (label, value, source = 'import') => { if (value && value.trim()) jobs.push([label, () => addOne(value.trim().slice(0, 20000), source)]); };
+    const queueLines = (label, value) => {
+      const lines = String(value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      const urls = lines.filter(x => /^https?:\/\/\S+$/.test(x));
+      if (urls.length > 1 && urls.length === lines.length) urls.forEach(u => queueText(u, u));
+      else queueText(label, value);
+    };
     let added = 0, known = 0, failed = [];
     for (const file of files) {
       if (/\.html?$/i.test(file.name) && file.size < 20e6) {
         const source = await file.text();
         if (source.includes('NETSCAPE-Bookmark-file-1')) {
-          for (const a of new DOMParser().parseFromString(source, 'text/html').querySelectorAll('a[href^="http"]')) jobs.push([a.textContent, () => addOne((a.textContent + '\n' + a.href).trim())]);
+          for (const a of new DOMParser().parseFromString(source, 'text/html').querySelectorAll('a[href^="http"]')) jobs.push([a.textContent, () => addOne((a.textContent + '\n' + a.href).trim(), 'import')]);
           continue;
         }
+      }
+      if (/\.(json|csv|md|txt)$/i.test(file.name) && file.size < 30e6) {
+        const source = await file.text();
+        if (/\.json$/i.test(file.name)) {
+          try {
+            const parsed = JSON.parse(source);
+            if (parsed && parsed.app === 'milad-toop' && Array.isArray(parsed.items)) { jobs.push([file.name, () => api('/import', { method: 'POST', body: JSON.stringify({ items: parsed.items }) }).then(r => ({ duplicate: !r.added }))]); continue; }
+            const messages = parsed && Array.isArray(parsed.messages) ? parsed.messages : Array.isArray(parsed) ? parsed : null;
+            if (messages) { // Telegram Desktop export or a plain array of records
+              for (const m of messages.slice(0, 5000)) {
+                const body = typeof m === 'string' ? m : typeof m.text === 'string' ? m.text : Array.isArray(m.text) ? m.text.map(x => typeof x === 'string' ? x : x.text || '').join('') : [m.title, m.url || m.link, m.description].filter(Boolean).join('\n');
+                queueText(file.name, body);
+              }
+              continue;
+            }
+          } catch (_) { /* fall through: stored as a plain file */ }
+        } else if (/\.csv$/i.test(file.name)) {
+          for (const line of source.split(/\r?\n/).slice(0, 5000)) { const url = (line.match(/https?:\/\/[^,;\s"]+/) || [])[0]; if (url) queueText(url, line.replace(/[,;"]/g, ' ').trim()); }
+          continue;
+        } else { queueLines(file.name, source); continue; }
       }
       // A single file plus typed text is one post: picture and caption stay together.
       jobs.push([file.name, () => addFile(file, files.length === 1 ? text : '')]);
     }
-    if (text && files.length !== 1) jobs.push(['متن', () => addOne(text)]);
+    if (text && files.length !== 1) queueLines('متن', text);
     for (const [index, [name, job]] of jobs.entries()) {
       status.textContent = `در حال بلعیدن ${(index + 1).toLocaleString('fa-IR')} از ${jobs.length.toLocaleString('fa-IR')}…`;
       try { (await job()).duplicate ? known++ : added++; } catch (e) { failed.push(name + ': ' + e.message); }
@@ -109,6 +140,38 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   folderPicker.onchange = () => { take([...folderPicker.files].filter(f => !f.name.startsWith('.'))); folderPicker.value = ''; };
   addText.onclick = () => { const text = note.value.trim(); if (text) take([], text); else status.textContent = 'اول لینک یا متن را بنویس.'; };
   search.oninput = () => draw();
+  vacuum.onclick = async () => {
+    if (demo) return;
+    const seen = new Set(), found = [];
+    for (const a of document.querySelectorAll('a[href^="http"]')) {
+      if (root.contains(a) || !a.offsetParent) continue;
+      const href = a.href.split('#')[0];
+      if (seen.has(href)) continue;
+      seen.add(href);
+      found.push(((a.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 120) + '\n' + href).trim());
+      if (found.length >= 100) break;
+    }
+    const selected = String(getSelection() || '').trim();
+    if (selected) found.unshift(selected.slice(0, 4000));
+    if (!found.length) { status.textContent = 'جاروبرقی چیزی روی این صفحه پیدا نکرد.'; return; }
+    if (!confirm(found.length.toLocaleString('fa-IR') + ' مورد از این صفحه داخل توپ انداخته شود؟')) return;
+    ball.classList.add('is-hungry');
+    let added = 0, known = 0;
+    for (const [index, value] of found.entries()) {
+      status.textContent = `جاروبرقی: ${(index + 1).toLocaleString('fa-IR')} از ${found.length.toLocaleString('fa-IR')}…`;
+      try { (await addOne(value, 'vacuum')).duplicate ? known++ : added++; } catch (_) { /* counted below by difference */ }
+    }
+    ball.classList.remove('is-hungry');
+    status.textContent = `جاروبرقی تمام شد: ${added.toLocaleString('fa-IR')} مورد تازه` + (known ? ` · ${known.toLocaleString('fa-IR')} مورد از قبل بود` : '');
+    await refresh();
+  };
+  exportBtn.onclick = async () => {
+    const bundle = await api('/export');
+    const url = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }));
+    el('a', { href: url, download: 'milad-toop-backup.json' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('بکاپ توپ دانلود شد');
+  };
 
   async function openFile(item) {
     const blob = await (await fetcher('/api/v1/toop-box/file/' + item.id)).blob();
@@ -124,11 +187,33 @@ window.renderToopBox = function (host, { fetcher, toast }) {
     const patch = async body => { try { await api('/item/' + item.id, { method: 'PATCH', body: JSON.stringify(body) }); await refresh(); } catch (e) { toast(e.message, 'warn'); } };
     title.onchange = () => patch({ title: title.value });
     category.onchange = () => patch({ category: category.value });
+    const fav = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: item.favorite ? '★ علاقه‌مندی' : '☆ علاقه‌مندی' });
+    fav.setAttribute('aria-pressed', String(!!item.favorite));
+    fav.onclick = () => patch({ favorite: !item.favorite });
+    const priority = el('select', { className: 'select' }, ...[['low', 'اولویت کم'], ['normal', 'اولویت عادی'], ['high', 'اولویت بالا']].map(([v, l]) => el('option', { value: v, textContent: l, selected: v === (item.priority || 'normal') })));
+    priority.setAttribute('aria-label', 'اولویت');
+    priority.onchange = () => patch({ priority: priority.value });
+    const rail = el('div', { className: 'tb-rail' });
+    if (item.progress === null || item.progress === undefined) {
+      const start = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: 'فعال‌کردن ریل پیشرفت' });
+      start.onclick = () => patch({ progress: 0 });
+      rail.append(start);
+    } else {
+      const bar = el('div', { className: 'tb-rail__bar' }, el('i', {}));
+      bar.firstChild.style.width = item.progress + '%';
+      const range = el('input', { type: 'range', min: 0, max: 100, value: item.progress });
+      range.setAttribute('aria-label', 'پیشرفت');
+      const pct = el('b', { textContent: item.progress.toLocaleString('fa-IR') + '٪' });
+      range.oninput = () => { bar.firstChild.style.width = range.value + '%'; pct.textContent = Number(range.value).toLocaleString('fa-IR') + '٪'; };
+      range.onchange = () => patch({ progress: Number(range.value) });
+      rail.append(bar, range, pct);
+    }
     const act = (label, run) => { const b = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: label }); b.onclick = () => Promise.resolve().then(run).catch(e => toast(e.message, 'warn')); return b; };
     return el('article', { className: 'tb-row' },
       el('div', { className: 'tb-cover' }, cover),
       el('div', { className: 'tb-body' }, title,
-        el('div', { className: 'tb-meta' }, el('b', { textContent: kinds[item.kind] }), el('time', { textContent: new Date(item.createdAt).toLocaleDateString('fa-IR') }), category),
+        el('div', { className: 'tb-meta' }, el('b', { textContent: kinds[item.kind] }), el('time', { textContent: new Date(item.createdAt).toLocaleDateString('fa-IR') }), category, priority, fav),
+        rail,
         item.text ? el('details', {}, el('summary', { textContent: 'متن' }), el('p', { textContent: item.text, dir: 'auto' })) : null,
         item.link ? el('a', { href: item.link, target: '_blank', rel: 'noopener noreferrer', textContent: item.link, dir: 'ltr', className: 'tb-link' }) : null,
         el('div', { className: 'tb-actions' },
@@ -137,7 +222,14 @@ window.renderToopBox = function (host, { fetcher, toast }) {
           act('برداشتن از فهرست', async () => { if (!confirm('از فهرست برداشته شود؟ فایل روی سیستم می‌ماند.')) return; await api('/item/' + item.id, { method: 'DELETE' }); await refresh(); }))));
   }
   function draw() {
-    const q = search.value.trim().toLocaleLowerCase('fa');
+    const q = norm(search.value);
+    const views = [['all', 'همه'], ['favorite', '★ علاقه‌مندی‌ها'], ['nearly', 'نزدیک آماده (۷۵ تا ۱۰۰)'], ['high', 'اولویت بالا'], ['vacuum', 'جاروبرقی‌شده‌ها']];
+    chips.replaceChildren(...views.map(([key, label]) => {
+      const chip = el('button', { type: 'button', className: 'tb-chip' + (view === key ? ' is-on' : ''), textContent: label });
+      chip.setAttribute('aria-pressed', String(view === key));
+      chip.onclick = () => { view = key; draw(); };
+      return chip;
+    }));
     shelves.replaceChildren(...data.categories.map(name => {
       const list = data.items.filter(x => x.category === name);
       if (!list.length) return null;
@@ -149,7 +241,8 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       card.onclick = () => { open = open === name ? '' : name; draw(); };
       return card;
     }).filter(Boolean));
-    const list = data.items.filter(x => (!open || x.category === open) && (!q || [x.title, x.text, x.link, x.category, x.file && x.file.name].join(' ').toLocaleLowerCase('fa').includes(q)));
+    const inView = x => view === 'all' || (view === 'favorite' && x.favorite) || (view === 'nearly' && x.progress > 75 && x.progress < 100) || (view === 'high' && x.priority === 'high') || (view === 'vacuum' && x.source === 'vacuum');
+    const list = data.items.filter(x => inView(x) && (!open || x.category === open) && (!q || norm([x.title, x.text, x.link, x.category, (x.tags || []).join(' '), x.file && x.file.name].join(' ')).includes(q)));
     rows.replaceChildren(...(list.length ? list.slice(0, 200).map(row) : [el('p', { className: 'tb-empty', textContent: data.items.length ? 'چیزی پیدا نشد.' : 'توپ هنوز خالی است. اولین چیزت را بینداز داخلش.' })]));
     if (list.length > 200) rows.append(el('p', { textContent: 'فقط ۲۰۰ مورد اول نشان داده شد. با جست‌وجو محدودش کن.' }));
   }

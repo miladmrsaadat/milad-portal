@@ -33,7 +33,7 @@ function createToopBox({ runtime, readJsonBody, json, error }) {
     const items = load();
     const same = items.find(x => !x.deleted && x.sha256 === fields.sha256);
     if (same) return { item: same, duplicate: true };
-    const item = { id: 'toop_' + crypto.randomBytes(9).toString('hex'), createdAt: new Date().toISOString(), thumb: '', deleted: false, ...fields };
+    const item = { id: 'toop_' + crypto.randomBytes(9).toString('hex'), createdAt: new Date().toISOString(), thumb: '', deleted: false, progress: null, priority: 'normal', favorite: false, tags: [], source: 'manual', ...fields };
     items.push(item); save(items);
     return { item, duplicate: false };
   }
@@ -60,17 +60,18 @@ function createToopBox({ runtime, readJsonBody, json, error }) {
           fs.renameSync(temp, path.join(files, sha256));
           const link = (note.match(/https?:\/\/\S+/) || [])[0];
           const kind = kindOf(mime);
-          resolve(add({ sha256, kind, category: categoryOf(kind, name + ' ' + note), title: name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name, text: note.slice(0, 20000), link: httpUrl(link) || '', file: { name, size, mime } }));
+          resolve(add({ sha256, kind, category: categoryOf(kind, name + ' ' + note), title: name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name, text: note.slice(0, 20000), link: httpUrl(link) || '', source: 'file', file: { name, size, mime } }));
         } catch (e) { fail(e); }
       });
       req.pipe(out);
     });
   }
   async function route(req, res, pathname, canWrite) {
-    const match = /^\/api\/v1\/toop-box(?:\/(file|item))?(?:\/(toop_[a-f0-9]{18}))?$/.exec(pathname);
+    const match = /^\/api\/v1\/toop-box(?:\/(file|item|export|import))?(?:\/(toop_[a-f0-9]{18}))?$/.exec(pathname);
     if (!match) return json(res, 404, { error: 'not_found' });
     const [, part, id] = match;
     if (req.method === 'GET' && !part && !id) return json(res, 200, { categories: CATEGORIES, items: load().filter(x => !x.deleted).reverse() });
+    if (req.method === 'GET' && part === 'export' && !id) return json(res, 200, { app: 'milad-toop', version: 1, exportedAt: new Date().toISOString(), categories: CATEGORIES, items: load().filter(x => !x.deleted) });
     if (req.method === 'GET' && part === 'file' && id) {
       const item = load().find(x => x.id === id && !x.deleted && x.file);
       const target = item && path.join(files, item.sha256);
@@ -90,7 +91,30 @@ function createToopBox({ runtime, readJsonBody, json, error }) {
       const kind = kindOf(null, rest, link);
       const given = typeof input.title === 'string' ? input.title.trim().slice(0, 180) : '';
       const title = given || (rest ? rest.split('\n')[0] : link.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 90);
-      return json(res, 201, add({ sha256: crypto.createHash('sha256').update(raw).digest('hex'), kind, category: categoryOf(kind, raw + ' ' + given), title, text: rest, link, file: null }));
+      const source = ['manual', 'vacuum', 'import', 'clipboard'].includes(input.source) ? input.source : 'manual';
+      return json(res, 201, add({ sha256: crypto.createHash('sha256').update(raw).digest('hex'), kind, category: CATEGORIES.includes(input.category) ? input.category : categoryOf(kind, raw + ' ' + given), title, text: rest, link, source, file: null }));
+    }
+    if (req.method === 'POST' && part === 'import' && !id) {
+      const input = await readJsonBody(req);
+      const rows = Array.isArray(input.items) ? input.items.slice(0, 5000) : null;
+      if (!rows) throw error('invalid_field', 'باندل وارداتی معتبر نیست.', 422);
+      let added = 0, known = 0;
+      for (const row of rows) {
+        if (!row || typeof row.title !== 'string' || !row.title.trim()) continue;
+        const text = typeof row.text === 'string' ? row.text.slice(0, 20000) : '';
+        const link = httpUrl(row.link) || '';
+        const raw = [row.title.trim(), text, link].filter(Boolean).join('\n');
+        const sha256 = /^[a-f0-9]{64}$/.test(row.sha256 || '') ? row.sha256 : crypto.createHash('sha256').update(raw).digest('hex');
+        const kind = ['image', 'video', 'audio', 'pdf', 'link', 'text', 'file'].includes(row.kind) ? row.kind : kindOf(null, text, link);
+        const result = add({ sha256, kind, category: CATEGORIES.includes(row.category) ? row.category : categoryOf(kind, raw),
+          title: row.title.trim().slice(0, 180), text, link, source: 'import', file: null,
+          progress: Number.isFinite(row.progress) ? Math.min(100, Math.max(0, Math.round(row.progress))) : null,
+          priority: ['low', 'normal', 'high'].includes(row.priority) ? row.priority : 'normal',
+          favorite: row.favorite === true,
+          tags: Array.isArray(row.tags) ? row.tags.filter(t => typeof t === 'string').slice(0, 12).map(t => t.slice(0, 40)) : [] });
+        result.duplicate ? known++ : added++;
+      }
+      return json(res, 201, { added, known });
     }
     if ((req.method === 'PATCH' || req.method === 'DELETE') && part === 'item' && id) {
       const input = req.method === 'PATCH' ? await readJsonBody(req) : { deleted: true };
@@ -98,6 +122,12 @@ function createToopBox({ runtime, readJsonBody, json, error }) {
       if (!item) return json(res, 404, { error: 'not_found' });
       if (typeof input.title === 'string' && input.title.trim()) item.title = input.title.trim().slice(0, 180);
       if (CATEGORIES.includes(input.category)) item.category = input.category;
+      if (input.progress === null) item.progress = null;
+      else if (Number.isFinite(input.progress)) item.progress = Math.min(100, Math.max(0, Math.round(input.progress)));
+      if (['low', 'normal', 'high'].includes(input.priority)) item.priority = input.priority;
+      if (typeof input.favorite === 'boolean') item.favorite = input.favorite;
+      if (Array.isArray(input.tags)) item.tags = input.tags.filter(t => typeof t === 'string').slice(0, 12).map(t => t.trim().slice(0, 40)).filter(Boolean);
+      if (typeof input.text === 'string') item.text = input.text.slice(0, 20000);
       if (typeof input.thumb === 'string' && input.thumb.length <= 90000 && /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(input.thumb)) item.thumb = input.thumb;
       // Removal only hides the row; the stored file stays recoverable.
       if (input.deleted === true) item.deleted = true;
