@@ -445,7 +445,7 @@
     const at=new Date().toISOString();t.status='referred';t.assigneeId='sara';t.responsibleAgent='sara';t.referredAt=at;t.updatedAt=at;
     t.history=Array.isArray(t.history)?t.history:[];t.history.push({at,ev:'referred',to:'referred',responsibleAgent:'sara'});
     t.saraAssignmentOperationId=t.saraAssignmentOperationId||crypto.randomUUID();t.syncState='pending_sara_assignment';t.syncMessage='ارجاع محلی در انتظار تأیید سرور؛ اجرای بیرونی انجام نشده است.';
-    save();refreshQuick();refreshCharts();refreshLower();
+    save();refreshQuick();refreshCharts();refreshLower();if(location.hash.includes('tasks'))renderTasks();else if(location.hash.includes('sara'))renderSara();
     syncSaraAssignment(t).then(ok=>{if(ok){if(location.hash.includes('sara'))renderSara();else if(location.hash.includes('tasks'))renderTasks();refreshQuick();refreshCharts();refreshLower();toast('ارجاع سارا روی سرور تأیید شد؛ اجرای بیرونی انجام نشده است.','ok');}else{refreshQuick();toast('ارجاع محلی حفظ شد؛ سرور هنوز آن را تأیید نکرده است.','warn');}});
   }
   function mergeTaskHistory(a,b){return [...new Map([...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])].map(x=>[`${x.at||''}:${x.ev||''}:${x.to||''}`,x])).values()];}
@@ -1169,19 +1169,15 @@
         el.className='panel registry-card';folders.mount(el,p);return el;
       }));
     }
-    if (ui.open) {
-      const card = box.querySelector(`.pcard[data-id="${CSS.escape(ui.open)}"]`);
-      if (card) openCard(card);
-      ui.open = null;
-    }
+    const openId=ui.open||ui.openCardId;if(openId){const card=box.querySelector(`.pcard[data-id="${CSS.escape(openId)}"]`);if(card)openCard(card);ui.open=null;}
   }
 
   function toggleCard(card) {
-    if (card.classList.contains('is-open')) { card.classList.remove('is-open'); card.querySelector('.pcard__row').setAttribute('aria-expanded', 'false'); return; }
+    if (card.classList.contains('is-open')) { card.classList.remove('is-open'); card.querySelector('.pcard__row').setAttribute('aria-expanded', 'false'); if(ui.openCardId===card.dataset.id)ui.openCardId=null; return; }
     openCard(card);
   }
   function openCard(card) {
-    card.classList.add('is-open');
+    ui.openCardId=card.dataset.id;card.classList.add('is-open');
     card.querySelector('.pcard__row').setAttribute('aria-expanded', 'true');
     const panel = card.querySelector('.pcard__panel');
     if (!panel.dataset.built) { panel.innerHTML = cardPanelHTML(projectById(card.dataset.id)); panel.dataset.built = '1'; bindCardPanel(card); loadShot(card.dataset.id); }
