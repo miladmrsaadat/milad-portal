@@ -557,6 +557,7 @@ function privateLogin(req,res,logout){
   if(!logout)sessions.set(sha(sid),Date.now()+3600000);
   return json(res,200,{ok:true},{'set-cookie':'portal_session='+(logout?'':sid)+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(logout?0:3600)+(secure?'; Secure':'')});
 }
+const toopBox = require('./toop-box').createToopBox({ runtime: RUNTIME, readJsonBody, json, error });
 async function api(req, res) {
   const url = new URL(req.url, `http://${HOST}:${PORT}`); const p = url.pathname;
   if (PUBLIC_DEMO_MODE && req.method !== 'GET') { res.setHeader('allow', 'GET'); req.resume(); return json(res, 405, { error: 'demo_read_only', message: 'This public demo is read-only; no data is submitted or stored.' }); }
@@ -584,6 +585,12 @@ async function api(req, res) {
     return studio(req,res,{role:'device',id:'device:'+digest.slice(0,16),digest});
   }
   const user = authenticate(req, res); if (!user) return;
+  if(!PUBLIC_DEMO_MODE&&(p==='/api/v1/toop-box'||p.startsWith('/api/v1/toop-box/'))){
+    // Personal inbox: owner sessions only, never the service token.
+    if(user.role==='service')return json(res,403,{error:'forbidden'});
+    requireScope(user,SCOPES.read);
+    return toopBox.route(req,res,p,user.scopes.includes(SCOPES.write));
+  }
   if(!PUBLIC_DEMO_MODE&&p==='/api/v1/clients'&&req.method==='GET'){
     requireScope(user,SCOPES.read);return json(res,200,require('./client-contracts').adapters);
   }

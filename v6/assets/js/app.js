@@ -2590,6 +2590,7 @@ function renderRegistry(selectedAgent = '') {
       const title=key==='analysis'?'تحلیل نرم‌افزار':'توپ';
       v7Shell(title,key.toUpperCase(),key==='analysis'?'بررسی مجاز، شواهد، طراحی و مستندات فنی':'ثبت و تحویل موارد برای مرور','<section id="ws"></section>',key,'');
       folders.gallery(key,$('#ws'));
+      if(key==='toop')window.renderToopBox?.($('#ws'),{fetcher:v7Fetch,toast});
     } else if (parts[0] === 'registry') {
       ui.spec = ''; renderRegistry(params.get('agent') || '');
     } else if (parts[0] === 'sara') {
