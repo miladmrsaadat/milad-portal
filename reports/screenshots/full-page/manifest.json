@@ -1,0 +1,157 @@
+{
+  "base": "http://127.0.0.1:4188",
+  "createdAt": "2026-12-16T03:08:38.998Z",
+  "data": "local synthetic seed only; no provider or private media calls",
+  "results": [
+    {
+      "route": "HOME",
+      "viewport": "1920x1080",
+      "status": "PASS",
+      "documentWidth": 1910,
+      "viewportWidth": 1910,
+      "fullPageHeight": 1730,
+      "file": "reports/screenshots/full-page/HOME-FULL-1920x1080.png",
+      "syntheticState": true
+    },
+    {
+      "route": "HOME",
+      "viewport": "1440x900",
+      "status": "PASS",
+      "documentWidth": 1430,
+      "viewportWidth": 1430,
+      "fullPageHeight": 1730,
+      "file": "reports/screenshots/full-page/HOME-FULL-1440x900.png",
+      "syntheticState": true
+    },
+    {
+      "route": "HOME",
+      "viewport": "1080x1920",
+      "status": "PASS",
+      "documentWidth": 1080,
+      "viewportWidth": 1080,
+      "fullPageHeight": 1920,
+      "file": "reports/screenshots/full-page/HOME-FULL-1080x1920.png",
+      "syntheticState": true
+    },
+    {
+      "route": "HOME",
+      "viewport": "390x844",
+      "status": "PASS",
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "fullPageHeight": 3102,
+      "file": "reports/screenshots/full-page/HOME-FULL-390x844.png",
+      "syntheticState": true
+    },
+    {
+      "route": "HOME",
+      "viewport": "360x800",
+      "status": "PASS",
+      "documentWidth": 360,
+      "viewportWidth": 360,
+      "fullPageHeight": 3063,
+      "file": "reports/screenshots/full-page/HOME-FULL-360x800.png",
+      "syntheticState": true
+    },
+    {
+      "route": "DASHBOARD",
+      "viewport": "1920x1080",
+      "status": "PASS",
+      "documentWidth": 1910,
+      "viewportWidth": 1910,
+      "fullPageHeight": 2836,
+      "file": "reports/screenshots/full-page/DASHBOARD-FULL-1920x1080.png",
+      "syntheticState": true
+    },
+    {
+      "route": "DASHBOARD",
+      "viewport": "1440x900",
+      "status": "PASS",
+      "documentWidth": 1430,
+      "viewportWidth": 1430,
+      "fullPageHeight": 2836,
+      "file": "reports/screenshots/full-page/DASHBOARD-FULL-1440x900.png",
+      "syntheticState": true
+    },
+    {
+      "route": "DASHBOARD",
+      "viewport": "1080x1920",
+      "status": "PASS",
+      "documentWidth": 1070,
+      "viewportWidth": 1070,
+      "fullPageHeight": 2980,
+      "file": "reports/screenshots/full-page/DASHBOARD-FULL-1080x1920.png",
+      "syntheticState": true
+    },
+    {
+      "route": "DASHBOARD",
+      "viewport": "390x844",
+      "status": "PASS",
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "fullPageHeight": 6118,
+      "file": "reports/screenshots/full-page/DASHBOARD-FULL-390x844.png",
+      "syntheticState": true
+    },
+    {
+      "route": "DASHBOARD",
+      "viewport": "360x800",
+      "status": "PASS",
+      "documentWidth": 360,
+      "viewportWidth": 360,
+      "fullPageHeight": 6321,
+      "file": "reports/screenshots/full-page/DASHBOARD-FULL-360x800.png",
+      "syntheticState": true
+    },
+    {
+      "route": "MUSIC",
+      "viewport": "1920x1080",
+      "status": "PASS",
+      "documentWidth": 1910,
+      "viewportWidth": 1910,
+      "fullPageHeight": 13020,
+      "file": "reports/screenshots/full-page/MUSIC-FULL-1920x1080.png",
+      "syntheticState": true
+    },
+    {
+      "route": "MUSIC",
+      "viewport": "1440x900",
+      "status": "PASS",
+      "documentWidth": 1430,
+      "viewportWidth": 1430,
+      "fullPageHeight": 13020,
+      "file": "reports/screenshots/full-page/MUSIC-FULL-1440x900.png",
+      "syntheticState": true
+    },
+    {
+      "route": "MUSIC",
+      "viewport": "1080x1920",
+      "status": "PASS",
+      "documentWidth": 1070,
+      "viewportWidth": 1070,
+      "fullPageHeight": 13350,
+      "file": "reports/screenshots/full-page/MUSIC-FULL-1080x1920.png",
+      "syntheticState": true
+    },
+    {
+      "route": "MUSIC",
+      "viewport": "390x844",
+      "status": "PASS",
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "fullPageHeight": 20078,
+      "file": "reports/screenshots/full-page/MUSIC-FULL-390x844.png",
+      "syntheticState": true
+    },
+    {
+      "route": "MUSIC",
+      "viewport": "360x800",
+      "status": "PASS",
+      "documentWidth": 360,
+      "viewportWidth": 360,
+      "fullPageHeight": 20324,
+      "file": "reports/screenshots/full-page/MUSIC-FULL-360x800.png",
+      "syntheticState": true
+    }
+  ]
+}

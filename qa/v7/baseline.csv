@@ -1,0 +1,60 @@
+id,scope,status,evidence_or_next_step
+PRE-01,Repository and Draft PR 7,VERIFIED,HEAD 16507a4d7cf1b43d79ca6cf268b473225bbb7028 and base main
+PRE-02,Local recovery ref,VERIFIED,checkpoint/v7-r3-16507a4
+PRE-03,Related projects,INSPECTED,Repository metadata and README headings only. Validate versions and permissions against R3
+PRE-04,R3 authority and acceptance.csv,BLOCKED,Obtain MILAD-V7-Codex-R3.zip and review 00-START-CODEX-EN.md and referenced files before implementation
+VIS-01,Four original compositions,BLOCKED,Need R3 originals for direct review
+VIS-02,Three design studies,BLOCKED,Need R3 studies for direct review
+VIS-03,Home dashboard and music captures at five sizes,BASELINE,visual.json reports 30 renders across demo and private mode
+VIS-04,Phone stage visibility,FAIL,interaction.json horizontal bounds exceed viewport on 360 and 390. Inspect portal.css lines 944 and 1456
+VIS-05,Dashboard portrait and landscape fidelity,PENDING,Compare layout and density with R3
+VIS-06,Music library composition,PENDING,Compare cover grid and player with R3
+VIS-07,Reduced motion on first visit,FAIL,interaction.json private client plays video despite reduce. See app.js lines 37 and 2060
+VIS-08,Accessibility of project rows,FAIL,visual.json aria-prohibited-attr in six empty links at both audited widths. See app.js line 115
+VIS-09,Logo and character identity and animation,PENDING,Compare assets with R3 and verify reduced motion independently
+VIS-10,Typography glass lighting and depth,PENDING,Need R3 assets and target dimensions
+VIS-11,Navigation and keyboard,PARTIAL,test-preview-route-acceptance checks one focus target. Full keyboard and assistive technology coverage pending
+VIS-12,After captures and reference comparisons,PENDING,Repeat after product changes
+BE-01,Common server and registry,BASELINE,server/index.js plus v6. Verify all modules use same records
+BE-02,Authentication and permissions,PARTIAL,test-quality-gate local token scopes passed. Production user sessions not verified
+BE-03,Credential handling,PENDING,Verify reference storage rotation revocation and secret redaction against R3
+BE-04,Persistence and restart,LOCAL_PASS,test-quality-gate and test-task-update
+BE-05,Backup and corruption handling,LOCAL_PASS,test-quality-gate. Production restore and retention unverified
+BE-06,Concurrent writes and idempotency,LOCAL_PASS,test-quality-gate and test-task-update for covered operations
+BE-07,Provider gateway,PARTIAL,Audio adapter mock checks only. No live dispatch
+BE-08,Emergency stop,LOCAL_PASS,test-quality-gate and test-task-update
+BE-09,Task sync across two clients,FAIL,offline.json caught ReferenceError in syncServerTasks at app.js line 456
+BE-10,Offline task recovery,FAIL,offline.json queued creates did not reach isolated server on reconnect or reload
+BE-11,Offline Sara referral,FAIL,offline.json pending_sara_assignment persisted without a remote record. Inspect app.js lines 436 and 458
+BE-12,Agent routing and orchestration,PENDING,Verify ownership and real receipt flow against R3
+AI-01,Canonical project identity across providers,PENDING,Check requirement and data migration rules in R3
+AI-02,Independent GPT and Gemini selection,PENDING,Verify either route alone and both together
+AI-03,Panel parity and independent reports,PENDING,Compare both providers against R3 panels
+AI-04,Version history and scoped approvals,PENDING,Verify independent versions and approval invalidation
+AI-05,Authorized dispatch and verified return,PENDING,Local contract tests only during development. No paid calls
+AI-06,Google AI Studio exports,PENDING,Review contract before importing any supplied exports
+MUS-01,Music Studio intake,PARTIAL,test-cover-art-responsive checks intake and rights gates. Dual provider flows unverified
+MUS-02,Recording and mastering gallery,PENDING,Review R3 and verify persistent assets and versions
+MUS-03,Reference analysis,MOCK_ONLY,test-audio-intelligence validates mock adapter. No live listening
+MUS-04,Suno workflows,PENDING,No credits or live calls. Verify approved route constraints against R3
+MUS-05,Cover Art,LOCAL_PASS,test-cover-art and test-cover-art-responsive local target contracts
+MUS-06,Persian Music Intelligence,LOCAL_PASS,test-persian-music-intelligence covers 15 checks. No live evaluation
+FILM-01,Film Studio,PENDING,Confirm source and contract before integration
+FILM-02,Gemini production panels,PENDING,Check required panel and approval structure
+RE-01,Authorized software analysis and scope,PENDING,Need authoritative scope and permitted inputs
+RE-02,Idea Lab and Idea Studio,PENDING,Review R3 workflow
+RE-03,Evidence and engineering documentation and visuals,PENDING,Review R3 artifacts
+RE-04,Authorized Codex handoff and independent QA,PENDING,Review permissions and acceptance rules
+RE-05,Caveira,UNCHANGED,No enablement performed
+APP-01,Sara,PARTIAL,Online synthetic assignment reached server. Other client and offline referral failed
+APP-02,Command,PARTIAL,Existing route renders a blocked notice. Native pairing unverified
+APP-03,Toop,PENDING,Review importer specification. No direct backup replacement
+APP-04,News,PARTIAL,test-news-hub and test-private-news-route and preview category checks. Live feeds unverified
+APP-05,Prompt Hub,PENDING,Check catalog and production flow against R3
+APP-06,Atlas,PENDING,Validate registry against R3
+APP-07,Executive dashboard calendar,FAIL,interaction.json from first day of year repeats Farvardin. Inspect offset times 30 in app.js line 350
+QA-01,Public demo isolation,LOCAL_PASS,test-public-demo and test-public-demo-browser
+QA-02,Original server suites,LOCAL_PASS,suite-results.json lists all 13 exit codes
+QA-03,Physical devices screen reader and production security,NOT_RUN,Separate physical and production evidence required
+QA-04,Detailed acceptance mapping,BLOCKED,This index is provisional. Import original acceptance.csv and add child requirements
+QA-05,Git recovery and evidence,BASELINE,See README.md and local evidence archive

@@ -1,0 +1,1 @@
+Latest RC3 runtime 909b786 (desktop b7e6ac5 and Android 909b786). Prior checkpoint 9dce4cf. Run python3 release/resume.py. Local opt-in dictation is separate from blocked Gemini Live. Native Windows 10 and Android execution, owner feedback and real Tailscale routing remain pending. Use release/DEVICE-FA.md. No paid or public access.

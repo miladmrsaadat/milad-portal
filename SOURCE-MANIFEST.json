@@ -1,0 +1,442 @@
+{
+  "r3Current": {
+    "date": "2026-12-19",
+    "productSha": "790bac1f01e7bead178b84c9e99cbb607fc378cf",
+    "remoteSha": "16507a4d7cf1b43d79ca6cf268b473225bbb7028",
+    "pushed": false,
+    "releaseAccepted": false,
+    "coverage": "qa/v7/acceptance.csv",
+    "archiveSha256": "a118972737c9423b7b7026f4cfbc7dbb67cc4db9bbe2e97acccd0754db7c5aa6",
+    "sources": [
+      "Owner R3 external documents and references",
+      "Owner MP4 interaction studies, reference only",
+      "Existing assets reused",
+      "Phosphor font with license",
+      "Generated neutral WebP backgrounds"
+    ],
+    "studioExports": "pending",
+    "filmSourceLicense": "unverified",
+    "previousProductSha": "bb62b316291aa87bff7e3e8724c6a799ba41d7ac",
+    "standalonePanel": "awaiting owner export, no synchronization or cross-panel deletion"
+  },
+  "historicalNotice": "Remaining top-level fields refer to the prior milestone",
+  "repository": "miladmrsaadat/milad-portal",
+  "branch": "integration/manus-unified-v7",
+  "reviewedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
+  "originalV7CheckpointInHistory": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
+  "date": "2026-12-17",
+  "scope": "Continue existing V7 integration: Astra lifecycle evidence, Cover Art target-v2, Persian Music Intelligence regression, full-page visual evidence and Persian reports; no rebuild or separate app",
+  "latestMilestone": {
+    "testedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
+    "checkpointCommit": "94822685d940571da7e9397940b16ecb647cdf85",
+    "branch": "integration/manus-unified-v7",
+    "changesCommittedAtManifestUpdate": true,
+    "pushedToRemote": true,
+    "coverArtContract": "milad-cover-art/2; target-bound song/provider/account/audio-version/asset/checksum; consent, approval, apply and history isolated per target",
+    "persianMusic": "LOCAL TESTED; 15 checks; no live listening or provider request",
+    "fullPageEvidence": "15 synthetic-state screenshots; Home, Dashboard and Music at five viewport sizes; visual sign-off NOT ACCEPTED",
+    "providerLiveCalls": 0,
+    "publicDeployment": false,
+    "mainMerge": false
+  },
+  "codeFiles": [
+    {
+      "path": "server/audio-intelligence.js",
+      "scope": "audio limits, container validation, segment planning/offset metadata, native input_audio payload, analysis schema/binding, estimates and Smart Cover plan",
+      "source": "new integration code; no code copied from milad-audio-portal"
+    },
+    {
+      "path": "server/openai-astra-audio.js",
+      "scope": "server-side Files/Responses adapter; verified cleanup required; unknown upload receipts are manual-review outcomes; fetch injectable for mock tests",
+      "source": "new integration code; never exercised against live API"
+    },
+    {
+      "path": "server/index.js",
+      "scope": "scoped audio Gateway routes, consent-bound private asset storage, immutable checksum, audit/history/idempotency, Responses request accounting, OpenAPI and prepare-only Smart Cover; later routes include Cover Art and Persian Music APIs"
+    },
+    {
+      "path": "server/test-audio-intelligence.js",
+      "scope": "synthetic WAV and mock adapter/Gateway tests for consent, malformed provider outcomes, cleanup, request accounting, format/limit, offsets, schema and no-auto-approval"
+    },
+    {
+      "path": "server/test-audio-responsive.js",
+      "scope": "Chromium/CDP five-viewport regression plus storage-consent invalidation and provider-consent rejection without asset; screenshots saved outside Git"
+    },
+    {
+      "path": "v6/assets/js/app.js",
+      "scope": "Astra panel embedded in current Music Studio route, card actions, local A/B, bound consent lifecycle, Smart Cover, history and report exports"
+    },
+    {
+      "path": "v6/assets/css/portal.css",
+      "scope": "Astra panel styling with existing V7 tokens and root horizontal clipping for decorative transformed backgrounds"
+    },
+    {
+      "path": "server/cover-art.js",
+      "scope": "milad-cover-art/2 target normalization, exact target identity and target-bound integrity checks"
+    },
+    {
+      "path": "server/cover-art-api.js",
+      "scope": "consent/checksum binding, per-target approval/apply/history and replacement isolation"
+    },
+    {
+      "path": "v6/assets/js/cover-art-lab.js",
+      "scope": "selected audio version/provider target controls and current/candidate comparison"
+    },
+    {
+      "path": "server/test-cover-art.js",
+      "scope": "synthetic target-v2 API/workflow tests, consent/hash binding and per-target isolation"
+    },
+    {
+      "path": "server/test-cover-art-responsive.js",
+      "scope": "five-viewport UI regression, target selection and provider-offline proof"
+    },
+    {
+      "path": "server/persian-music-intelligence.js and server/data/persian-music-knowledge-v0.1.json",
+      "scope": "existing local Persian music catalog and preflight/QA contract; sourced material is not a live expert or listening validation"
+    },
+    {
+      "path": "reports/screenshots/full-page/",
+      "scope": "15 full-page screenshots with manifest for Home, Dashboard and Music; synthetic state only"
+    }
+  ],
+  "documentationFiles": [
+    "v6/docs/AUDIO-ASTRA-INTEGRATION.md",
+    "IMPLEMENTATION-STATUS.md",
+    "TEST-RESULTS.json",
+    "SOURCE-MANIFEST.json",
+    "VISUAL-COMPLIANCE.md",
+    "REMAINING-TASKS.md",
+    "NEXT-AGENT-HANDOFF.md",
+    "INTEGRATION-REPORT-FA.md",
+    "PORTAL-V7-FINAL-ACCEPTANCE-FA.md"
+  ],
+  "externalReferencesReviewed": [
+    "https://openai.com/index/introducing-gpt-6-3-astra/",
+    "https://developers.openai.com/api/docs/guides/audio-understanding",
+    "https://developers.openai.com/api/docs/models/chat-latest",
+    "https://developers.openai.com/api/reference/resources/responses/methods/create",
+    "https://developers.openai.com/api/docs/models/gpt-6-3-astra",
+    "https://developers.openai.com/api/docs/pricing",
+    "https://aistudio.google.com/docs/changelog",
+    "https://aistudio.google.com/docs/pricing",
+    "https://aistudio.google.com/docs/caching",
+    "https://aistudio.google.com/docs/models/gemini-4-live",
+    "https://aistudio.google.com/docs/models/gemini-transcribe-live-1",
+    "https://aistudio.google.com/docs/models/gemini-transcribe-1",
+    "https://aistudio.google.com/docs/models/gemini-nano-banana-3",
+    "https://help.suno.com/en/articles/14551361",
+    "https://help.suno.com/en/articles/15140993",
+    "https://help.suno.com/en/articles/6141377"
+  ],
+  "testFixture": {
+    "type": "1-second synthetic silent WAV, generated in test/browser scratch paths",
+    "committed": false,
+    "uploadedToProvider": false,
+    "privateAudioData": false,
+    "temporaryFilesRemoved": true
+  },
+  "additionalSyntheticEvidence": {
+    "coverArt": "Synthetic image/current-candidate preview only; no Suno request or private image upload.",
+    "persianMusic": "Local catalog and synthetic audio bytes used only by tests; no external provider call.",
+    "fullPageScreenshots": {
+      "manifest": "reports/screenshots/full-page/manifest.json",
+      "count": 15,
+      "routes": [
+        "HOME",
+        "DASHBOARD",
+        "MUSIC"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "syntheticStateOnly": true,
+      "visualSignoff": "NOT ACCEPTED"
+    }
+  },
+  "responsiveBrowserTest": {
+    "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=reports/astra-audio node server/test-audio-responsive.js",
+    "result": "ASTRA_RESPONSIVE_PASS",
+    "viewports": [
+      "1920x1080",
+      "1440x900",
+      "1080x1920",
+      "390x844",
+      "360x800"
+    ],
+    "horizontalScroll": false,
+    "consentLifecycle": [
+      "storage consent cleared after local file change",
+      "provider consent rejected when no asset is selected"
+    ],
+    "browser": "Headless Chromium 156 over CDP"
+  },
+  "screenshots": {
+    "storedInGit": true,
+    "storage": "reports/astra-audio/",
+    "files": [
+      "ASTRA-panel-1920x1080.png",
+      "ASTRA-panel-1440x900.png",
+      "ASTRA-panel-1080x1920.png",
+      "ASTRA-panel-390x844.png",
+      "ASTRA-panel-360x800.png"
+    ],
+    "contentNote": "Preview UI may show project/version labels; no private audio bytes or real music fixture is embedded.",
+    "publicArtifact": "Synthetic UI evidence only; no private audio bytes are present."
+  },
+  "providerCalls": {
+    "openaiLive": 0,
+    "sunoGeneration": 0,
+    "workCodexDispatch": 0
+  },
+  "remainingBlockers": [
+    "live multi-segment adapter and absolute-offset rebasing",
+    "authorized live provider credentials and policy",
+    "Suno runtime schema/entitlement and dispatch",
+    "Work/Codex result import",
+    "production auth and durable private storage validation",
+    "V7 visual sign-off remains NOT ACCEPTED after the full-page comparison",
+    "Film Studio source ownership/license is unresolved; no external code was copied",
+    "non-Astra module/device acceptance and full accessibility/performance QA"
+  ],
+  "providerLifecycleVerification": {
+    "checkedOn": "2026-12-16",
+    "scope": "Public official documentation only; no provider API or account operation was invoked.",
+    "modelLifecycle": [
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "gemini-2.5-pro",
+        "documentedEffectiveModel": "gemini-3.8-flash",
+        "effectiveDate": "2026-12-01",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      },
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "gemini-2.5-flash",
+        "documentedEffectiveModel": "gemini-3.5-flash-lite",
+        "effectiveDate": "2026-12-01",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      },
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "gemini-2.5-flash-lite",
+        "documentedEffectiveModel": "same distinct model; not in the Dec 1 redirect",
+        "effectiveDate": "2026-12-16",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      },
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "gemini-omni-1.1-flash",
+        "documentedEffectiveModel": "gemini-omni-1.2-flash",
+        "effectiveDate": "2026-12-10",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      },
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "gemini-4-argon",
+        "documentedEffectiveModel": "gemini-4-carbon",
+        "effectiveDate": "2026-12-15",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      },
+      {
+        "provider": "Google AI Studio",
+        "requestedModel": "lyria-realtime-exp",
+        "documentedEffectiveModel": null,
+        "status": "shut down; no automatic reroute",
+        "effectiveDate": "2026-12-15",
+        "runtimeObserved": false,
+        "source": "https://aistudio.google.com/docs/changelog"
+      }
+    ],
+    "pricingAndRetention": [
+      {
+        "provider": "OpenAI",
+        "models": [
+          "gpt-6.3-astra",
+          "chat-latest"
+        ],
+        "asOf": "2026-12-16",
+        "notes": "Official rate-card values are model/tier dependent; chat-latest is a moving alias, and API account entitlement is unverified.",
+        "sources": [
+          "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+          "https://developers.openai.com/api/docs/models/chat-latest",
+          "https://developers.openai.com/api/docs/pricing"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "models": [
+          "gemini-4-carbon",
+          "gemini-4-argon"
+        ],
+        "asOf": "2026-12-16",
+        "notes": "Standard paid rate documented at USD 4/M input and USD 20/M output, including thinking tokens; Carbon is not on Free tier.",
+        "sources": [
+          "https://aistudio.google.com/docs/pricing",
+          "https://aistudio.google.com/docs/changelog"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "scope": "implicit cache",
+        "notes": "Best-effort RAM cache up to 24h and Gemini 4 encrypted durable cache up to 12h; ZDR projects remain RAM-only. store=false does not opt out of implicit cache. Gemini 4 write pricing 1.25x base and default 5-minute minimum TTL are future changes effective 2027-01-12; do not apply before then.",
+        "sources": [
+          "https://aistudio.google.com/docs/caching"
+        ]
+      }
+    ],
+    "optionalCapabilities": [
+      {
+        "provider": "Google AI Studio",
+        "model": "gemini-4-live",
+        "documented": "Stable Live API; text/image/audio/video input, text/audio output; structured output and context caching not listed as supported.",
+        "accountEntitlement": "UNKNOWN",
+        "sources": [
+          "https://aistudio.google.com/docs/models/gemini-4-live"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "model": "gemini-transcribe-live-1",
+        "documented": "Stable streaming transcription; 88 languages including Farsi; max 10-minute session; no word timestamps or diarization.",
+        "accountEntitlement": "UNKNOWN",
+        "sources": [
+          "https://aistudio.google.com/docs/models/gemini-transcribe-live-1"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "model": "gemini-transcribe-1",
+        "documented": "Stable offline transcription up to 8 hours; 93 languages including Farsi; word timestamps require verbatim mode; diarization up to 8 speakers for <=15 minutes.",
+        "accountEntitlement": "UNKNOWN",
+        "sources": [
+          "https://aistudio.google.com/docs/models/gemini-transcribe-1"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "model": "gemini-nano-banana-3",
+        "documented": "Stable paid-tier image model with alpha, 3–6 layer outputs, hard-mask editing, 1K–8K resolution; no live capability is enabled.",
+        "accountEntitlement": "UNKNOWN",
+        "sources": [
+          "https://aistudio.google.com/docs/models/gemini-nano-banana-3"
+        ]
+      },
+      {
+        "provider": "Google AI Studio",
+        "scope": "thought signatures",
+        "documented": "Interactions API stateful mode manages signatures; stateless mode returns dedicated thought steps. Preserve native state only within the same provider/session flow.",
+        "sources": [
+          "https://ai.google.dev/gemini-api/docs/thought-signatures"
+        ]
+      }
+    ],
+    "suno": {
+      "documentedEndpoint": "https://api.suno.com/mcp",
+      "connectionState": "NOT_CONNECTED_OR_NOT_VERIFIED",
+      "accountEntitlement": "UNKNOWN",
+      "toolSchema": "NOT_VERIFIED_FROM_RUNTIME",
+      "visualCredits": "null until authorized verified source is connected; public pricing page returned no numerical per-mode price.",
+      "sources": [
+        "https://help.suno.com/en/articles/14551361",
+        "https://help.suno.com/en/articles/14551425",
+        "https://help.suno.com/en/articles/14486145",
+        "https://help.suno.com/en/articles/14661313",
+        "https://help.suno.com/en/articles/14661121",
+        "https://suno.com/mcp",
+        "https://suno.com/pricing/visuals"
+      ],
+      "operationsPerformed": []
+    },
+    "evidenceLabels": {
+      "documented": "official docs only",
+      "configured": "not verified",
+      "runtimeObserved": false,
+      "accountEntitlement": "UNKNOWN",
+      "liveCalls": 0
+    },
+    "safety": {
+      "paidCalls": false,
+      "privateMediaTransfer": false,
+      "accountConnectionOrChanges": false,
+      "publicDeployment": false,
+      "mainMerge": false
+    }
+  },
+  "latestContinuation": {
+    "baseCommit": "e870db9672c0278160e0723c8ddbf02f904ae092",
+    "branch": "integration/manus-unified-v7",
+    "newsHub": "15 synthetic public categories; private endpoint authenticated and unavailable without private data",
+    "publicDemo": "mode public-demo; read-only; no storage, provider calls, private assets or external requests in browser test; auto_publish=false",
+    "routeAcceptance": {
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-preview-route-acceptance.js",
+      "status": "PASS",
+      "cases": 30,
+      "routes": [
+        "home",
+        "dashboard",
+        "news",
+        "news-invalid",
+        "command",
+        "music"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "newsCategories": 15,
+      "newsItems": 45,
+      "horizontalOverflow": false,
+      "externalRequests": 0,
+      "privateAssets": 0,
+      "visualSignoff": "PENDING"
+    },
+    "visualReview": {
+      "status": "NOT ACCEPTED",
+      "references": [
+        "approved Home",
+        "approved Dashboard landscape",
+        "approved Dashboard portrait",
+        "approved Music Library"
+      ],
+      "report": "VISUAL-COMPLIANCE.md",
+      "previewScreenshots": "reports/preview-acceptance/"
+    },
+    "preview": {
+      "origin": "https://8328-iqnu062bakuhmjqh0mbie-b8c0db24.us5.manus.computer",
+      "port": 3000,
+      "mode": "public-demo",
+      "autoPublish": false,
+      "securityScan": "BLOCKED_UPGRADE_REQUIRED"
+    },
+    "productionDeployment": false,
+    "mainMerge": false,
+    "privateDataTransfer": false,
+    "liveProviderCalls": 0,
+    "testedEvidenceCommit": "b6f1ecdf6853c027d168d29a8df40fc9dfda2b15",
+    "pushedToRemote": true,
+    "remoteIntegrationSha": "b6f1ecdf6853c027d168d29a8df40fc9dfda2b15",
+    "mainShaUnchanged": "5fbb09ff3801ac406e06293a040ddc73ef7da162"
+  },
+  "continuationEvidence": {
+    "tests": [
+      "reports/test-runs/2026-12-17/preview-route-acceptance.json",
+      "reports/test-runs/2026-12-17/public-demo-browser.json"
+    ],
+    "screenshots": "reports/preview-acceptance/",
+    "screenshotsInGit": true,
+    "screenshotContent": "Synthetic public-demo state only; no real identity/artwork/media data.",
+    "ownerVisualSignoff": "PENDING"
+  }
+}
