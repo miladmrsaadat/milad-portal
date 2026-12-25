@@ -7,22 +7,24 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const taxonomy = require('./taxonomy');
+const { createProviderStatus } = require('./provider-status');
 
 const MAX_FILE = 500 * 1024 * 1024;
 const MAX_CHECKLIST = 100, MAX_CHECK_TEXT = 300;
-const CATEGORIES = ['موسیقی', 'پرامپت', 'ویدیو', 'تصویر', 'سند و آموزش', 'لینک', 'نرم‌افزار', 'ایده', 'متفرقه'];
+// MindVault seed titles (13 categories + Inbox); ids/order/overrides live in taxonomy.js.
+const CATEGORIES = taxonomy.SEED_CATEGORIES.map(c => c.title);
 // Only these are ever labelled with a renderable type; everything else downloads as bytes.
 const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
   mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', flac: 'audio/flac', pdf: 'application/pdf' };
 
 const httpUrl = value => { try { const u = new URL(value); return /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.href : null; } catch (_) { return null; } };
 const kindOf = (mime, text, link) => mime ? (mime === 'application/pdf' ? 'pdf' : mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'file') : link ? 'link' : 'text';
-function categoryOf(kind, words) {
-  if (/suno|سونو|music|song|lyric|آهنگ|موسیقی|ترانه|کاور/i.test(words)) return 'موسیقی';
-  if (/prompt|پرامپت/i.test(words)) return 'پرامپت';
-  if (/github\.com|\.(exe|apk|msi|zip|js|py)\b/i.test(words)) return 'نرم‌افزار';
-  return { image: 'تصویر', video: 'ویدیو', audio: 'موسیقی', pdf: 'سند و آموزش', link: 'لینک', text: 'ایده' }[kind] || 'متفرقه';
-}
+// Deterministic auto-categorization (taxonomy.categorize); explicit user choice
+// (categoryId, or a legacy/current category title) always wins over the rules.
+const categoryOf = (kind, words) => taxonomy.categorize(kind, words);
+const explicitCategory = input => taxonomy.isCategoryId(input && input.categoryId) ? input.categoryId
+  : taxonomy.resolveCategoryId(input && input.category);
 
 const cleanTags = value => Array.isArray(value) ? value.filter(t => typeof t === 'string').slice(0, 12).map(t => t.trim().slice(0, 40)).filter(Boolean) : [];
 function cleanChecklist(value) {
@@ -40,15 +42,19 @@ function cleanChecklist(value) {
 const cleanRef = value => value === null ? null : (typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(value.trim()) ? value.trim() : undefined);
 const checklistProgress = list => list.length ? Math.round(list.filter(x => x.done).length / list.length * 100) : null;
 
-function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
+function createToopBox({ runtime, readJsonBody, json, error, portal = null, configuredProviders = [] }) {
   const root = path.join(runtime, 'toop-box');
   const files = path.join(root, 'files');
   const index = path.join(root, 'items.json');
   const conversionsIndex = path.join(root, 'conversions.json');
+  const taxonomyStore = taxonomy.createTaxonomyStore({ dir: root, error });
+  const providers = createProviderStatus({ dir: root, error, configuredIds: configuredProviders });
   // Older rows predate checklist/link fields; fill defaults on every read, never rewrite silently.
-  const normalize = item => ({ checklist: [], prompt: '', linkedProjectId: null, linkedProjectTitle: '', convertedTaskId: null, progressFromChecklist: false, ...item,
-    checklist: cleanChecklist(item.checklist) || [], tags: cleanTags(item.tags) });
-  const load = () => { try { return JSON.parse(fs.readFileSync(index, 'utf8')).map(normalize); } catch (e) { if (e.code === 'ENOENT') return []; throw error('toop_index_unreadable', 'فهرست توپ خوانده نشد. فایل اصلی دست‌نخورده ماند.', 500); } };
+  // Legacy rows are migrated in memory on every read (idempotent, original kept
+  // in legacyCategory); the file is only rewritten on the next real write.
+  const normalize = (item, categories) => taxonomy.migrateItem({ checklist: [], prompt: '', linkedProjectId: null, linkedProjectTitle: '', convertedTaskId: null, progressFromChecklist: false, ...item,
+    checklist: cleanChecklist(item.checklist) || [], tags: cleanTags(item.tags) }, categories);
+  const load = () => { try { const categories = taxonomyStore.list(); return JSON.parse(fs.readFileSync(index, 'utf8')).map(item => normalize(item, categories)); } catch (e) { if (e.code === 'ENOENT') return []; throw error('toop_index_unreadable', 'فهرست توپ خوانده نشد. فایل اصلی دست‌نخورده ماند.', 500); } };
   const loadConversions = () => { try { const data = JSON.parse(fs.readFileSync(conversionsIndex, 'utf8')); return { tasks: Array.isArray(data.tasks) ? data.tasks : [], projects: Array.isArray(data.projects) ? data.projects : [] }; } catch (e) { if (e.code === 'ENOENT') return { tasks: [], projects: [] }; throw error('toop_index_unreadable', 'فهرست تبدیل‌های توپ خوانده نشد.', 500); } };
   function save(items) {
     fs.mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -61,6 +67,7 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
     fs.renameSync(conversionsIndex + '.tmp', conversionsIndex);
   }
   function add(fields) {
+    if (taxonomy.isCategoryId(fields.categoryId)) fields = { ...fields, category: taxonomy.titleOf(fields.categoryId, taxonomyStore.list()) };
     const items = load();
     const same = items.find(x => !x.deleted && x.sha256 === fields.sha256);
     if (same) return { item: same, duplicate: true };
@@ -91,20 +98,29 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
           fs.renameSync(temp, path.join(files, sha256));
           const link = (note.match(/https?:\/\/\S+/) || [])[0];
           const kind = kindOf(mime);
-          resolve(add({ sha256, kind, category: categoryOf(kind, name + ' ' + note), title: name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name, text: note.slice(0, 20000), link: httpUrl(link) || '', source: 'file', file: { name, size, mime } }));
+          resolve(add({ sha256, kind, categoryId: categoryOf(kind, name + ' ' + note), title: name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name, text: note.slice(0, 20000), link: httpUrl(link) || '', source: 'file', file: { name, size, mime } }));
         } catch (e) { fail(e); }
       });
       req.pipe(out);
     });
   }
   async function route(req, res, pathname, canWrite) {
-    const match = /^\/api\/v1\/toop-box(?:\/(file|item|export|import|tasks))?(?:\/(toop_[a-f0-9]{18}))?(?:\/(convert))?$/.exec(pathname);
-    if (!match) return json(res, 404, { error: 'not_found' });
-    const [, part, id, action] = match;
-    if (action && part !== 'item') return json(res, 404, { error: 'not_found' });
-    if (req.method === 'GET' && !part && !id) return json(res, 200, { categories: CATEGORIES, items: load().filter(x => !x.deleted).reverse() });
-    if (req.method === 'GET' && part === 'tasks' && !id) { const c = loadConversions(); return json(res, 200, { tasks: c.tasks, projects: c.projects, portalAdapter: !!(portal && portal.createTask) }); }
-    if (req.method === 'GET' && part === 'export' && !id) { const c = loadConversions(); return json(res, 200, { app: 'milad-toop', version: 2, exportedAt: new Date().toISOString(), categories: CATEGORIES, items: load().filter(x => !x.deleted), tasks: c.tasks, projects: c.projects }); }
+    const seg = pathname.split('/').filter(Boolean);
+    if (seg[0] !== 'api' || seg[1] !== 'v1' || seg[2] !== 'toop-box' || seg.length > 6) return json(res, 404, { error: 'not_found' });
+    const part = seg[3] || null;
+    const id = part === 'item' || part === 'file' ? (seg[4] || null) : null;
+    const action = part === 'item' ? (seg[5] || null) : null;
+    if (part && !['file', 'item', 'export', 'import', 'tasks', 'categories', 'providers'].includes(part)) return json(res, 404, { error: 'not_found' });
+    if (id && !/^toop_[a-f0-9]{18}$/.test(id)) return json(res, 404, { error: 'not_found' });
+    if (action && action !== 'convert') return json(res, 404, { error: 'not_found' });
+    if (['export', 'import', 'tasks'].includes(part) && seg.length !== 4) return json(res, 404, { error: 'not_found' });
+    if (part === 'categories' && !(seg.length === 4 || (seg.length === 5 && seg[4] === 'reset'))) return json(res, 404, { error: 'not_found' });
+    if (part === 'providers' && !(seg.length === 4 || (seg.length === 6 && ['test', 'import-result'].includes(seg[5])))) return json(res, 404, { error: 'not_found' });
+    if (req.method === 'GET' && !part) return json(res, 200, { categories: taxonomyStore.list(), taxonomyVersion: taxonomy.TAXONOMY_VERSION, items: load().filter(x => !x.deleted).reverse() });
+    if (req.method === 'GET' && part === 'categories' && seg.length === 4) return json(res, 200, { categories: taxonomyStore.list(), taxonomy: taxonomyStore.stored(), taxonomyVersion: taxonomy.TAXONOMY_VERSION });
+    if (req.method === 'GET' && part === 'providers' && seg.length === 4) return json(res, 200, { providers: providers.list() });
+    if (req.method === 'GET' && part === 'tasks' && seg.length === 4) { const c = loadConversions(); return json(res, 200, { tasks: c.tasks, projects: c.projects, portalAdapter: !!(portal && portal.createTask) }); }
+    if (req.method === 'GET' && part === 'export' && seg.length === 4) { const c = loadConversions(); return json(res, 200, { app: 'milad-toop', version: 3, exportedAt: new Date().toISOString(), categories: taxonomyStore.list(), taxonomy: taxonomyStore.stored(), taxonomyVersion: taxonomy.TAXONOMY_VERSION, items: load().filter(x => !x.deleted), tasks: c.tasks, projects: c.projects }); }
     if (req.method === 'GET' && part === 'file' && id) {
       const item = load().find(x => x.id === id && !x.deleted && x.file);
       const target = item && path.join(files, item.sha256);
@@ -114,6 +130,24 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
       return fs.createReadStream(target).pipe(res);
     }
     if (!canWrite) { req.resume(); return json(res, 403, { error: 'forbidden' }); }
+    if (part === 'categories' && seg.length === 4 && (req.method === 'PATCH' || req.method === 'PUT')) {
+      const input = await readJsonBody(req);
+      taxonomyStore.update({ order: input.order, overrides: input.overrides });
+      return json(res, 200, { categories: taxonomyStore.list(), taxonomy: taxonomyStore.stored() });
+    }
+    if (part === 'categories' && seg[4] === 'reset' && seg.length === 5 && req.method === 'POST') {
+      taxonomyStore.reset();
+      return json(res, 200, { categories: taxonomyStore.list(), taxonomy: taxonomyStore.stored() });
+    }
+    if (part === 'providers' && seg.length === 6 && req.method === 'POST' && seg[5] === 'test') {
+      // No connector probe is wired here, so this is the honest stub: it can
+      // never report working. A future connector passes its probe server-side.
+      return json(res, 200, { provider: await providers.readTest(seg[4]) });
+    }
+    if (part === 'providers' && seg.length === 6 && req.method === 'POST' && seg[5] === 'import-result') {
+      const input = await readJsonBody(req);
+      return json(res, 200, { provider: providers.recordImport(seg[4], { count: input.count }) });
+    }
     if (req.method === 'POST' && part === 'file' && !id) return json(res, 201, await receiveFile(req));
     if (req.method === 'POST' && !part && !id) {
       const input = await readJsonBody(req);
@@ -125,12 +159,15 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
       const given = typeof input.title === 'string' ? input.title.trim().slice(0, 180) : '';
       const title = given || (rest ? rest.split('\n')[0] : link.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 90);
       const source = ['manual', 'vacuum', 'import', 'clipboard'].includes(input.source) ? input.source : 'manual';
-      return json(res, 201, add({ sha256: crypto.createHash('sha256').update(raw).digest('hex'), kind, category: CATEGORIES.includes(input.category) ? input.category : categoryOf(kind, raw + ' ' + given), title, text: rest, link, source, file: null }));
+      return json(res, 201, add({ sha256: crypto.createHash('sha256').update(raw).digest('hex'), kind, categoryId: explicitCategory(input) || categoryOf(kind, raw + ' ' + given), title, text: rest, link, source, file: null }));
     }
     if (req.method === 'POST' && part === 'import' && !id) {
       const input = await readJsonBody(req);
       const rows = Array.isArray(input.items) ? input.items.slice(0, 5000) : null;
       if (!rows) throw error('invalid_field', 'باندل وارداتی معتبر نیست.', 422);
+      // A bundle's category renames/order restore only into a still-default
+      // taxonomy; they never overwrite edits the owner already made here.
+      if (input.taxonomy && taxonomyStore.isDefault()) taxonomyStore.update(input.taxonomy);
       let added = 0, known = 0;
       for (const row of rows) {
         if (!row || typeof row.title !== 'string' || !row.title.trim()) continue;
@@ -139,7 +176,7 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
         const raw = [row.title.trim(), text, link].filter(Boolean).join('\n');
         const sha256 = /^[a-f0-9]{64}$/.test(row.sha256 || '') ? row.sha256 : crypto.createHash('sha256').update(raw).digest('hex');
         const kind = ['image', 'video', 'audio', 'pdf', 'link', 'text', 'file'].includes(row.kind) ? row.kind : kindOf(null, text, link);
-        const result = add({ sha256, kind, category: CATEGORIES.includes(row.category) ? row.category : categoryOf(kind, raw),
+        const result = add({ sha256, kind, categoryId: explicitCategory(row) || categoryOf(kind, raw),
           title: row.title.trim().slice(0, 180), text, link, source: 'import', file: null,
           progress: Number.isFinite(row.progress) ? Math.min(100, Math.max(0, Math.round(row.progress))) : null,
           priority: ['low', 'normal', 'high'].includes(row.priority) ? row.priority : 'normal',
@@ -150,7 +187,8 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
           linkedProjectId: cleanRef(row.linkedProjectId) ?? null,
           linkedProjectTitle: typeof row.linkedProjectTitle === 'string' ? row.linkedProjectTitle.trim().slice(0, 200) : '',
           convertedTaskId: cleanRef(row.convertedTaskId) ?? null,
-          progressFromChecklist: row.progressFromChecklist === true });
+          progressFromChecklist: row.progressFromChecklist === true,
+          ...(typeof row.legacyCategory === 'string' && row.legacyCategory ? { legacyCategory: row.legacyCategory.slice(0, 120) } : {}) });
         result.duplicate ? known++ : added++;
       }
       // Local conversion records ride along in the bundle; re-importing is a no-op by id.
@@ -163,6 +201,7 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
         }
       }
       saveConversions(conversions);
+      if (added + known > 0) providers.recordImport('generic', { count: added + known });
       return json(res, 201, { added, known });
     }
     if ((req.method === 'PATCH' || req.method === 'DELETE') && part === 'item' && id) {
@@ -170,7 +209,8 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
       const items = load(), item = items.find(x => x.id === id && !x.deleted);
       if (!item) return json(res, 404, { error: 'not_found' });
       if (typeof input.title === 'string' && input.title.trim()) item.title = input.title.trim().slice(0, 180);
-      if (CATEGORIES.includes(input.category)) item.category = input.category;
+      const nextCategory = explicitCategory(input);
+      if (nextCategory) { item.categoryId = nextCategory; item.category = taxonomy.titleOf(nextCategory, taxonomyStore.list()); }
       if (input.progress === null) item.progress = null;
       else if (Number.isFinite(input.progress)) { item.progress = Math.min(100, Math.max(0, Math.round(input.progress))); if (input.progressFromChecklist !== true) item.progressFromChecklist = false; }
       if (['low', 'normal', 'high'].includes(input.priority)) item.priority = input.priority;
@@ -217,7 +257,7 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
       const notes = [item.text, item.link, item.checklist.length ? item.checklist.map(x => (x.done ? '☑ ' : '☐ ') + x.text).join('\n') : ''].filter(Boolean).join('\n').slice(0, 2000);
       let record;
       if (mode === 'task') {
-        const draft = { title, projectId: item.linkedProjectId || null, kind: 'task', category: item.category, priority: item.priority || 'normal', source: 'quick_capture', status: 'draft', notes, toopItemId: item.id };
+        const draft = { title, projectId: item.linkedProjectId || null, kind: 'task', category: item.category, categoryId: item.categoryId, priority: item.priority || 'normal', source: 'quick_capture', status: 'draft', notes, toopItemId: item.id };
         record = portal && portal.createTask ? await portal.createTask(draft) : { id: 'tooptask_' + crypto.randomBytes(9).toString('hex'), ...draft, createdAt: new Date().toISOString() };
         if (!portal || !portal.createTask) { conversions.tasks.push(record); saveConversions(conversions); }
         item.convertedTaskId = record.id;
@@ -235,4 +275,4 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
   }
   return { route };
 }
-module.exports = { createToopBox, CATEGORIES, cleanChecklist, checklistProgress };
+module.exports = { createToopBox, CATEGORIES, cleanChecklist, checklistProgress, taxonomy };

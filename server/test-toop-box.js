@@ -93,7 +93,10 @@ async function unitTests() {
     assert.equal((await call('POST', '/api/v1/toop-box/item/' + other.id + '/convert', { mode: 'project' })).data.duplicate, true);
     // Export v2 -> import into a fresh store -> fields survive; re-import adds nothing.
     const bundle = (await call('GET', '/api/v1/toop-box/export')).data;
-    assert.equal(bundle.version, 2);
+    assert.equal(bundle.version, 3);
+    assert.equal(bundle.categories.length, 14);
+    assert.equal(bundle.categories.at(-1).id, 'inbox');
+    assert.ok(bundle.items.every(x => x.categoryId && x.category));
     assert.equal(bundle.tasks.length, 1);
     const fresh = makeBox(null);
     try {
@@ -108,7 +111,63 @@ async function unitTests() {
       assert.equal(legacy.data.added, 1);
       const old = (await fresh.call('GET', '/api/v1/toop-box')).data.items.find(x => x.title === 'قدیمی');
       assert.deepEqual([old.checklist, old.linkedProjectId, old.convertedTaskId], [[], null, null]);
+      assert.equal(old.categoryId, 'inbox'); // no topic signal: honest Inbox, not a guess
     } finally { fs.rmSync(fresh.dir, { recursive: true, force: true }); }
+    // Taxonomy migration: a legacy items.json is mapped on read, file untouched,
+    // and a second read is byte-identical (idempotent).
+    const tax = makeBox(null);
+    try {
+      fs.mkdirSync(path.join(tax.dir, 'toop-box'), { recursive: true });
+      const legacyFile = path.join(tax.dir, 'toop-box', 'items.json');
+      fs.writeFileSync(legacyFile, JSON.stringify([
+        { id: 'toop_aaaaaaaaaaaaaaaaaa', title: 'آهنگ قدیمی', kind: 'audio', category: 'موسیقی', sha256: 'a'.repeat(64), createdAt: '2026-01-01T00:00:00Z' },
+        { id: 'toop_bbbbbbbbbbbbbbbbbb', title: 'لینک قدیمی', kind: 'link', category: 'لینک', sha256: 'b'.repeat(64), createdAt: '2026-01-01T00:00:00Z' },
+        { id: 'toop_cccccccccccccccccc', title: 'ناشناخته', kind: 'text', category: 'دسته‌ی حذف‌شده', sha256: 'c'.repeat(64), createdAt: '2026-01-01T00:00:00Z' }]));
+      const before = fs.readFileSync(legacyFile, 'utf8');
+      const listed = (await tax.call('GET', '/api/v1/toop-box')).data;
+      assert.equal(listed.categories.length, 14);
+      const byTitle = Object.fromEntries(listed.items.map(x => [x.title, x]));
+      assert.deepEqual([byTitle['آهنگ قدیمی'].categoryId, byTitle['آهنگ قدیمی'].legacyCategory], ['music-suno', 'موسیقی']);
+      assert.equal(byTitle['لینک قدیمی'].categoryId, 'inbox');
+      assert.deepEqual([byTitle['ناشناخته'].categoryId, byTitle['ناشناخته'].legacyCategory], ['inbox', 'دسته‌ی حذف‌شده']);
+      assert.equal(fs.readFileSync(legacyFile, 'utf8'), before);
+      assert.deepEqual((await tax.call('GET', '/api/v1/toop-box')).data.items, listed.items);
+      // Auto-categorization + explicit choice (legacy title and id) on create.
+      assert.equal((await tax.call('POST', '/api/v1/toop-box', { text: 'پرامپت نمونه‌ی تازه' })).data.item.categoryId, 'prompts');
+      assert.equal((await tax.call('POST', '/api/v1/toop-box', { text: 'چیز دیگر', category: 'نرم‌افزار' })).data.item.categoryId, 'dev-github');
+      assert.equal((await tax.call('POST', '/api/v1/toop-box', { text: 'چیز سوم', categoryId: 'design-branding' })).data.item.category, 'طراحی و برندینگ');
+      // Rename/reorder persists and item titles follow; reset returns to seed.
+      const edited = await tax.call('PATCH', '/api/v1/toop-box/categories',
+        { order: ['prompts'], overrides: { prompts: { title: 'پرامپت‌های من', accent: '#ff0000' } } });
+      assert.deepEqual([edited.data.categories[0].id, edited.data.categories[0].title], ['prompts', 'پرامپت‌های من']);
+      assert.equal(edited.data.categories.at(-1).id, 'inbox');
+      const promptItem = (await tax.call('GET', '/api/v1/toop-box')).data.items.find(x => x.categoryId === 'prompts');
+      assert.equal(promptItem.category, 'پرامپت‌های من');
+      assert.equal((await tax.call('PATCH', '/api/v1/toop-box/categories', { order: [] }, false)).status, 403);
+      const reset = await tax.call('POST', '/api/v1/toop-box/categories/reset', {});
+      assert.deepEqual([reset.data.categories[0].id, reset.data.categories[1].title], ['ai-tools', 'پرامپت‌ها']);
+      // Provider boundary over HTTP: nothing working, stub test stays honest,
+      // only a recorded import count > 0 flips an import-only provider.
+      const providers = (await tax.call('GET', '/api/v1/toop-box/providers')).data.providers;
+      assert.equal(providers.length, 11);
+      assert.ok(providers.every(x => x.state !== 'working'));
+      const stub = await tax.call('POST', '/api/v1/toop-box/providers/github/test', {});
+      assert.deepEqual([stub.data.provider.state, stub.data.provider.tested], ['not_configured', false]);
+      assert.equal((await tax.call('POST', '/api/v1/toop-box/providers/chrome-bookmarks/import-result', { count: 0 })).data.provider.state, 'import_only');
+      const imported = await tax.call('POST', '/api/v1/toop-box/providers/telegram/import-result', { count: 5 });
+      assert.deepEqual([imported.data.provider.state, imported.data.provider.totalImported], ['working', 5]);
+      assert.equal((await tax.call('POST', '/api/v1/toop-box/providers/myspace/test', {})).status, 422);
+      assert.equal((await tax.call('POST', '/api/v1/toop-box/providers/telegram/import-result', { count: 1 }, false)).status, 403);
+      // Bundle taxonomy restores only into a default store, never over edits.
+      const bundleTax = { items: [{ title: 'از باندل', category: 'ویدیو' }],
+        taxonomy: { order: ['video-animation'], overrides: { 'video-animation': { title: 'ویدیوهای من' } } } };
+      await tax.call('POST', '/api/v1/toop-box/import', bundleTax);
+      assert.equal((await tax.call('GET', '/api/v1/toop-box/categories')).data.categories[0].title, 'ویدیوهای من');
+      const fromBundle = (await tax.call('GET', '/api/v1/toop-box')).data.items.find(x => x.title === 'از باندل');
+      assert.deepEqual([fromBundle.categoryId, fromBundle.category], ['video-animation', 'ویدیوهای من']);
+      await tax.call('POST', '/api/v1/toop-box/import', { items: [], taxonomy: { overrides: { prompts: { title: 'نباید اعمال شود' } } } });
+      assert.equal((await tax.call('GET', '/api/v1/toop-box/categories')).data.categories.find(c => c.id === 'prompts').title, 'پرامپت‌ها');
+    } finally { fs.rmSync(tax.dir, { recursive: true, force: true }); }
     // Portal adapter: real record id is stored, nothing lands in the local store.
     const wired = makeBox({ createTask: async draft => ({ id: 'tsk_portal1', ...draft }) });
     try {
@@ -127,11 +186,11 @@ async function unitTests() {
     await start();
     assert.equal((await fetch(base + '/api/v1/toop-box')).status, 401);
     const link = (await post('آموزش سونو https://example.com/a')).data.item;
-    assert.deepEqual([link.kind, link.category, link.link], ['link', 'موسیقی', 'https://example.com/a']);
+    assert.deepEqual([link.kind, link.category, link.categoryId, link.link], ['link', 'موسیقی و سونو', 'music-suno', 'https://example.com/a']);
     assert.equal((await post('آموزش سونو https://example.com/a')).data.duplicate, true);
     assert.equal((await post('javascript:alert(1)')).data.item.link, '');
     const pdf = (await upload('درس اول.pdf', Buffer.from('%PDF-1.4 test'), 'کپشن')).data.item;
-    assert.deepEqual([pdf.kind, pdf.category, pdf.text, pdf.file.mime], ['pdf', 'سند و آموزش', 'کپشن', 'application/pdf']);
+    assert.deepEqual([pdf.kind, pdf.category, pdf.categoryId, pdf.text, pdf.file.mime], ['pdf', 'آموزش و راهنما', 'education', 'کپشن', 'application/pdf']);
     // A page or script is never served with a type the browser would execute.
     const page = (await upload('../../x.html', Buffer.from('<script>1</script>'))).data.item;
     assert.equal(page.file.name.includes('/'), false);

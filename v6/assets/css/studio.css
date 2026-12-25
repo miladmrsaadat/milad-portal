@@ -1370,3 +1370,26 @@ body .stellar:active:after{opacity:1}
 .tb-convert{border-top:1px solid #ffffff1a;padding-top:10px}
 .tb-done-chip{padding:5px 12px;border-radius:999px;border:1px solid #70f5d288;color:#7ff6cd}
 @media(max-width:600px){.tb-panel{padding:10px}.tb-check-add{flex-direction:column}}
+
+/* Toop MindVault taxonomy + provider boundary: dark navy, RTL, portrait-first. */
+.tb-folder{border-top:3px solid var(--tb-accent,#70f5d2)}
+.tb-folder.is-open{border-color:var(--tb-accent,#70f5d2)}
+.tb-providers,.tb-catbox{border:1px solid #ffffff24;border-radius:18px;background:#061321da;padding:12px 14px}
+.tb-providers summary,.tb-catbox summary{cursor:pointer;color:#cfefff;font-weight:600;padding:4px 0}
+.tb-provider-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:10px}
+.tb-provider{display:grid;gap:6px;align-content:start;padding:12px;border-radius:14px;border:1px solid #ffffff1f;background:linear-gradient(165deg,#0a1f38,#050f22 75%);color:#ecf7ff}
+.tb-provider small{color:#9fd8e8;line-height:1.8}
+.tb-provider-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tb-provider-state{padding:3px 10px;border-radius:999px;border:1px solid #ffffff33;font-size:12px;white-space:nowrap}
+.tb-provider-state[data-state="working"]{border-color:#4ade80;color:#86efac}
+.tb-provider-state[data-state="failed"]{border-color:#f87171;color:#fca5a5}
+.tb-provider-state[data-state="authorization_required"]{border-color:#facc15;color:#fde68a}
+.tb-provider-state[data-state="limited"]{border-color:#fb923c;color:#fdba74}
+.tb-provider-state[data-state="import_only"]{border-color:#38bdf8;color:#7dd3fc}
+.tb-provider-state[data-state="not_configured"]{border-color:#94a3b8;color:#cbd5e1}
+.tb-cat-list{display:grid;gap:8px;margin:10px 0}
+.tb-cat-row{display:flex;gap:8px;align-items:center}
+.tb-cat-row .input{flex:1;min-width:0}
+.tb-cat-icon{flex:0 0 56px!important;text-align:center}
+.tb-cat-accent{width:44px;height:38px;padding:2px;border-radius:10px;border:1px solid #ffffff33;background:#0a1f38;cursor:pointer}
+@media(max-width:600px){.tb-provider-grid{grid-template-columns:1fr}.tb-cat-row{flex-wrap:wrap}}

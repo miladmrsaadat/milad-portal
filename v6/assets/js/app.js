@@ -795,7 +795,7 @@
     ['sara','میز سارا','chats'],['registry','اطلس پروژه‌ها','folders'],['tasks','تسک‌ها','check-square'],
     ['music','موسیقی و صدا','music-notes'],['film','استودیوی فیلم','film-strip'],['prompt-hub','پرامپت‌ها','sparkle'],
     ['tools','ابزارها','faders'],['command','میلاد کامند','terminal-window'],['connections','اتصالات','broadcast'],
-    ['analysis','تحلیل نرم‌افزار','code'],['news','مرکز خبر','newspaper'],['toop','توپ','target'],['missions','مأموریت‌ها','lightning']
+    ['analysis','تحلیل نرم‌افزار','code'],['news','مرکز خبر','newspaper'],['toop','توپ','target'],['acceptance','پذیرش مالک','check-circle'],['missions','مأموریت‌ها','lightning']
   ].map(([id,name,icon])=>({id,name,icon,en:id.toUpperCase(),href:'#/'+id,ready:true}));
   function moduleNavHTML(){
     return `<section class="modnav" aria-label="فضاهای کاری"><div class="modnav__grid">${["sara","registry","music","command","film","prompt-hub","tools"].map(id=>MODULE_NAV.find(m=>m.id===id)).map(m=>`<a class="modtile" href="${m.href}"><i class="ph ph-${m.icon}" aria-hidden="true"></i><b>${m.name}</b><span class="en">${m.en}</span></a>`).join('')}</div></section>`;
@@ -2587,6 +2587,9 @@ function renderRegistry(selectedAgent = '') {
       v7Shell(title,key.toUpperCase(),key==='analysis'?'بررسی مجاز، شواهد، طراحی و مستندات فنی':'ثبت و تحویل موارد برای مرور','<section id="ws"></section>',key,'');
       folders.gallery(key,$('#ws'));
       if(key==='toop')window.renderToopBox?.($('#ws'),{fetcher:v7Fetch,toast});
+    } else if (parts[0] === 'acceptance') {
+      v7Shell('پنل پذیرش مالک', 'ACCEPTANCE', 'بررسی بندها، رأی و فیدبک مالک', '<section id="ws" style="height:calc(100dvh - 320px);min-height:0"></section>', 'acceptance', '');
+      window.renderAcceptancePanel?.($('#ws'), { toast });
     } else if (parts[0] === 'registry') {
       ui.spec = ''; renderRegistry(params.get('agent') || '');
     } else if (parts[0] === 'sara') {

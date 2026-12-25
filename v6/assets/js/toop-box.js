@@ -19,17 +19,26 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   const search = el('input', { className: 'input', type: 'search', id: 'tbSearch', placeholder: 'جست‌وجو در همه‌ی ذخیره‌ها' });
   search.setAttribute('aria-label', 'جست‌وجو در توپ');
   const shelves = el('div', { className: 'tb-shelves' }), rows = el('div', { className: 'tb-rows' });
+  const providersBox = el('details', { className: 'tb-providers' }, el('summary', { textContent: 'منبع‌ها و وضعیت اتصال' }));
+  const catBox = el('details', { className: 'tb-catbox' }, el('summary', { textContent: 'ویرایش دسته‌ها (نام، آیکون، رنگ و ترتیب)' }));
   const chips = el('div', { className: 'tb-chips', role: 'group' }); chips.setAttribute('aria-label', 'نمای سریع توپ');
   const norm = value => String(value || '').toLocaleLowerCase('fa').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ه').replace(/[\u064b-\u0652\u0670]/g, '').replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim();
   const root = el('section', { className: 'tb' },
     el('div', { className: 'tb-intake' }, ball, el('div', { className: 'tb-fields' }, note, el('div', { className: 'tb-actions' }, addText, addFolder, vacuum, exportBtn), status)),
-    picker, folderPicker, search, chips, shelves, rows);
+    picker, folderPicker, search, chips, shelves, providersBox, catBox, rows);
   host.prepend(root);
   if (demo) { status.textContent = 'در نسخه‌ی نمایشی ذخیره خاموش است.'; addText.disabled = addFolder.disabled = ball.disabled = vacuum.disabled = exportBtn.disabled = true; }
 
-  let data = { items: [], categories: [] }, open = '', view = 'all', expandedId = '', projects = null, portalRevision = 0;
+  let data = { items: [], categories: [] }, providers = null, open = '', view = 'all', expandedId = '', projects = null, portalRevision = 0;
   const api = async (url, options) => (await fetcher('/api/v1/toop-box' + url, options)).json();
-  const refresh = async () => { data = demo ? data : await api(''); draw(); };
+  const catOf = item => data.categories.find(c => c.id === item.categoryId) || { id: 'inbox', title: item.category || 'صندوق ورودی', icon: '📥', accent: '#94a3b8' };
+  const refresh = async () => {
+    if (!demo) {
+      data = await api('');
+      try { providers = (await api('/providers')).providers; } catch (_) { providers = null; }
+    }
+    draw(); drawProviders(); drawCatEditor();
+  };
 
   async function thumbnail(source, isVideo) {
     const url = URL.createObjectURL(source);
@@ -65,19 +74,19 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   async function take(files, text = '') {
     if (demo) return;
     const jobs = [];
-    const queueText = (label, value, source = 'import') => { if (value && value.trim()) jobs.push([label, () => addOne(value.trim().slice(0, 20000), source)]); };
-    const queueLines = (label, value) => {
+    const queueText = (label, value, source = 'import', provider = null) => { if (value && value.trim()) jobs.push([label, () => addOne(value.trim().slice(0, 20000), source), provider]); };
+    const queueLines = (label, value, provider = 'local-files') => {
       const lines = String(value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
       const urls = lines.filter(x => /^https?:\/\/\S+$/.test(x));
-      if (urls.length > 1 && urls.length === lines.length) urls.forEach(u => queueText(u, u));
-      else queueText(label, value);
+      if (urls.length > 1 && urls.length === lines.length) urls.forEach(u => queueText(u, u, 'import', provider));
+      else queueText(label, value, 'import', provider);
     };
     let added = 0, known = 0, failed = [];
     for (const file of files) {
       if (/\.html?$/i.test(file.name) && file.size < 20e6) {
         const source = await file.text();
         if (source.includes('NETSCAPE-Bookmark-file-1')) {
-          for (const a of new DOMParser().parseFromString(source, 'text/html').querySelectorAll('a[href^="http"]')) jobs.push([a.textContent, () => addOne((a.textContent + '\n' + a.href).trim(), 'import')]);
+          for (const a of new DOMParser().parseFromString(source, 'text/html').querySelectorAll('a[href^="http"]')) jobs.push([a.textContent, () => addOne((a.textContent + '\n' + a.href).trim(), 'import'), 'chrome-bookmarks']);
           continue;
         }
       }
@@ -91,23 +100,29 @@ window.renderToopBox = function (host, { fetcher, toast }) {
             if (messages) { // Telegram Desktop export or a plain array of records
               for (const m of messages.slice(0, 5000)) {
                 const body = typeof m === 'string' ? m : typeof m.text === 'string' ? m.text : Array.isArray(m.text) ? m.text.map(x => typeof x === 'string' ? x : x.text || '').join('') : [m.title, m.url || m.link, m.description].filter(Boolean).join('\n');
-                queueText(file.name, body);
+                queueText(file.name, body, 'import', Array.isArray(parsed.messages) ? 'telegram' : 'generic');
               }
               continue;
             }
           } catch (_) { /* fall through: stored as a plain file */ }
         } else if (/\.csv$/i.test(file.name)) {
-          for (const line of source.split(/\r?\n/).slice(0, 5000)) { const url = (line.match(/https?:\/\/[^,;\s"]+/) || [])[0]; if (url) queueText(url, line.replace(/[,;"]/g, ' ').trim()); }
+          for (const line of source.split(/\r?\n/).slice(0, 5000)) { const url = (line.match(/https?:\/\/[^,;\s"]+/) || [])[0]; if (url) queueText(url, line.replace(/[,;"]/g, ' ').trim(), 'import', 'local-files'); }
           continue;
         } else { queueLines(file.name, source); continue; }
       }
       // A single file plus typed text is one post: picture and caption stay together.
-      jobs.push([file.name, () => addFile(file, files.length === 1 ? text : '')]);
+      jobs.push([file.name, () => addFile(file, files.length === 1 ? text : ''), 'local-files']);
     }
-    if (text && files.length !== 1) queueLines('متن', text);
-    for (const [index, [name, job]] of jobs.entries()) {
+    if (text && files.length !== 1) queueLines('متن', text, null);
+    const providerCounts = {};
+    for (const [index, [name, job, provider]] of jobs.entries()) {
       status.textContent = `در حال بلعیدن ${(index + 1).toLocaleString('fa-IR')} از ${jobs.length.toLocaleString('fa-IR')}…`;
-      try { (await job()).duplicate ? known++ : added++; } catch (e) { failed.push(name + ': ' + e.message); }
+      try { (await job()).duplicate ? known++ : added++; if (provider) providerCounts[provider] = (providerCounts[provider] || 0) + 1; }
+      catch (e) { failed.push(name + ': ' + e.message); }
+    }
+    // Only an import that actually landed is evidence a provider works.
+    for (const [provider, count] of Object.entries(providerCounts)) {
+      try { await api('/providers/' + provider + '/import-result', { method: 'POST', body: JSON.stringify({ count }) }); } catch (_) { /* status panel stays honest */ }
     }
     status.textContent = `${added.toLocaleString('fa-IR')} مورد اضافه شد` + (known ? ` · ${known.toLocaleString('fa-IR')} مورد از قبل بود` : '') + (failed.length ? ` · ثبت نشد: ${failed.slice(0, 3).join('، ')}` : '');
     if (!failed.length) note.value = '';
@@ -162,6 +177,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       try { (await addOne(value, 'vacuum')).duplicate ? known++ : added++; } catch (_) { /* counted below by difference */ }
     }
     ball.classList.remove('is-hungry');
+    if (added + known > 0) { try { await api('/providers/generic/import-result', { method: 'POST', body: JSON.stringify({ count: added + known }) }); } catch (_) { /* ignore */ } }
     status.textContent = `جاروبرقی تمام شد: ${added.toLocaleString('fa-IR')} مورد تازه` + (known ? ` · ${known.toLocaleString('fa-IR')} مورد از قبل بود` : '');
     await refresh();
   };
@@ -196,7 +212,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       try {
         const list = await (await fetcher('/api/v1/projects')).json();
         const body = mode === 'task'
-          ? { title, projectId: item.linkedProjectId || null, kind: 'task', category: item.category, priority: item.priority || 'normal', source: 'quick_capture', status: 'draft', notes, expectedRevision: list.revision || 0 }
+          ? { title, projectId: item.linkedProjectId || null, kind: 'task', category: catOf(item).title, categoryId: item.categoryId, priority: item.priority || 'normal', source: 'quick_capture', status: 'draft', notes, expectedRevision: list.revision || 0 }
           : { title, kind: 'project', status: 'idea', expectedRevision: list.revision || 0 };
         const res = await fetcher('/api/v1/' + (mode === 'task' ? 'tasks' : 'projects'), { method: 'POST', headers: { 'Idempotency-Key': 'toop-' + mode + '-' + item.id }, body: JSON.stringify(body) });
         const data = await res.json();
@@ -234,7 +250,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
     sync.onchange = () => patch({ progressFromChecklist: sync.checked });
     const desc = el('textarea', { className: 'input tb-area', rows: 4, value: item.text || '', dir: 'auto', placeholder: 'توضیح یا متن کامل…' });
     desc.setAttribute('aria-label', 'توضیح');
-    const promptText = item.prompt || (item.category === 'پرامپت' ? item.text || '' : '');
+    const promptText = item.prompt || (item.categoryId === 'prompts' ? item.text || '' : '');
     const prompt = el('textarea', { className: 'input tb-area', rows: 4, value: promptText, dir: 'auto', placeholder: 'پرامپت آماده‌ی کپی…' });
     prompt.setAttribute('aria-label', 'پرامپت');
     const tags = el('input', { className: 'input', value: (item.tags || []).join('، '), placeholder: 'برچسب‌ها با ویرگول' });
@@ -284,10 +300,10 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   function row(item) {
     const cover = item.thumb ? el('img', { src: item.thumb, alt: '' }) : el('span', { textContent: marks[item.kind] });
     const title = el('input', { className: 'tb-title', value: item.title, maxLength: 180, dir: 'auto' }); title.setAttribute('aria-label', 'عنوان');
-    const category = el('select', { className: 'select' }, ...data.categories.map(c => el('option', { value: c, textContent: c, selected: c === item.category }))); category.setAttribute('aria-label', 'دسته');
+    const category = el('select', { className: 'select' }, ...data.categories.map(c => el('option', { value: c.id, textContent: c.icon + ' ' + c.title, selected: c.id === item.categoryId }))); category.setAttribute('aria-label', 'دسته');
     const patch = async body => { if (demo) { toast('در نسخه‌ی نمایشی ذخیره خاموش است.', 'warn'); return; } try { await api('/item/' + item.id, { method: 'PATCH', body: JSON.stringify(body) }); await refresh(); } catch (e) { toast(e.message, 'warn'); } };
     title.onchange = () => patch({ title: title.value });
-    category.onchange = () => patch({ category: category.value });
+    category.onchange = () => patch({ categoryId: category.value });
     const fav = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: item.favorite ? '★ علاقه‌مندی' : '☆ علاقه‌مندی' });
     fav.setAttribute('aria-pressed', String(!!item.favorite));
     fav.onclick = () => patch({ favorite: !item.favorite });
@@ -339,21 +355,85 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       chip.onclick = () => { view = key; draw(); };
       return chip;
     }));
-    shelves.replaceChildren(...data.categories.map(name => {
-      const list = data.items.filter(x => x.category === name);
+    shelves.replaceChildren(...data.categories.map(cat => {
+      const list = data.items.filter(x => x.categoryId === cat.id);
       if (!list.length) return null;
       const art = list.find(x => x.thumb);
-      const card = el('button', { type: 'button', className: 'tb-folder' + (open === name ? ' is-open' : '') },
-        art ? el('img', { src: art.thumb, alt: '' }) : el('span', { textContent: marks[list[0].kind] }),
-        el('strong', { textContent: name }), el('small', { textContent: list.length.toLocaleString('fa-IR') + ' مورد' }));
-      card.setAttribute('aria-pressed', String(open === name));
-      card.onclick = () => { open = open === name ? '' : name; draw(); };
+      const card = el('button', { type: 'button', className: 'tb-folder' + (open === cat.id ? ' is-open' : '') },
+        art ? el('img', { src: art.thumb, alt: '' }) : el('span', { textContent: cat.icon }),
+        el('strong', { textContent: cat.title }), el('small', { textContent: list.length.toLocaleString('fa-IR') + ' مورد' }));
+      card.style.setProperty('--tb-accent', cat.accent);
+      card.setAttribute('aria-pressed', String(open === cat.id));
+      card.onclick = () => { open = open === cat.id ? '' : cat.id; draw(); };
       return card;
     }).filter(Boolean));
     const inView = x => view === 'all' || (view === 'favorite' && x.favorite) || (view === 'nearly' && x.progress > 75 && x.progress < 100) || (view === 'high' && x.priority === 'high') || (view === 'vacuum' && x.source === 'vacuum');
-    const list = data.items.filter(x => inView(x) && (!open || x.category === open) && (!q || norm([x.title, x.text, x.prompt, x.link, x.category, x.linkedProjectTitle, (x.tags || []).join(' '), (x.checklist || []).map(c => c.text).join(' '), x.file && x.file.name].join(' ')).includes(q)));
+    const list = data.items.filter(x => inView(x) && (!open || x.categoryId === open) && (!q || norm([x.title, x.text, x.prompt, x.link, catOf(x).title, x.linkedProjectTitle, (x.tags || []).join(' '), (x.checklist || []).map(c => c.text).join(' '), x.file && x.file.name].join(' ')).includes(q)));
     rows.replaceChildren(...(list.length ? list.slice(0, 200).map(row) : [el('p', { className: 'tb-empty', textContent: data.items.length ? 'چیزی پیدا نشد.' : 'توپ هنوز خالی است. اولین چیزت را بینداز داخلش.' })]));
     if (list.length > 200) rows.append(el('p', { textContent: 'فقط ۲۰۰ مورد اول نشان داده شد. با جست‌وجو محدودش کن.' }));
+  }
+  function drawProviders() {
+    const summary = providersBox.querySelector('summary');
+    if (!providers) {
+      providersBox.replaceChildren(summary, el('p', { className: 'tb-empty', textContent: demo ? 'در نسخه‌ی نمایشی وضعیت اتصال نشان داده نمی‌شود.' : 'وضعیت منبع‌ها خوانده نشد.' }));
+      return;
+    }
+    const faDate = value => value ? new Date(value).toLocaleString('fa-IR') : 'ثبت نشده';
+    providersBox.replaceChildren(summary, el('div', { className: 'tb-provider-grid' }, ...providers.map(p => {
+      const check = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: 'بررسی وضعیت' });
+      check.disabled = demo;
+      check.onclick = async () => {
+        try {
+          const result = (await api('/providers/' + p.id + '/test', { method: 'POST', body: '{}' })).provider;
+          toast(p.title + ': ' + result.stateLabel + (result.tested ? '' : ' (تست زنده هنوز سیم‌کشی نشده)'));
+          await refresh();
+        } catch (e) { toast(e.message, 'warn'); }
+      };
+      const chip = el('span', { className: 'tb-provider-state', textContent: p.stateLabel });
+      chip.dataset.state = p.state;
+      return el('article', { className: 'tb-provider' },
+        el('div', { className: 'tb-provider-head' }, el('strong', { textContent: p.icon + ' ' + p.title }), chip),
+        el('small', { textContent: p.hint }),
+        el('small', { textContent: 'آخرین همگام‌سازی: ' + faDate(p.lastSyncAt) + ' · واردشده: ' + (p.totalImported || 0).toLocaleString('fa-IR') + (p.itemCount !== null && p.itemCount !== undefined ? ' · آخرین شمارش: ' + p.itemCount.toLocaleString('fa-IR') : '') }),
+        check);
+    })));
+  }
+  function drawCatEditor() {
+    const summary = catBox.querySelector('summary');
+    if (!data.categories.length) { catBox.replaceChildren(summary); return; }
+    const list = el('div', { className: 'tb-cat-list' }, ...data.categories.map(cat => {
+      const icon = el('input', { className: 'input tb-cat-icon', value: cat.icon, maxLength: 8 }); icon.setAttribute('aria-label', 'آیکون ' + cat.title);
+      const title = el('input', { className: 'input', value: cat.title, maxLength: 60 }); title.setAttribute('aria-label', 'نام دسته');
+      const accent = el('input', { type: 'color', value: cat.accent, className: 'tb-cat-accent' }); accent.setAttribute('aria-label', 'رنگ ' + cat.title);
+      const up = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: '↑' }); up.setAttribute('aria-label', 'بالاتر');
+      const down = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: '↓' }); down.setAttribute('aria-label', 'پایین‌تر');
+      const rowEl = el('div', { className: 'tb-cat-row' }, icon, title, accent, up, down);
+      rowEl.dataset.id = cat.id;
+      up.onclick = () => { if (rowEl.previousElementSibling) list.insertBefore(rowEl, rowEl.previousElementSibling); };
+      down.onclick = () => { const next = rowEl.nextElementSibling; if (next && next.dataset.id !== 'inbox') list.insertBefore(next, rowEl); };
+      if (cat.id === 'inbox') { up.disabled = down.disabled = true; }
+      return rowEl;
+    }));
+    const save = el('button', { type: 'button', className: 'btn btn--solid', textContent: 'ذخیره‌ی دسته‌ها' });
+    save.disabled = demo;
+    save.onclick = async () => {
+      const order = [], overrides = {};
+      for (const rowEl of list.children) {
+        order.push(rowEl.dataset.id);
+        const [icon, title, accent] = rowEl.querySelectorAll('input');
+        overrides[rowEl.dataset.id] = { title: title.value, icon: icon.value, accent: accent.value };
+      }
+      try { await api('/categories', { method: 'PATCH', body: JSON.stringify({ order, overrides }) }); toast('دسته‌ها ذخیره شد'); await refresh(); }
+      catch (e) { toast(e.message, 'warn'); }
+    };
+    const reset = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'بازنشانی به دسته‌های پیش‌فرض' });
+    reset.disabled = demo;
+    reset.onclick = async () => {
+      if (!confirm('نام و ترتیب دسته‌ها به پیش‌فرض برگردد؟ خود موردها سر جایشان می‌مانند.')) return;
+      try { await api('/categories/reset', { method: 'POST', body: '{}' }); toast('دسته‌ها بازنشانی شد'); await refresh(); }
+      catch (e) { toast(e.message, 'warn'); }
+    };
+    catBox.replaceChildren(summary, list, el('div', { className: 'tb-actions' }, save, reset));
   }
   refresh().catch(e => { status.textContent = 'خواندن انبار توپ ممکن نشد: ' + e.message; });
 };
