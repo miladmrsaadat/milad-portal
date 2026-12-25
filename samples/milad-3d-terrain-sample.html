@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>پورتال میلاد — نقشه سه‌بعدی پروژه‌ها (نمونه)</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<style>
+  :root{
+    --bg:#04070f; --panel:rgba(10,16,32,.72); --panel2:rgba(13,22,44,.82);
+    --line:rgba(120,180,255,.18); --txt:#eaf2ff; --mut:#93a7c9;
+    --cyan:#39d5ff; --rose:#ff7ab8; --gold:#ffc766;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+    font-family:"Vazirmatn",Tahoma,system-ui,sans-serif}
+  #scene{position:fixed;inset:0}
+  #scene canvas{display:block}
+  .vignette{position:fixed;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(ellipse at 50% 42%,transparent 46%,rgba(0,2,10,.55) 100%)}
+
+  /* ---------- HUD top bar ---------- */
+  #topbar{position:fixed;top:0;right:0;left:0;z-index:10;display:flex;align-items:center;
+    gap:14px;padding:12px 18px;background:linear-gradient(180deg,rgba(4,8,20,.88),rgba(4,8,20,0));
+    pointer-events:none}
+  #topbar>*{pointer-events:auto}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .orb{width:40px;height:40px;border-radius:50%;flex:none;position:relative;
+    background:radial-gradient(circle at 35% 32%,#fff 0%,#ffb3d4 22%,#ff5ea8 52%,#7a1e5e 100%);
+    box-shadow:0 0 22px rgba(255,94,168,.75),0 0 60px rgba(255,94,168,.35)}
+  .orb::after{content:"";position:absolute;inset:-7px;border-radius:50%;
+    border:1px solid rgba(255,150,200,.45);transform:rotateX(64deg)}
+  .brand h1{font-size:19px;font-weight:800;letter-spacing:.2px;white-space:nowrap}
+  .brand h1 .en{font-size:11px;font-weight:600;color:var(--cyan);letter-spacing:2.5px;direction:ltr;display:inline-block}
+  .brand p{font-size:12px;color:var(--mut);white-space:nowrap}
+  .badge{flex:none;font-size:11px;font-weight:700;color:#0a0f1e;background:linear-gradient(90deg,var(--gold),#ff9d5c);
+    padding:4px 11px;border-radius:999px;box-shadow:0 0 16px rgba(255,180,80,.45)}
+  .spacer{flex:1}
+  .stat{text-align:center;padding:6px 14px;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;backdrop-filter:blur(12px)}
+  .stat b{display:block;font-size:17px;line-height:1.15;color:#fff}
+  .stat span{font-size:10.5px;color:var(--mut)}
+  #clock{font-variant-numeric:tabular-nums}
+
+  /* ---------- side rails panel ---------- */
+  #rails{position:fixed;z-index:10;top:84px;right:16px;width:248px;max-height:calc(100% - 210px);
+    overflow-y:auto;scrollbar-width:none;background:var(--panel);border:1px solid var(--line);
+    border-radius:18px;padding:13px 14px;backdrop-filter:blur(16px)}
+  #rails::-webkit-scrollbar{display:none}
+  #rails h2{font-size:13px;font-weight:800;margin-bottom:3px}
+  #rails .sub{font-size:11px;color:var(--mut);margin-bottom:10px}
+  .rail-item{width:100%;text-align:right;background:transparent;border:1px solid transparent;color:var(--txt);
+    font-family:inherit;padding:7px 8px;border-radius:12px;cursor:pointer;transition:.18s}
+  .rail-item:hover{background:rgba(80,150,255,.10)}
+  .rail-item.active{background:rgba(80,150,255,.16);border-color:var(--line)}
+  .rail-head{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700}
+  .dot{width:8px;height:8px;border-radius:50%;flex:none;box-shadow:0 0 9px currentColor}
+  .rail-head .en{font-size:9.5px;color:var(--mut);letter-spacing:1.2px;direction:ltr}
+  .rail-head .pct{margin-inline-start:auto;font-variant-numeric:tabular-nums;color:#fff}
+  .rail{height:6px;border-radius:99px;background:rgba(255,255,255,.10);margin-top:6px;overflow:hidden}
+  .rail i{display:block;height:100%;border-radius:99px;transition:width 1s cubic-bezier(.2,.8,.2,1);
+    box-shadow:0 0 10px currentColor}
+
+  /* ---------- info card ---------- */
+  #card{position:fixed;z-index:11;left:16px;bottom:64px;width:308px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:20px;padding:17px 18px 15px;backdrop-filter:blur(18px);
+    box-shadow:0 24px 60px rgba(0,0,0,.55);transition:opacity .25s,transform .25s}
+  #card .kicker{font-size:10.5px;color:var(--cyan);font-weight:700;letter-spacing:.4px}
+  #card h2{font-size:21px;font-weight:900;margin:2px 0 0}
+  #card h2 .en{font-size:11px;color:var(--mut);letter-spacing:2px;direction:ltr;display:inline-block;font-weight:600}
+  #card .bigpct{position:absolute;top:14px;left:18px;font-size:30px;font-weight:900;line-height:1;
+    font-variant-numeric:tabular-nums}
+  #card .rail{height:9px;margin:12px 0 13px}
+  #card dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12.5px}
+  #card dt{color:var(--mut);font-weight:600;white-space:nowrap}
+  #card dd{color:var(--txt)}
+  #card .sample-note{margin-top:11px;font-size:10.5px;color:var(--gold);
+    border-top:1px dashed rgba(255,199,102,.35);padding-top:8px}
+
+  /* ---------- legend + controls ---------- */
+  #bottombar{position:fixed;z-index:10;right:0;left:0;bottom:0;display:flex;align-items:center;
+    gap:10px;padding:12px 16px;background:linear-gradient(0deg,rgba(4,8,20,.9),rgba(4,8,20,0));
+    pointer-events:none;flex-wrap:wrap}
+  #bottombar>*{pointer-events:auto}
+  .legend{display:flex;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:8px 14px;font-size:11.5px;color:var(--mut);backdrop-filter:blur(12px)}
+  .legend b{color:var(--txt)}
+  .btn{font-family:inherit;font-size:12.5px;font-weight:700;color:var(--txt);cursor:pointer;
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:9px 16px;
+    backdrop-filter:blur(12px);transition:.18s}
+  .btn:hover{border-color:rgba(120,200,255,.55);background:rgba(30,60,120,.55)}
+  .btn.on{color:#06121f;background:linear-gradient(90deg,var(--cyan),#7df0ff);border-color:transparent}
+  .hint{font-size:11.5px;color:var(--mut)}
+
+  /* ---------- 3D labels ---------- */
+  #labels{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+  .peak-label{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;
+    text-align:center;padding:5px 10px 7px;border-radius:12px;white-space:nowrap;
+    background:rgba(6,12,28,.62);border:1px solid rgba(130,190,255,.22);backdrop-filter:blur(8px);
+    transition:border-color .15s,background .15s;will-change:left,top}
+  .peak-label:hover,.peak-label.active{border-color:currentColor;background:rgba(10,20,44,.85)}
+  .peak-label .nm{font-size:12px;font-weight:800;color:#fff;line-height:1.25}
+  .peak-label .en{font-size:8.5px;letter-spacing:1.6px;color:var(--mut);direction:ltr;line-height:1.2}
+  .peak-label .rail{height:4px;width:74px;margin:4px auto 0}
+  .peak-label .pc{font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums}
+  .peak-label::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:16px;
+    background:linear-gradient(180deg,currentColor,transparent)}
+  .sara-label{border-color:rgba(255,150,200,.55);background:rgba(40,8,34,.66)}
+  .sara-label .nm{font-size:15px}
+  #loader{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:var(--bg);
+    transition:opacity .6s;font-size:14px;color:var(--mut)}
+  #loader.hide{opacity:0;pointer-events:none}
+
+  /* ---------- portrait monitor 1080x1920 ---------- */
+  @media (max-aspect-ratio: 4/5){
+    #topbar{flex-wrap:wrap;padding:14px 16px}
+    .brand h1{font-size:21px}
+    .stat{padding:6px 11px}
+    #rails{top:auto;bottom:118px;right:12px;left:12px;width:auto;max-height:29vh;
+      display:block;padding:11px 12px}
+    #rails .list{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+    #card{left:12px;right:12px;width:auto;bottom:auto;top:118px;padding:14px 16px 12px}
+    #card h2{font-size:19px}
+    #bottombar{justify-content:center}
+    .hint{display:none}
+    .peak-label .rail{width:56px}
+  }
+  @media (max-width:640px){
+    .stat.hide-s{display:none}
+    .brand p{display:none}
+    .legend{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div class="vignette"></div>
+<div id="labels"></div>
+<div id="loader">در حال ساخت سرزمین پروژه‌ها…</div>
+
+<header id="topbar">
+  <div class="brand">
+    <div class="orb" aria-hidden="true"></div>
+    <div>
+      <h1>پورتال میلاد <span class="en">MILAD AI TEAM</span></h1>
+      <p>نقشه‌ی سه‌بعدی پروژه‌ها — هر قله، یک پروژه؛ ارتفاع قله = درصد پیشرفت</p>
+    </div>
+  </div>
+  <span class="badge">⚠ داده نمونه</span>
+  <div class="spacer"></div>
+  <div class="stat"><b id="avgPct">—</b><span>میانگین پیشرفت</span></div>
+  <div class="stat hide-s"><b id="activeCount">—</b><span>پروژه‌ی فعال</span></div>
+  <div class="stat hide-s"><b id="clock">—</b><span>تهران</span></div>
+</header>
+
+<aside id="rails">
+  <h2>ریل پیشرفت پروژه‌ها</h2>
+  <p class="sub">روی هر پروژه بزن تا دوربین بره سراغ قله‌اش</p>
+  <div class="list" id="railList"></div>
+</aside>
+
+<section id="card" aria-live="polite"></section>
+
+<footer id="bottombar">
+  <div class="legend">
+    <span>🏔 <b>ارتفاع قله</b> = پیشرفت</span>
+    <span>💎 <b>کریستال</b> = وضعیت پروژه</span>
+    <span>🌸 <b>ستون نور وسط</b> = سارا</span>
+  </div>
+  <button class="btn" id="resetBtn">⌂ نمای کلی</button>
+  <button class="btn on" id="rotateBtn">⟳ چرخش خودکار</button>
+  <span class="hint">بکش تا بچرخه • اسکرول/پینچ برای زوم • روی قله کلیک کن</span>
+</footer>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ================= داده نمونه — درصدها و قدم‌بعدی‌ها واقعی نیستند ================= */
+const PROJECTS = [
+  { id:'ai-team',    fa:'میلاد ای‌آی تیم', en:'MILAD AI TEAM', pct:68, color:0x39d5ff, angle:  18, radius:66,
+    status:'در حال ساخت', last:'داشبورد ایجنت‌ها (نمونه)', next:'اتصال پنل‌ها به داده‌ی واقعی (نمونه)' },
+  { id:'vierateb',   fa:'ویراطب',          en:'VIERATEB',      pct:74, color:0x3dffb0, angle:  56, radius:80,
+    status:'نزدیک بهره‌برداری', last:'گردش‌کار عکس تا PDF (نمونه)', next:'تست با تیم مرکز (نمونه)' },
+  { id:'miladsuno',  fa:'میلاد سونو',      en:'MILADSUNO',     pct:82, color:0xffc766, angle:  94, radius:62,
+    status:'فعال — تولید موسیقی', last:'کاور اصلاحی «محکوم به قوی بودن» (نمونه)', next:'میکس و مستر نهایی (نمونه)' },
+  { id:'shahgol',    fa:'شاه‌گل',          en:'SHAHGOL',       pct:45, color:0xff7ab8, angle: 132, radius:82,
+    status:'در حال توسعه', last:'اتاق دونفره و کد دعوت (نمونه)', next:'مولتی‌پلیر کامل (نمونه)' },
+  { id:'persian-muse',fa:'پرشین میوز',     en:'PERSIAN MUSE',  pct:38, color:0xb78bff, angle: 168, radius:64,
+    status:'تحقیق و تثبیت چهره', last:'بازبینی هفتگی هویت (نمونه)', next:'Character Bible نهایی (نمونه)' },
+  { id:'milagram',   fa:'میلاگرام',        en:'MILAGRAM',      pct:30, color:0x5c8dff, angle: 204, radius:84,
+    status:'نمونه‌ی اولیه', last:'طرح رابط کاربری (نمونه)', next:'MVP قابل تست (نمونه)' },
+  { id:'sara-jarvis',fa:'سارا / جارویس',   en:'SARA · JARVIS', pct:56, color:0xff5ea8, angle: 240, radius:60,
+    status:'در حال ساخت', last:'دستیار صوتی شخصی (نمونه)', next:'اتصال به PC و ابزارها (نمونه)' },
+  { id:'zang-next',  fa:'زنگ نکست',        en:'ZANG NEXT',     pct:25, color:0x2ee6d6, angle: 274, radius:82,
+    status:'ایده‌پردازی', last:'تعریف دامنه‌ی پروژه (نمونه)', next:'پروتوتایپ اول (نمونه)' },
+  { id:'viera-story',fa:'ویرا استوری',     en:'VIERA STORY',   pct:20, color:0xff9d5c, angle: 308, radius:66,
+    status:'ایده‌پردازی', last:'سناریوی محتوایی (نمونه)', next:'نمونه‌ی بصری اول (نمونه)' },
+  { id:'mila-download',fa:'میلا دانلود',   en:'MILA DOWNLOAD', pct:62, color:0x8dff57, angle: 340, radius:84,
+    status:'در حال توسعه', last:'صف دانلود و مدیریت فایل (نمونه)', next:'نسخه‌ی عمومی (نمونه)' },
+];
+for (const p of PROJECTS){
+  const a = p.angle * Math.PI/180;
+  p.x = Math.cos(a)*p.radius; p.z = Math.sin(a)*p.radius;
+  p.css = '#'+p.color.toString(16).padStart(6,'0');
+}
+
+/* ================= صحنه ================= */
+const container = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x04070f);
+scene.fog = new THREE.FogExp2(0x060b1a, 0.0038);
+
+const camera = new THREE.PerspectiveCamera(46, innerWidth/innerHeight, 0.1, 900);
+const HOME = { pos:new THREE.Vector3(0, 96, 168), tgt:new THREE.Vector3(0, 8, 0) };
+camera.position.copy(HOME.pos);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME.tgt);
+controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.minDistance = 34; controls.maxDistance = 320;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.55;
+
+/* نورها */
+scene.add(new THREE.HemisphereLight(0x8fb8ff, 0x0a1024, 0.85));
+const moon = new THREE.DirectionalLight(0xbfe0ff, 1.9);
+moon.position.set(-90, 130, -60); scene.add(moon);
+const rim = new THREE.DirectionalLight(0x7a4dff, 0.85);
+rim.position.set(110, 40, -120); scene.add(rim);
+const saraLight = new THREE.PointLight(0xff7ab8, 2600, 240, 1.9);
+saraLight.position.set(0, 30, 0); scene.add(saraLight);
+
+/* ================= زمین: heightmap رویه‌ای + برآمدگی قله‌ها ================= */
+function hash(x, y){ const s = Math.sin(x*127.1 + y*311.7) * 43758.5453; return s - Math.floor(s); }
+function vnoise(x, y){
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x-xi, yf = y-yi;
+  const u = xf*xf*(3-2*xf), v = yf*yf*(3-2*yf);
+  return hash(xi,yi)*(1-u)*(1-v) + hash(xi+1,yi)*u*(1-v) +
+         hash(xi,yi+1)*(1-u)*v + hash(xi+1,yi+1)*u*v;
+}
+function fbm(x, y){
+  let a = 0.55, f = 1, sum = 0;
+  for (let i=0;i<5;i++){ sum += a*vnoise(x*f, y*f); f *= 2.05; a *= 0.5; }
+  return sum;
+}
+const PEAK_H = p => 7 + (p.pct/100) * 30;               /* ارتفاع قله = پیشرفت */
+function heightAt(x, z){
+  const d0 = Math.hypot(x, z);
+  let h = Math.pow(fbm(x*0.016+9, z*0.016+3), 1.6) * 34 - 4;
+  h *= THREE.MathUtils.smoothstep(d0, 16, 52);          /* دشت مرکزی سارا */
+  h += Math.max(0, (d0-118)) * 0.22;                     /* دیواره‌ی لبه‌ی جهان */
+  for (const p of PROJECTS){
+    const d = Math.hypot(x-p.x, z-p.z);
+    h += PEAK_H(p) * Math.exp(-(d*d)/(2*15*15));
+  }
+  return h;
+}
+
+const SIZE = 300, SEG = 190;
+const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+geo.rotateX(-Math.PI/2);
+{
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count*3);
+  const cDeep = new THREE.Color(0x0a1428), cMid = new THREE.Color(0x1b2f52),
+        cRock = new THREE.Color(0x33507e), cSnow = new THREE.Color(0x9fd4ff),
+        tmp = new THREE.Color();
+  for (let i=0;i<pos.count;i++){
+    const x = pos.getX(i), z = pos.getZ(i), h = heightAt(x, z);
+    pos.setY(i, h);
+    const t = THREE.MathUtils.clamp((h+4)/42, 0, 1);
+    if (t < 0.45) tmp.lerpColors(cDeep, cMid, t/0.45);
+    else if (t < 0.78) tmp.lerpColors(cMid, cRock, (t-0.45)/0.33);
+    else tmp.lerpColors(cRock, cSnow, (t-0.78)/0.22);
+    const jitter = 0.92 + hash(x*3.1, z*3.1)*0.16;
+    colors[i*3] = tmp.r*jitter; colors[i*3+1] = tmp.g*jitter; colors[i*3+2] = tmp.b*jitter;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+}
+const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+  vertexColors:true, flatShading:true, roughness:0.92, metalness:0.08 }));
+scene.add(terrain);
+
+/* شبکه‌ی نورانی ظریف روی زمین */
+const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+  color:0x2a6cff, wireframe:true, transparent:true, opacity:0.055 }));
+wire.position.y = 0.14; scene.add(wire);
+
+/* حلقه‌های هم‌مرکز دور مرکز */
+for (const [r, op] of [[30,.5],[52,.32],[96,.2],[124,.13]]){
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(r-0.22, r+0.22, 160),
+    new THREE.MeshBasicMaterial({ color:0x39d5ff, transparent:true, opacity:op,
+      side:THREE.DoubleSide, depthWrite:false }));
+  ring.rotation.x = -Math.PI/2; ring.position.y = 0.5; scene.add(ring);
+}
+
+/* ستاره‌ها */
+{
+  const n = 900, arr = new Float32Array(n*3);
+  for (let i=0;i<n;i++){
+    const a = Math.random()*Math.PI*2, r = 260+Math.random()*260, y = 40+Math.random()*260;
+    arr[i*3] = Math.cos(a)*r; arr[i*3+1] = y; arr[i*3+2] = Math.sin(a)*r;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({
+    color:0xaacdff, size:1.5, sizeAttenuation:true, transparent:true, opacity:0.8, fog:false })));
+}
+
+/* هاله‌ی نور (اسپرایت گرادیانی) */
+function glowTexture(){
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.35,'rgba(255,255,255,.38)');
+  g.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+const glowTex = glowTexture();
+function makeGlow(color, scale, opacity){
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTex, color,
+    transparent:true, opacity, blending:THREE.AdditiveBlending, depthWrite:false }));
+  s.scale.setScalar(scale); return s;
+}
+
+/* ================= قله‌های پروژه ================= */
+const pickables = [];
+for (const p of PROJECTS){
+  const baseY = heightAt(p.x, p.z);
+  const group = new THREE.Group(); group.position.set(p.x, baseY, p.z);
+
+  const crystal = new THREE.Mesh(
+    new THREE.OctahedronGeometry(2.6, 0),
+    new THREE.MeshStandardMaterial({ color:p.color, emissive:p.color, emissiveIntensity:1.15,
+      roughness:0.18, metalness:0.35, flatShading:true }));
+  crystal.scale.y = 2.1; crystal.position.y = 7.2;
+  crystal.userData.project = p;
+  group.add(crystal); pickables.push(crystal);
+
+  const glow = makeGlow(p.color, 26, 0.5); glow.position.y = 7.2; group.add(glow);
+
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 1.5, 30, 20, 1, true),
+    new THREE.MeshBasicMaterial({ color:p.color, transparent:true, opacity:0.14,
+      blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide }));
+  beam.position.y = 15; group.add(beam);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(4.6, 5.25, 56),
+    new THREE.MeshBasicMaterial({ color:p.color, transparent:true, opacity:0.85,
+      side:THREE.DoubleSide, depthWrite:false }));
+  ring.rotation.x = -Math.PI/2; ring.position.y = 0.6; group.add(ring);
+
+  /* خط اتصال به مرکز (سارا) */
+  const pts = [];
+  for (let i=0;i<=40;i++){
+    const t = i/40, x = p.x*(1-t), z = p.z*(1-t);
+    pts.push(new THREE.Vector3(x, Math.max(heightAt(x,z),0)+1.1+Math.sin(t*Math.PI)*3.2, z));
+  }
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color:p.color, transparent:true, opacity:0.30 }));
+  scene.add(line);
+
+  p.group = group; p.crystal = crystal; p.ring = ring; p.baseY = baseY;
+  p.anchor = new THREE.Vector3(p.x, baseY + 15.5, p.z);
+  scene.add(group);
+}
+
+/* ================= سارا: ستون نور مرکزی ================= */
+const sara = new THREE.Group(); scene.add(sara);
+const saraOrb = new THREE.Mesh(
+  new THREE.SphereGeometry(4.4, 48, 32),
+  new THREE.MeshStandardMaterial({ color:0xff9ecb, emissive:0xff4fa0, emissiveIntensity:1.5,
+    roughness:0.25, metalness:0.1 }));
+saraOrb.position.y = 17; sara.add(saraOrb);
+const saraGlow = makeGlow(0xff7ab8, 62, 0.72); saraGlow.position.y = 17; sara.add(saraGlow);
+
+const pillar = new THREE.Mesh(
+  new THREE.CylinderGeometry(2.1, 5.2, 74, 32, 1, true),
+  new THREE.MeshBasicMaterial({ color:0xff8fc4, transparent:true, opacity:0.15,
+    blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide }));
+pillar.position.y = 37; sara.add(pillar);
+const pillarCore = pillar.clone();
+pillarCore.material = pillar.material.clone(); pillarCore.material.opacity = 0.22;
+pillarCore.scale.set(0.42, 1, 0.42); sara.add(pillarCore);
+
+const saraRings = [];
+for (let i=0;i<3;i++){
+  const r = new THREE.Mesh(
+    new THREE.TorusGeometry(8.5 + i*3.4, 0.14, 10, 110),
+    new THREE.MeshBasicMaterial({ color:i===1 ? 0x39d5ff : 0xff9ecb,
+      transparent:true, opacity:0.75 - i*0.16 }));
+  r.rotation.x = Math.PI/2; r.position.y = 1.1 + i*0.9;
+  sara.add(r); saraRings.push(r);
+}
+const halo = new THREE.Mesh(
+  new THREE.TorusGeometry(7.4, 0.12, 10, 110),
+  new THREE.MeshBasicMaterial({ color:0xffc2de, transparent:true, opacity:0.9 }));
+halo.rotation.x = Math.PI/2.35; halo.position.y = 17; sara.add(halo);
+
+/* ذرات صعودی دور سارا */
+let motes, moteData;
+{
+  const n = 260, arr = new Float32Array(n*3); moteData = [];
+  for (let i=0;i<n;i++){
+    moteData.push({ a:Math.random()*Math.PI*2, r:4+Math.random()*15,
+      y:Math.random()*46, s:0.6+Math.random()*1.6 });
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  motes = new THREE.Points(g, new THREE.PointsMaterial({ color:0xffb3d9, size:0.85,
+    transparent:true, opacity:0.85, blending:THREE.AdditiveBlending, depthWrite:false }));
+  scene.add(motes);
+}
+
+/* ================= HUD: ریل‌ها، برچسب‌ها، کارت ================= */
+const faNum = n => n.toLocaleString('fa-IR');
+const railList = document.getElementById('railList');
+const labelsBox = document.getElementById('labels');
+const card = document.getElementById('card');
+let selected = null;
+
+for (const p of PROJECTS){
+  const btn = document.createElement('button');
+  btn.className = 'rail-item'; btn.dataset.id = p.id;
+  btn.innerHTML =
+    `<span class="rail-head"><span class="dot" style="background:${p.css};color:${p.css}"></span>` +
+    `${p.fa}<span class="en">${p.en}</span><span class="pct">${faNum(p.pct)}٪</span></span>` +
+    `<span class="rail"><i style="width:${p.pct}%;background:${p.css};color:${p.css}"></i></span>`;
+  btn.addEventListener('click', () => focusProject(p));
+  railList.appendChild(btn); p.railBtn = btn;
+
+  const lab = document.createElement('div');
+  lab.className = 'peak-label'; lab.style.color = p.css;
+  lab.innerHTML =
+    `<div class="nm">${p.fa} <span class="pc" style="color:${p.css}">${faNum(p.pct)}٪</span></div>` +
+    `<div class="en">${p.en}</div>` +
+    `<div class="rail"><i style="display:block;height:100%;width:${p.pct}%;background:${p.css}"></i></div>`;
+  lab.addEventListener('click', () => focusProject(p));
+  labelsBox.appendChild(lab); p.label = lab;
+}
+const saraLabel = document.createElement('div');
+saraLabel.className = 'peak-label sara-label'; saraLabel.style.color = '#ff9ecb';
+saraLabel.innerHTML = `<div class="nm">🌸 سارا</div><div class="en">SARA · CORE</div>`;
+saraLabel.addEventListener('click', resetView);
+labelsBox.appendChild(saraLabel);
+
+document.getElementById('avgPct').textContent =
+  faNum(Math.round(PROJECTS.reduce((s,p)=>s+p.pct,0)/PROJECTS.length)) + '٪';
+document.getElementById('activeCount').textContent = faNum(PROJECTS.length);
+
+function showCard(p){
+  card.innerHTML =
+    `<div class="kicker">قله‌ی پروژه — داده نمونه</div>` +
+    `<h2>${p.fa} <span class="en">${p.en}</span></h2>` +
+    `<div class="bigpct" style="color:${p.css}">${faNum(p.pct)}٪</div>` +
+    `<div class="rail"><i style="width:${p.pct}%;background:${p.css};color:${p.css}"></i></div>` +
+    `<dl><dt>وضعیت</dt><dd>${p.status}</dd>` +
+    `<dt>آخرین کار</dt><dd>${p.last}</dd>` +
+    `<dt>قدم بعدی</dt><dd>${p.next}</dd></dl>` +
+    `<p class="sample-note">⚠ درصد، وضعیت و قدم بعدی در این نمونه ساختگی‌اند؛ در نسخه‌ی واقعی از داده‌ی پورتال می‌آیند.</p>`;
+}
+function showSaraCard(){
+  card.innerHTML =
+    `<div class="kicker">مرکز فرماندهی — داده نمونه</div>` +
+    `<h2>سارا <span class="en">SARA · CORE</span></h2>` +
+    `<div class="bigpct" style="color:#ff9ecb">${faNum(PROJECTS.length)}</div>` +
+    `<div class="rail"><i style="width:100%;background:linear-gradient(90deg,#ff5ea8,#39d5ff)"></i></div>` +
+    `<dl><dt>نقش</dt><dd>هماهنگی همه‌ی پروژه‌ها از مرکز نقشه</dd>` +
+    `<dt>قله‌ها</dt><dd>${faNum(PROJECTS.length)} پروژه دور مرکز — ارتفاع هر قله = درصد پیشرفتش</dd>` +
+    `<dt>قدم بعدی</dt><dd>روی یک قله کلیک کن تا دوربین بره سراغش</dd></dl>` +
+    `<p class="sample-note">⚠ این یک نمونه‌ی بصری است؛ داده‌ها ساختگی‌اند.</p>`;
+}
+
+/* ================= حرکت دوربین ================= */
+let camAnim = null, idleTimer = null, autoRotateWanted = true;
+function flyTo(pos, tgt, dur = 1400){
+  camAnim = { t0:performance.now(), dur,
+    fromPos:camera.position.clone(), toPos:pos.clone(),
+    fromTgt:controls.target.clone(), toTgt:tgt.clone() };
+  controls.autoRotate = false;
+}
+function scheduleIdleResume(){
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { if (autoRotateWanted) controls.autoRotate = true; }, 7000);
+}
+function focusProject(p){
+  selected = p;
+  for (const q of PROJECTS){
+    q.label.classList.toggle('active', q === p);
+    q.railBtn.classList.toggle('active', q === p);
+    q.ring.material.opacity = q === p ? 1 : 0.55;
+    q.crystal.material.emissiveIntensity = q === p ? 2.1 : 1.15;
+  }
+  const dir = new THREE.Vector3(p.x, 0, p.z).normalize();
+  const camPos = new THREE.Vector3(p.x, 0, p.z)
+    .add(dir.multiplyScalar(52)).add(new THREE.Vector3(0, p.baseY + 34, 0));
+  flyTo(camPos, new THREE.Vector3(p.x, p.baseY + 9, p.z));
+  showCard(p); scheduleIdleResume();
+}
+function resetView(){
+  selected = null;
+  for (const q of PROJECTS){
+    q.label.classList.remove('active'); q.railBtn.classList.remove('active');
+    q.ring.material.opacity = 0.85; q.crystal.material.emissiveIntensity = 1.15;
+  }
+  flyTo(HOME.pos, HOME.tgt, 1500);
+  showSaraCard(); scheduleIdleResume();
+}
+document.getElementById('resetBtn').addEventListener('click', resetView);
+const rotateBtn = document.getElementById('rotateBtn');
+rotateBtn.addEventListener('click', () => {
+  autoRotateWanted = !autoRotateWanted;
+  controls.autoRotate = autoRotateWanted;
+  rotateBtn.classList.toggle('on', autoRotateWanted);
+});
+controls.addEventListener('start', () => { camAnim = null; controls.autoRotate = false; clearTimeout(idleTimer); });
+controls.addEventListener('end', scheduleIdleResume);
+
+/* کلیک روی کریستال‌ها */
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downAt) return;
+  const moved = Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]); downAt = null;
+  if (moved > 6) return;                                   /* درگ بود، نه کلیک */
+  ptr.set((e.clientX/innerWidth)*2-1, -(e.clientY/innerHeight)*2+1);
+  ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(pickables, false)[0];
+  if (hit) focusProject(hit.object.userData.project);
+});
+
+/* ساعت تهران */
+const clockEl = document.getElementById('clock');
+function tickClock(){
+  clockEl.textContent = new Intl.DateTimeFormat('fa-IR',
+    { hour:'2-digit', minute:'2-digit', timeZone:'Asia/Tehran' }).format(new Date());
+}
+tickClock(); setInterval(tickClock, 20000);
+
+/* ================= حلقه‌ی رندر ================= */
+const v3 = new THREE.Vector3();
+function placeLabel(el, anchor){
+  v3.copy(anchor).project(camera);
+  const behind = v3.z > 1;
+  el.style.display = behind ? 'none' : 'block';
+  if (behind) return;
+  el.style.left = ((v3.x*0.5+0.5)*innerWidth) + 'px';
+  el.style.top  = ((-v3.y*0.5+0.5)*innerHeight) + 'px';
+  const dist = camera.position.distanceTo(anchor);
+  el.style.opacity = THREE.MathUtils.clamp(1.35 - dist/300, 0.35, 1);
+}
+const clock = new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  if (camAnim){
+    const k = Math.min(1, (performance.now()-camAnim.t0)/camAnim.dur);
+    const e = 1 - Math.pow(1-k, 3);
+    camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, e);
+    controls.target.lerpVectors(camAnim.fromTgt, camAnim.toTgt, e);
+    if (k >= 1) camAnim = null;
+  }
+  controls.update();
+
+  for (let i=0;i<PROJECTS.length;i++){
+    const p = PROJECTS[i];
+    p.crystal.position.y = 7.2 + Math.sin(t*1.25 + i*1.7) * 0.85;
+    p.crystal.rotation.y = t*0.7 + i;
+    const s = 1 + Math.sin(t*2.1 + i*2.3) * 0.07;
+    p.ring.scale.setScalar(selected === p ? s*1.35 : s);
+  }
+  saraOrb.position.y = 17 + Math.sin(t*0.9) * 1.1;
+  saraGlow.position.y = saraOrb.position.y;
+  halo.position.y = saraOrb.position.y;
+  halo.rotation.z = t*0.35;
+  saraLight.intensity = 2400 + Math.sin(t*1.6)*450;
+  pillar.material.opacity = 0.13 + Math.sin(t*1.3)*0.035;
+  saraRings.forEach((r,i)=>{ r.rotation.z = t*(0.16+i*0.07)*(i%2? -1:1); });
+
+  const arr = motes.geometry.attributes.position.array;
+  for (let i=0;i<moteData.length;i++){
+    const m = moteData[i];
+    m.y += m.s*0.045; m.a += 0.0035;
+    if (m.y > 48) m.y = 0.5;
+    arr[i*3] = Math.cos(m.a)*m.r; arr[i*3+1] = m.y; arr[i*3+2] = Math.sin(m.a)*m.r;
+  }
+  motes.geometry.attributes.position.needsUpdate = true;
+
+  for (const p of PROJECTS) placeLabel(p.label, p.anchor);
+  placeLabel(saraLabel, new THREE.Vector3(0, saraOrb.position.y + 8.5, 0));
+
+  renderer.render(scene, camera);
+}
+
+function onResize(){
+  camera.aspect = innerWidth/innerHeight;
+  camera.fov = camera.aspect < 0.8 ? 58 : 46;   /* پرتره: میدان دید بازتر */
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+addEventListener('resize', onResize);
+onResize();
+showSaraCard();
+animate();
+requestAnimationFrame(() => document.getElementById('loader').classList.add('hide'));
+</script>
+</body>
+</html>

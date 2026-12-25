@@ -27,7 +27,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   host.prepend(root);
   if (demo) { status.textContent = 'در نسخه‌ی نمایشی ذخیره خاموش است.'; addText.disabled = addFolder.disabled = ball.disabled = vacuum.disabled = exportBtn.disabled = true; }
 
-  let data = { items: [], categories: [] }, open = '', view = 'all';
+  let data = { items: [], categories: [] }, open = '', view = 'all', expandedId = '', projects = null, portalRevision = 0;
   const api = async (url, options) => (await fetcher('/api/v1/toop-box' + url, options)).json();
   const refresh = async () => { data = demo ? data : await api(''); draw(); };
 
@@ -180,11 +180,112 @@ window.renderToopBox = function (host, { fetcher, toast }) {
     el('a', view ? { href: url, target: '_blank', rel: 'noopener' } : { href: url, download: item.file.name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
+  const sourceLabels = { manual: 'دستی', vacuum: 'جاروبرقی صفحه', import: 'واردشده', clipboard: 'کلیپ‌بورد', file: 'فایل' };
+  async function loadProjects() {
+    if (projects || demo) return projects || [];
+    try { const data = await (await fetcher('/api/v1/projects')).json(); projects = Array.isArray(data.projects) ? data.projects : []; portalRevision = data.revision || 0; }
+    catch (_) { projects = []; }
+    return projects;
+  }
+  // Convert in the real portal store when reachable (deterministic idempotency key, so a
+  // retry replays instead of duplicating); otherwise the Toop server keeps a local record.
+  async function convert(item, mode) {
+    const title = item.title.slice(0, mode === 'task' ? 300 : 200);
+    const notes = [item.text, item.link, (item.checklist || []).map(x => (x.done ? '☑ ' : '☐ ') + x.text).join('\n')].filter(Boolean).join('\n').slice(0, 2000);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const list = await (await fetcher('/api/v1/projects')).json();
+        const body = mode === 'task'
+          ? { title, projectId: item.linkedProjectId || null, kind: 'task', category: item.category, priority: item.priority || 'normal', source: 'quick_capture', status: 'draft', notes, expectedRevision: list.revision || 0 }
+          : { title, kind: 'project', status: 'idea', expectedRevision: list.revision || 0 };
+        const res = await fetcher('/api/v1/' + (mode === 'task' ? 'tasks' : 'projects'), { method: 'POST', headers: { 'Idempotency-Key': 'toop-' + mode + '-' + item.id }, body: JSON.stringify(body) });
+        const data = await res.json();
+        const record = data[mode];
+        if (record && record.id) {
+          await api('/item/' + item.id, { method: 'PATCH', body: JSON.stringify(mode === 'task' ? { convertedTaskId: record.id, progress: item.progress ?? 0 } : { linkedProjectId: record.id, linkedProjectTitle: record.title || title }) });
+          projects = null;
+          toast(mode === 'task' ? 'تسک در پورتال ساخته شد' : 'پروژه در پورتال ساخته و وصل شد');
+          await refresh();
+          return;
+        }
+        if (attempt === 1) break;
+      } catch (_) { if (attempt === 1) break; }
+    }
+    const local = await api('/item/' + item.id + '/convert', { method: 'POST', body: JSON.stringify({ mode }) });
+    toast(local.duplicate ? 'قبلاً تبدیل شده بود' : 'در انبار توپ ثبت شد؛ اتصال مستقیم پورتال در دسترس نبود');
+    await refresh();
+  }
+  function panel(item, patch, act) {
+    const list = Array.isArray(item.checklist) ? item.checklist : [];
+    const saveList = next => patch({ checklist: next });
+    const checks = el('div', { className: 'tb-checks' }, ...list.map(entry => {
+      const box = el('input', { type: 'checkbox', checked: !!entry.done });
+      box.setAttribute('aria-label', entry.text);
+      box.onchange = () => saveList(list.map(x => x.id === entry.id ? { ...x, done: box.checked } : x));
+      const del = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: 'حذف' });
+      del.onclick = () => saveList(list.filter(x => x.id !== entry.id));
+      return el('label', { className: 'tb-check' + (entry.done ? ' is-done' : '') }, box, el('span', { textContent: entry.text, dir: 'auto' }), del);
+    }));
+    const newCheck = el('input', { className: 'input', maxLength: 300, placeholder: 'قدم بعدی را بنویس…' });
+    newCheck.setAttribute('aria-label', 'قدم تازه‌ی چک‌لیست');
+    const addCheck = act('افزودن قدم', () => { const text = newCheck.value.trim(); if (text) return saveList([...list, { id: 'chk_' + Math.random().toString(16).slice(2, 14), text, done: false }]); });
+    newCheck.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addCheck.click(); } };
+    const sync = el('input', { type: 'checkbox', checked: !!item.progressFromChecklist });
+    sync.onchange = () => patch({ progressFromChecklist: sync.checked });
+    const desc = el('textarea', { className: 'input tb-area', rows: 4, value: item.text || '', dir: 'auto', placeholder: 'توضیح یا متن کامل…' });
+    desc.setAttribute('aria-label', 'توضیح');
+    const promptText = item.prompt || (item.category === 'پرامپت' ? item.text || '' : '');
+    const prompt = el('textarea', { className: 'input tb-area', rows: 4, value: promptText, dir: 'auto', placeholder: 'پرامپت آماده‌ی کپی…' });
+    prompt.setAttribute('aria-label', 'پرامپت');
+    const tags = el('input', { className: 'input', value: (item.tags || []).join('، '), placeholder: 'برچسب‌ها با ویرگول' });
+    tags.setAttribute('aria-label', 'برچسب‌ها');
+    const projectSelect = el('select', { className: 'select' }, el('option', { value: '', textContent: 'بدون پروژه' }));
+    projectSelect.setAttribute('aria-label', 'پروژه‌ی پورتال');
+    const manual = el('input', { className: 'input', value: item.linkedProjectId ? '' : item.linkedProjectTitle || '', placeholder: 'یا عنوان پروژه را دستی بنویس', list: 'tbProjects-' + item.id });
+    manual.setAttribute('aria-label', 'عنوان دستی پروژه');
+    const datalist = el('datalist', { id: 'tbProjects-' + item.id });
+    loadProjects().then(found => {
+      projectSelect.replaceChildren(el('option', { value: '', textContent: 'بدون پروژه' }),
+        ...found.map(p => el('option', { value: p.id, textContent: p.title, selected: p.id === item.linkedProjectId })));
+      datalist.replaceChildren(...found.map(p => el('option', { value: p.title })));
+    });
+    const attach = act('وصل‌کردن به پروژه', async () => {
+      const found = (projects || []).find(p => p.id === projectSelect.value) || (projects || []).find(p => p.title === manual.value.trim());
+      if (found) return patch({ linkedProjectId: found.id, linkedProjectTitle: found.title });
+      if (manual.value.trim()) return patch({ linkedProjectId: null, linkedProjectTitle: manual.value.trim() });
+      return patch({ linkedProjectId: null, linkedProjectTitle: '' });
+    });
+    const preview = item.thumb ? el('img', { className: 'tb-preview', src: item.thumb, alt: '' })
+      : item.file && /^(video|audio)\//.test(item.file.mime) ? act(item.kind === 'video' ? 'پخش ویدیو' : 'پخش صدا', () => openFile(item))
+      : null;
+    return el('div', { className: 'tb-panel' },
+      el('p', { className: 'tb-source', textContent: 'منبع: ' + (sourceLabels[item.source] || item.source || 'دستی') + ' · ' + kinds[item.kind] + ' · ' + new Date(item.createdAt).toLocaleDateString('fa-IR') + (item.file ? ' · ' + item.file.name : '') }),
+      preview,
+      item.link ? el('a', { href: item.link, target: '_blank', rel: 'noopener noreferrer', textContent: item.link, dir: 'ltr', className: 'tb-link' }) : null,
+      el('label', { className: 'tb-label', textContent: 'توضیح / متن کامل' }), desc,
+      el('div', { className: 'tb-actions' }, act('ذخیره‌ی توضیح', () => patch({ text: desc.value }))),
+      el('label', { className: 'tb-label', textContent: 'پرامپت' }), prompt,
+      el('div', { className: 'tb-actions' },
+        act('ذخیره‌ی پرامپت', () => patch({ prompt: prompt.value })),
+        act('کپی پرامپت', async () => { await navigator.clipboard.writeText(prompt.value); toast('پرامپت کپی شد'); })),
+      el('label', { className: 'tb-label', textContent: 'برچسب‌ها' }), tags,
+      el('div', { className: 'tb-actions' }, act('ذخیره‌ی برچسب‌ها', () => patch({ tags: tags.value.split(/[،,]/).map(t => t.trim()).filter(Boolean) }))),
+      el('label', { className: 'tb-label', textContent: 'چک‌لیست' + (list.length ? ' (' + list.filter(x => x.done).length.toLocaleString('fa-IR') + ' از ' + list.length.toLocaleString('fa-IR') + ')' : '') }),
+      checks,
+      el('div', { className: 'tb-check-add' }, newCheck, addCheck),
+      el('label', { className: 'tb-sync' }, sync, el('span', { textContent: 'پیشرفت از چک‌لیست حساب شود' })),
+      el('label', { className: 'tb-label', textContent: 'پروژه‌ی مرتبط' }),
+      el('div', { className: 'tb-project' }, projectSelect, manual, datalist, attach),
+      item.linkedProjectTitle ? el('p', { className: 'tb-linked', textContent: 'وصل است به: ' + item.linkedProjectTitle + (item.linkedProjectId ? '' : ' (عنوان دستی)') }) : null,
+      el('div', { className: 'tb-actions tb-convert' },
+        item.convertedTaskId ? el('span', { className: 'tb-done-chip', textContent: '✓ تسک ساخته شد' }) : act('تبدیل به تسک', () => convert(item, 'task')),
+        item.linkedProjectId ? el('span', { className: 'tb-done-chip', textContent: '✓ پروژه وصل است' }) : act('تبدیل به پروژه', () => convert(item, 'project'))));
+  }
   function row(item) {
     const cover = item.thumb ? el('img', { src: item.thumb, alt: '' }) : el('span', { textContent: marks[item.kind] });
     const title = el('input', { className: 'tb-title', value: item.title, maxLength: 180, dir: 'auto' }); title.setAttribute('aria-label', 'عنوان');
     const category = el('select', { className: 'select' }, ...data.categories.map(c => el('option', { value: c, textContent: c, selected: c === item.category }))); category.setAttribute('aria-label', 'دسته');
-    const patch = async body => { try { await api('/item/' + item.id, { method: 'PATCH', body: JSON.stringify(body) }); await refresh(); } catch (e) { toast(e.message, 'warn'); } };
+    const patch = async body => { if (demo) { toast('در نسخه‌ی نمایشی ذخیره خاموش است.', 'warn'); return; } try { await api('/item/' + item.id, { method: 'PATCH', body: JSON.stringify(body) }); await refresh(); } catch (e) { toast(e.message, 'warn'); } };
     title.onchange = () => patch({ title: title.value });
     category.onchange = () => patch({ category: category.value });
     const fav = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: item.favorite ? '★ علاقه‌مندی' : '☆ علاقه‌مندی' });
@@ -209,13 +310,21 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       rail.append(bar, range, pct);
     }
     const act = (label, run) => { const b = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: label }); b.onclick = () => Promise.resolve().then(run).catch(e => toast(e.message, 'warn')); return b; };
-    return el('article', { className: 'tb-row' },
+    const expanded = expandedId === item.id;
+    const toggle = el('button', { type: 'button', className: 'btn btn--small btn--ghost tb-toggle', textContent: expanded ? 'بستن جزئیات' : 'جزئیات' });
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.onclick = () => { expandedId = expanded ? '' : item.id; draw(); };
+    const checkCount = (item.checklist || []).length;
+    return el('article', { className: 'tb-row' + (expanded ? ' is-expanded' : '') },
       el('div', { className: 'tb-cover' }, cover),
       el('div', { className: 'tb-body' }, title,
-        el('div', { className: 'tb-meta' }, el('b', { textContent: kinds[item.kind] }), el('time', { textContent: new Date(item.createdAt).toLocaleDateString('fa-IR') }), category, priority, fav),
+        el('div', { className: 'tb-meta' }, el('b', { textContent: kinds[item.kind] }), el('time', { textContent: new Date(item.createdAt).toLocaleDateString('fa-IR') }), category, priority, fav, toggle,
+          checkCount ? el('span', { className: 'tb-chip-static', textContent: '☑ ' + (item.checklist.filter(x => x.done).length).toLocaleString('fa-IR') + '/' + checkCount.toLocaleString('fa-IR') }) : null,
+          item.linkedProjectTitle ? el('span', { className: 'tb-chip-static', textContent: 'پروژه: ' + item.linkedProjectTitle }) : null,
+          item.convertedTaskId ? el('span', { className: 'tb-chip-static', textContent: '✓ تسک' }) : null),
         rail,
-        item.text ? el('details', {}, el('summary', { textContent: 'متن' }), el('p', { textContent: item.text, dir: 'auto' })) : null,
-        item.link ? el('a', { href: item.link, target: '_blank', rel: 'noopener noreferrer', textContent: item.link, dir: 'ltr', className: 'tb-link' }) : null,
+        expanded ? panel(item, patch, act) : null,
+        !expanded && item.link ? el('a', { href: item.link, target: '_blank', rel: 'noopener noreferrer', textContent: item.link, dir: 'ltr', className: 'tb-link' }) : null,
         el('div', { className: 'tb-actions' },
           item.file ? act('باز کردن فایل', () => openFile(item)) : null,
           item.text || item.link ? act('کپی', async () => { await navigator.clipboard.writeText([item.text, item.link].filter(Boolean).join('\n')); toast('کپی شد'); }) : null,
@@ -242,7 +351,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       return card;
     }).filter(Boolean));
     const inView = x => view === 'all' || (view === 'favorite' && x.favorite) || (view === 'nearly' && x.progress > 75 && x.progress < 100) || (view === 'high' && x.priority === 'high') || (view === 'vacuum' && x.source === 'vacuum');
-    const list = data.items.filter(x => inView(x) && (!open || x.category === open) && (!q || norm([x.title, x.text, x.link, x.category, (x.tags || []).join(' '), x.file && x.file.name].join(' ')).includes(q)));
+    const list = data.items.filter(x => inView(x) && (!open || x.category === open) && (!q || norm([x.title, x.text, x.prompt, x.link, x.category, x.linkedProjectTitle, (x.tags || []).join(' '), (x.checklist || []).map(c => c.text).join(' '), x.file && x.file.name].join(' ')).includes(q)));
     rows.replaceChildren(...(list.length ? list.slice(0, 200).map(row) : [el('p', { className: 'tb-empty', textContent: data.items.length ? 'چیزی پیدا نشد.' : 'توپ هنوز خالی است. اولین چیزت را بینداز داخلش.' })]));
     if (list.length > 200) rows.append(el('p', { textContent: 'فقط ۲۰۰ مورد اول نشان داده شد. با جست‌وجو محدودش کن.' }));
   }

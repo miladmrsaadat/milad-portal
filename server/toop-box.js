@@ -1,10 +1,15 @@
 'use strict';
 // Local Toop inbox: every dropped link, text or file becomes one row. Nothing leaves this machine.
+// P0 item view: checklist, prompt, project link and convert-to-task/project live on the item.
+// Adapter note: pass `portal: { createTask(record), createProject(record) }` (sync or async,
+// each returning the created record with an `id`) to create real portal records; without it,
+// conversions are stored in toop-box/conversions.json so nothing is lost before wiring.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
 const MAX_FILE = 500 * 1024 * 1024;
+const MAX_CHECKLIST = 100, MAX_CHECK_TEXT = 300;
 const CATEGORIES = ['موسیقی', 'پرامپت', 'ویدیو', 'تصویر', 'سند و آموزش', 'لینک', 'نرم‌افزار', 'ایده', 'متفرقه'];
 // Only these are ever labelled with a renderable type; everything else downloads as bytes.
 const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
@@ -19,21 +24,47 @@ function categoryOf(kind, words) {
   return { image: 'تصویر', video: 'ویدیو', audio: 'موسیقی', pdf: 'سند و آموزش', link: 'لینک', text: 'ایده' }[kind] || 'متفرقه';
 }
 
-function createToopBox({ runtime, readJsonBody, json, error }) {
+const cleanTags = value => Array.isArray(value) ? value.filter(t => typeof t === 'string').slice(0, 12).map(t => t.trim().slice(0, 40)).filter(Boolean) : [];
+function cleanChecklist(value) {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set(), out = [];
+  for (const row of value.slice(0, MAX_CHECKLIST)) {
+    if (!row || typeof row.text !== 'string' || !row.text.trim()) continue;
+    let id = typeof row.id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(row.id) ? row.id : 'chk_' + crypto.randomBytes(6).toString('hex');
+    if (seen.has(id)) id = 'chk_' + crypto.randomBytes(6).toString('hex');
+    seen.add(id);
+    out.push({ id, text: row.text.trim().slice(0, MAX_CHECK_TEXT), done: row.done === true });
+  }
+  return out;
+}
+const cleanRef = value => value === null ? null : (typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(value.trim()) ? value.trim() : undefined);
+const checklistProgress = list => list.length ? Math.round(list.filter(x => x.done).length / list.length * 100) : null;
+
+function createToopBox({ runtime, readJsonBody, json, error, portal = null }) {
   const root = path.join(runtime, 'toop-box');
   const files = path.join(root, 'files');
   const index = path.join(root, 'items.json');
-  const load = () => { try { return JSON.parse(fs.readFileSync(index, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return []; throw error('toop_index_unreadable', 'فهرست توپ خوانده نشد. فایل اصلی دست‌نخورده ماند.', 500); } };
+  const conversionsIndex = path.join(root, 'conversions.json');
+  // Older rows predate checklist/link fields; fill defaults on every read, never rewrite silently.
+  const normalize = item => ({ checklist: [], prompt: '', linkedProjectId: null, linkedProjectTitle: '', convertedTaskId: null, progressFromChecklist: false, ...item,
+    checklist: cleanChecklist(item.checklist) || [], tags: cleanTags(item.tags) });
+  const load = () => { try { return JSON.parse(fs.readFileSync(index, 'utf8')).map(normalize); } catch (e) { if (e.code === 'ENOENT') return []; throw error('toop_index_unreadable', 'فهرست توپ خوانده نشد. فایل اصلی دست‌نخورده ماند.', 500); } };
+  const loadConversions = () => { try { const data = JSON.parse(fs.readFileSync(conversionsIndex, 'utf8')); return { tasks: Array.isArray(data.tasks) ? data.tasks : [], projects: Array.isArray(data.projects) ? data.projects : [] }; } catch (e) { if (e.code === 'ENOENT') return { tasks: [], projects: [] }; throw error('toop_index_unreadable', 'فهرست تبدیل‌های توپ خوانده نشد.', 500); } };
   function save(items) {
     fs.mkdirSync(root, { recursive: true, mode: 0o700 });
     fs.writeFileSync(index + '.tmp', JSON.stringify(items), { mode: 0o600 });
     fs.renameSync(index + '.tmp', index);
   }
+  function saveConversions(data) {
+    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(conversionsIndex + '.tmp', JSON.stringify(data), { mode: 0o600 });
+    fs.renameSync(conversionsIndex + '.tmp', conversionsIndex);
+  }
   function add(fields) {
     const items = load();
     const same = items.find(x => !x.deleted && x.sha256 === fields.sha256);
     if (same) return { item: same, duplicate: true };
-    const item = { id: 'toop_' + crypto.randomBytes(9).toString('hex'), createdAt: new Date().toISOString(), thumb: '', deleted: false, progress: null, priority: 'normal', favorite: false, tags: [], source: 'manual', ...fields };
+    const item = { id: 'toop_' + crypto.randomBytes(9).toString('hex'), createdAt: new Date().toISOString(), thumb: '', deleted: false, progress: null, priority: 'normal', favorite: false, tags: [], source: 'manual', checklist: [], prompt: '', linkedProjectId: null, linkedProjectTitle: '', convertedTaskId: null, progressFromChecklist: false, ...fields };
     items.push(item); save(items);
     return { item, duplicate: false };
   }
@@ -67,11 +98,13 @@ function createToopBox({ runtime, readJsonBody, json, error }) {
     });
   }
   async function route(req, res, pathname, canWrite) {
-    const match = /^\/api\/v1\/toop-box(?:\/(file|item|export|import))?(?:\/(toop_[a-f0-9]{18}))?$/.exec(pathname);
+    const match = /^\/api\/v1\/toop-box(?:\/(file|item|export|import|tasks))?(?:\/(toop_[a-f0-9]{18}))?(?:\/(convert))?$/.exec(pathname);
     if (!match) return json(res, 404, { error: 'not_found' });
-    const [, part, id] = match;
+    const [, part, id, action] = match;
+    if (action && part !== 'item') return json(res, 404, { error: 'not_found' });
     if (req.method === 'GET' && !part && !id) return json(res, 200, { categories: CATEGORIES, items: load().filter(x => !x.deleted).reverse() });
-    if (req.method === 'GET' && part === 'export' && !id) return json(res, 200, { app: 'milad-toop', version: 1, exportedAt: new Date().toISOString(), categories: CATEGORIES, items: load().filter(x => !x.deleted) });
+    if (req.method === 'GET' && part === 'tasks' && !id) { const c = loadConversions(); return json(res, 200, { tasks: c.tasks, projects: c.projects, portalAdapter: !!(portal && portal.createTask) }); }
+    if (req.method === 'GET' && part === 'export' && !id) { const c = loadConversions(); return json(res, 200, { app: 'milad-toop', version: 2, exportedAt: new Date().toISOString(), categories: CATEGORIES, items: load().filter(x => !x.deleted), tasks: c.tasks, projects: c.projects }); }
     if (req.method === 'GET' && part === 'file' && id) {
       const item = load().find(x => x.id === id && !x.deleted && x.file);
       const target = item && path.join(files, item.sha256);
@@ -111,9 +144,25 @@ function createToopBox({ runtime, readJsonBody, json, error }) {
           progress: Number.isFinite(row.progress) ? Math.min(100, Math.max(0, Math.round(row.progress))) : null,
           priority: ['low', 'normal', 'high'].includes(row.priority) ? row.priority : 'normal',
           favorite: row.favorite === true,
-          tags: Array.isArray(row.tags) ? row.tags.filter(t => typeof t === 'string').slice(0, 12).map(t => t.slice(0, 40)) : [] });
+          tags: cleanTags(row.tags),
+          checklist: cleanChecklist(row.checklist) || [],
+          prompt: typeof row.prompt === 'string' ? row.prompt.slice(0, 20000) : '',
+          linkedProjectId: cleanRef(row.linkedProjectId) ?? null,
+          linkedProjectTitle: typeof row.linkedProjectTitle === 'string' ? row.linkedProjectTitle.trim().slice(0, 200) : '',
+          convertedTaskId: cleanRef(row.convertedTaskId) ?? null,
+          progressFromChecklist: row.progressFromChecklist === true });
         result.duplicate ? known++ : added++;
       }
+      // Local conversion records ride along in the bundle; re-importing is a no-op by id.
+      const conversions = loadConversions();
+      for (const [key, rowsIn] of [['tasks', input.tasks], ['projects', input.projects]]) {
+        if (!Array.isArray(rowsIn)) continue;
+        for (const row of rowsIn.slice(0, 5000)) {
+          if (!row || cleanRef(row.id) == null || typeof row.title !== 'string' || !row.title.trim()) continue;
+          if (!conversions[key].some(x => x.id === row.id)) conversions[key].push({ ...row, title: row.title.trim().slice(0, 300) });
+        }
+      }
+      saveConversions(conversions);
       return json(res, 201, { added, known });
     }
     if ((req.method === 'PATCH' || req.method === 'DELETE') && part === 'item' && id) {
@@ -123,19 +172,67 @@ function createToopBox({ runtime, readJsonBody, json, error }) {
       if (typeof input.title === 'string' && input.title.trim()) item.title = input.title.trim().slice(0, 180);
       if (CATEGORIES.includes(input.category)) item.category = input.category;
       if (input.progress === null) item.progress = null;
-      else if (Number.isFinite(input.progress)) item.progress = Math.min(100, Math.max(0, Math.round(input.progress)));
+      else if (Number.isFinite(input.progress)) { item.progress = Math.min(100, Math.max(0, Math.round(input.progress))); if (input.progressFromChecklist !== true) item.progressFromChecklist = false; }
       if (['low', 'normal', 'high'].includes(input.priority)) item.priority = input.priority;
       if (typeof input.favorite === 'boolean') item.favorite = input.favorite;
-      if (Array.isArray(input.tags)) item.tags = input.tags.filter(t => typeof t === 'string').slice(0, 12).map(t => t.trim().slice(0, 40)).filter(Boolean);
+      if (Array.isArray(input.tags)) item.tags = cleanTags(input.tags);
       if (typeof input.text === 'string') item.text = input.text.slice(0, 20000);
+      if (typeof input.prompt === 'string') item.prompt = input.prompt.slice(0, 20000);
+      if ('checklist' in input) {
+        const list = cleanChecklist(input.checklist);
+        if (!list) throw error('invalid_field', 'چک‌لیست باید فهرست باشد.', 422);
+        item.checklist = list;
+      }
+      if (typeof input.progressFromChecklist === 'boolean') item.progressFromChecklist = input.progressFromChecklist;
+      if (item.progressFromChecklist && item.checklist.length) item.progress = checklistProgress(item.checklist);
+      if ('linkedProjectId' in input) {
+        const ref = cleanRef(input.linkedProjectId);
+        if (ref === undefined) throw error('invalid_field', 'شناسه‌ی پروژه معتبر نیست.', 422);
+        item.linkedProjectId = ref;
+        if (!ref) item.linkedProjectTitle = '';
+      }
+      if (typeof input.linkedProjectTitle === 'string') item.linkedProjectTitle = input.linkedProjectTitle.trim().slice(0, 200);
+      if ('convertedTaskId' in input) {
+        const ref = cleanRef(input.convertedTaskId);
+        if (ref === undefined) throw error('invalid_field', 'شناسه‌ی تسک معتبر نیست.', 422);
+        item.convertedTaskId = ref;
+      }
       if (typeof input.thumb === 'string' && input.thumb.length <= 90000 && /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(input.thumb)) item.thumb = input.thumb;
       // Removal only hides the row; the stored file stays recoverable.
       if (input.deleted === true) item.deleted = true;
       save(items);
       return json(res, 200, { item });
     }
+    if (req.method === 'POST' && part === 'item' && id && action === 'convert') {
+      const input = await readJsonBody(req);
+      const mode = input.mode === 'project' ? 'project' : input.mode === 'task' || !input.mode ? 'task' : null;
+      if (!mode) throw error('invalid_field', 'mode باید task یا project باشد.', 422);
+      const items = load(), item = items.find(x => x.id === id && !x.deleted);
+      if (!item) return json(res, 404, { error: 'not_found' });
+      const conversions = loadConversions();
+      // Idempotent: converting twice returns the first record instead of duplicating it.
+      if (mode === 'task' && item.convertedTaskId) return json(res, 200, { item, task: conversions.tasks.find(x => x.id === item.convertedTaskId) || { id: item.convertedTaskId }, duplicate: true });
+      if (mode === 'project' && item.linkedProjectId && conversions.projects.some(x => x.id === item.linkedProjectId)) return json(res, 200, { item, project: conversions.projects.find(x => x.id === item.linkedProjectId), duplicate: true });
+      const title = (typeof input.title === 'string' && input.title.trim() ? input.title.trim() : item.title).slice(0, mode === 'task' ? 300 : 200);
+      const notes = [item.text, item.link, item.checklist.length ? item.checklist.map(x => (x.done ? '☑ ' : '☐ ') + x.text).join('\n') : ''].filter(Boolean).join('\n').slice(0, 2000);
+      let record;
+      if (mode === 'task') {
+        const draft = { title, projectId: item.linkedProjectId || null, kind: 'task', category: item.category, priority: item.priority || 'normal', source: 'quick_capture', status: 'draft', notes, toopItemId: item.id };
+        record = portal && portal.createTask ? await portal.createTask(draft) : { id: 'tooptask_' + crypto.randomBytes(9).toString('hex'), ...draft, createdAt: new Date().toISOString() };
+        if (!portal || !portal.createTask) { conversions.tasks.push(record); saveConversions(conversions); }
+        item.convertedTaskId = record.id;
+        if (item.progress === null) item.progress = item.checklist.length ? checklistProgress(item.checklist) : 0;
+      } else {
+        const draft = { title, kind: 'project', status: 'idea', notes, toopItemId: item.id };
+        record = portal && portal.createProject ? await portal.createProject(draft) : { id: 'toopprj_' + crypto.randomBytes(9).toString('hex'), ...draft, createdAt: new Date().toISOString() };
+        if (!portal || !portal.createProject) { conversions.projects.push(record); saveConversions(conversions); }
+        item.linkedProjectId = record.id; item.linkedProjectTitle = record.title || title;
+      }
+      save(items);
+      return json(res, 201, { item, [mode]: record, duplicate: false, local: !(portal && (mode === 'task' ? portal.createTask : portal.createProject)) });
+    }
     return json(res, 405, { error: 'method_not_allowed' });
   }
   return { route };
 }
-module.exports = { createToopBox, CATEGORIES };
+module.exports = { createToopBox, CATEGORIES, cleanChecklist, checklistProgress };

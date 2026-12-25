@@ -1348,3 +1348,25 @@ body .stellar:active:after{opacity:1}
 .tb-rail__bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#18efcf,#4fe3c1,#ffe08a);transition:width .25s}
 .tb-rail input[type=range]{width:130px;accent-color:#4fe3c1}
 .tb-vacuum{border-color:#70f5d288}
+
+/* Toop accordion item view: dark navy, RTL, progress rails stay visible while expanded. */
+.tb-row.is-expanded{border-color:#70f5d288;box-shadow:0 0 22px #18efcf33}
+.tb-toggle{border-color:#70f5d266}
+.tb-chip-static{padding:3px 10px;border-radius:999px;border:1px solid #ffffff2a;background:#0a1f38;color:#bfe9ff;font-size:12px}
+.tb-panel{display:grid;gap:9px;padding:14px;border-radius:14px;border:1px solid #ffffff1f;background:linear-gradient(165deg,#0a1f38,#050f22 75%)}
+.tb-source{margin:0;color:#9fd8e8;font-size:13px}
+.tb-preview{width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:#04101f}
+.tb-label{color:#cfefff;font-weight:600;font-size:13px}
+.tb-area{width:100%;resize:vertical;line-height:1.9}
+.tb-checks{display:grid;gap:6px}
+.tb-check{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;border:1px solid #ffffff1a;background:#071a30;cursor:pointer}
+.tb-check span{flex:1;min-width:0;overflow-wrap:anywhere}
+.tb-check.is-done span{color:#8fb6c9;text-decoration:line-through}
+.tb-check input[type=checkbox],.tb-sync input[type=checkbox]{width:19px;height:19px;accent-color:#18efcf;flex:none}
+.tb-check-add{display:flex;gap:8px}.tb-check-add .input{flex:1;min-width:0}
+.tb-sync{display:flex;align-items:center;gap:8px;color:#cfefff;cursor:pointer}
+.tb-project{display:flex;flex-wrap:wrap;gap:8px}.tb-project .input,.tb-project .select{flex:1;min-width:160px}
+.tb-linked{margin:0;color:#7ff6cd}
+.tb-convert{border-top:1px solid #ffffff1a;padding-top:10px}
+.tb-done-chip{padding:5px 12px;border-radius:999px;border:1px solid #70f5d288;color:#7ff6cd}
+@media(max-width:600px){.tb-panel{padding:10px}.tb-check-add{flex-direction:column}}

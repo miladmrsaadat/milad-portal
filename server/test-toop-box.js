@@ -28,8 +28,102 @@ const call = async (route, options = {}) => {
 const post = text => call('', { method: 'POST', body: JSON.stringify({ text }) });
 const upload = (name, body, note = '') => call('/file', { method: 'POST', body, headers: { 'x-toop-name': encodeURIComponent(name), 'x-toop-note': encodeURIComponent(note) } });
 
+// Direct-module unit tests for checklist / project link / convert / export round-trip.
+// Run alone with TOOP_BOX_UNIT_ONLY=1 when server/index.js is not in the checkout.
+async function unitTests() {
+  const { createToopBox } = require('./toop-box');
+  const makeBox = (portal) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'milad-toop-unit-'));
+    let body = {};
+    const box = createToopBox({ runtime: dir, portal,
+      readJsonBody: async () => body,
+      json: (res, status, data) => { res.status = status; res.data = data; return data; },
+      error: (code, message, status) => Object.assign(Error(message), { code, status }) });
+    const call = async (method, pathname, input, canWrite = true) => {
+      body = input || {};
+      const res = {};
+      try { await box.route({ method, headers: {}, resume() {}, on() {} }, res, pathname, canWrite); }
+      catch (e) { res.status = e.status || 500; res.data = { error: e.code }; }
+      return res;
+    };
+    return { dir, call };
+  };
+  const { dir, call } = makeBox(null);
+  try {
+    const item = (await call('POST', '/api/v1/toop-box', { text: 'ایده‌ی تست\nhttps://example.com/x', source: 'vacuum' })).data.item;
+    assert.deepEqual([item.checklist, item.linkedProjectId, item.convertedTaskId, item.prompt], [[], null, null, '']);
+    // Checklist + progress sync.
+    let patched = (await call('PATCH', '/api/v1/toop-box/item/' + item.id, { progressFromChecklist: true, checklist: [
+      { id: 'a', text: 'قدم یک', done: true }, { id: 'a', text: 'قدم دو' }, { text: 'قدم سه', done: false }, { text: '  ' }] })).data.item;
+    assert.equal(patched.checklist.length, 3);
+    assert.equal(new Set(patched.checklist.map(x => x.id)).size, 3);
+    assert.equal(patched.progress, 33);
+    patched = (await call('PATCH', '/api/v1/toop-box/item/' + item.id, { checklist: patched.checklist.map((x, i) => ({ ...x, done: i < 2 })) })).data.item;
+    assert.equal(patched.progress, 67);
+    assert.equal((await call('PATCH', '/api/v1/toop-box/item/' + item.id, { checklist: 'nope' })).status, 422);
+    const capped = (await call('PATCH', '/api/v1/toop-box/item/' + item.id, { checklist: Array.from({ length: 150 }, (_, i) => ({ text: 'x'.repeat(400) + i })) })).data.item;
+    assert.equal(capped.checklist.length, 100);
+    assert.equal(capped.checklist[0].text.length, 300);
+    await call('PATCH', '/api/v1/toop-box/item/' + item.id, { checklist: [{ id: 'a', text: 'قدم یک', done: true }, { id: 'b', text: 'قدم دو' }] });
+    // Manual slider wins and turns sync off.
+    patched = (await call('PATCH', '/api/v1/toop-box/item/' + item.id, { progress: 10 })).data.item;
+    assert.deepEqual([patched.progress, patched.progressFromChecklist], [10, false]);
+    // Prompt + project link validation.
+    patched = (await call('PATCH', '/api/v1/toop-box/item/' + item.id, { prompt: 'پرامپت نمونه', linkedProjectId: 'prj_1', linkedProjectTitle: 'پروژه‌ی یک' })).data.item;
+    assert.deepEqual([patched.prompt, patched.linkedProjectId, patched.linkedProjectTitle], ['پرامپت نمونه', 'prj_1', 'پروژه‌ی یک']);
+    assert.equal((await call('PATCH', '/api/v1/toop-box/item/' + item.id, { linkedProjectId: '../bad' })).status, 422);
+    assert.equal((await call('PATCH', '/api/v1/toop-box/item/' + item.id, { convertedTaskId: 'bad id!' })).status, 422);
+    assert.equal((await call('PATCH', '/api/v1/toop-box/item/' + item.id, { checklist: [] }, false)).status, 403);
+    // Convert to task (local store), idempotent on repeat.
+    const converted = await call('POST', '/api/v1/toop-box/item/' + item.id + '/convert', { mode: 'task' });
+    assert.equal(converted.status, 201);
+    assert.equal(converted.data.local, true);
+    assert.equal(converted.data.item.convertedTaskId, converted.data.task.id);
+    assert.equal(converted.data.task.projectId, 'prj_1');
+    assert.match(converted.data.task.notes, /☑ قدم یک/);
+    const again = await call('POST', '/api/v1/toop-box/item/' + item.id + '/convert', { mode: 'task' });
+    assert.deepEqual([again.data.duplicate, again.data.task.id], [true, converted.data.task.id]);
+    assert.equal((await call('GET', '/api/v1/toop-box/tasks')).data.tasks.length, 1);
+    assert.equal((await call('POST', '/api/v1/toop-box/item/' + item.id + '/convert', { mode: 'nope' })).status, 422);
+    assert.equal((await call('POST', '/api/v1/toop-box/item/toop_000000000000000000/convert', { mode: 'task' })).status, 404);
+    // Convert to project links the item; repeat is a duplicate.
+    const other = (await call('POST', '/api/v1/toop-box', { text: 'ایده‌ی پروژه' })).data.item;
+    const project = await call('POST', '/api/v1/toop-box/item/' + other.id + '/convert', { mode: 'project' });
+    assert.equal(project.data.item.linkedProjectId, project.data.project.id);
+    assert.equal((await call('POST', '/api/v1/toop-box/item/' + other.id + '/convert', { mode: 'project' })).data.duplicate, true);
+    // Export v2 -> import into a fresh store -> fields survive; re-import adds nothing.
+    const bundle = (await call('GET', '/api/v1/toop-box/export')).data;
+    assert.equal(bundle.version, 2);
+    assert.equal(bundle.tasks.length, 1);
+    const fresh = makeBox(null);
+    try {
+      assert.equal((await fresh.call('POST', '/api/v1/toop-box/import', bundle)).data.added, 2);
+      const restored = (await fresh.call('GET', '/api/v1/toop-box')).data.items.find(x => x.title === item.title);
+      assert.deepEqual([restored.checklist.length, restored.prompt, restored.linkedProjectId, restored.convertedTaskId],
+        [2, 'پرامپت نمونه', 'prj_1', converted.data.task.id]);
+      assert.equal((await fresh.call('POST', '/api/v1/toop-box/import', bundle)).data.added, 0);
+      assert.equal((await fresh.call('GET', '/api/v1/toop-box/tasks')).data.tasks.length, 1);
+      // A v1 bundle without the new fields still imports with defaults.
+      const legacy = await fresh.call('POST', '/api/v1/toop-box/import', { items: [{ title: 'قدیمی', text: 'متن' }] });
+      assert.equal(legacy.data.added, 1);
+      const old = (await fresh.call('GET', '/api/v1/toop-box')).data.items.find(x => x.title === 'قدیمی');
+      assert.deepEqual([old.checklist, old.linkedProjectId, old.convertedTaskId], [[], null, null]);
+    } finally { fs.rmSync(fresh.dir, { recursive: true, force: true }); }
+    // Portal adapter: real record id is stored, nothing lands in the local store.
+    const wired = makeBox({ createTask: async draft => ({ id: 'tsk_portal1', ...draft }) });
+    try {
+      const seed = (await wired.call('POST', '/api/v1/toop-box', { text: 'تسک پورتالی' })).data.item;
+      const made = await wired.call('POST', '/api/v1/toop-box/item/' + seed.id + '/convert', { mode: 'task' });
+      assert.deepEqual([made.data.local, made.data.item.convertedTaskId], [false, 'tsk_portal1']);
+      assert.equal((await wired.call('GET', '/api/v1/toop-box/tasks')).data.tasks.length, 0);
+    } finally { fs.rmSync(wired.dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
 (async () => {
   try {
+    await unitTests();
+    if (process.env.TOOP_BOX_UNIT_ONLY === '1') { console.log('test-toop-box unit: PASS'); return; }
     await start();
     assert.equal((await fetch(base + '/api/v1/toop-box')).status, 401);
     const link = (await post('آموزش سونو https://example.com/a')).data.item;
@@ -67,6 +161,6 @@ const upload = (name, body, note = '') => call('/file', { method: 'POST', body, 
   } catch (e) {
     console.error(e); process.exitCode = 1;
   } finally {
-    await stop(); fs.rmSync(runtime, { recursive: true, force: true });
+    if (child) await stop(); fs.rmSync(runtime, { recursive: true, force: true });
   }
 })();
