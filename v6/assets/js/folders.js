@@ -713,8 +713,10 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       'X-Audio-Storage-Consent-Project-ID':p.id,'X-Audio-Storage-Consent-Version-ID':versionId,
       'X-Audio-Storage-Consent-Filename':name,'X-Audio-Storage-Consent-Size-Bytes':String(file.size),
       'X-Audio-Filename':name,'X-Audio-Mime-Type':file.type||'application/octet-stream'},body:file});
-    const {asset}=await res.json();
-    if(!asset)throw Error('ثبت صدا انجام نشد.');
+    const { asset, revision } = await res.json();
+    if (!asset || !Number.isSafeInteger(revision)) throw Error('رسید ذخیرهٔ صدا نامعتبر است.');
+    db.revision = Math.max(db.revision, revision);
+    if (!db.audio.some(row => row.id === asset.id)) db.audio.push(asset);
     return asset;
   }
   function filmEditor(p,host){
