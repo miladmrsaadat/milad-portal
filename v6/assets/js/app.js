@@ -957,6 +957,13 @@
       <section class="home-status" aria-label="وضعیت این محیط"><span><i></i>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی عمومی · فقط دادهٔ ساختگی' : 'فضای خصوصی · دادهٔ این مرورگر'}</span><span><i></i><a href="#/connections">وضعیت اتصال‌ها</a></span><span><i></i>۹ دستهٔ پروژه</span></section>
     </div>`;
   }
+  function productionLinksHTML(){
+    return `<nav class="out-links out-portal-links" aria-label="خروجی‌های تولید">
+      <a class="btn btn--small btn--ghost" href="#/gallery"><i class="ph ph-images" aria-hidden="true"></i> گالری خروجی‌ها</a>
+      <a class="btn btn--small btn--ghost" href="#/production-analytics"><i class="ph ph-chart-bar" aria-hidden="true"></i> تحلیل تولید</a>
+      <a class="btn btn--small btn--ghost" href="#/google-studios"><i class="ph ph-sparkle" aria-hidden="true"></i> مرکز پنل‌های گوگل</a>
+    </nav>`;
+  }
   function productionHTML(){
     const modules=[
       ['video','ویدئو','تولید و تدوین','M7 10Q7 6 11 6H49Q53 6 53 10V30Q53 34 49 34H11Q7 34 7 30ZM26 13L37 20L26 27Z'],
@@ -1017,6 +1024,7 @@
     </section>${moduleNavHTML()}
     <div class="desk-grid">${dashboardToolsHTML()}${quickHTML()}
     ${dashboardStats(projects)}</div>
+    ${window.__PORTAL_PUBLIC_DEMO__?'':productionLinksHTML()}
     <details class="production-wrap"><summary>پنل‌های تولید · GPT و جمینای</summary>${productionHTML()}</details>
     ${chartsHTML()}${executiveHTML(projects)}${projectsSectionHTML()}${lowerHTML()}</div>`;
   }
@@ -2622,7 +2630,11 @@ function renderRegistry(selectedAgent = '') {
     } else if (parts[0] === 'project') {
       const projectId = decodeURIComponent(parts[1] || '');
       const p = projectById(projectId);
-      if (p && SPEC[p.specialtyId]) { ui.spec = p.specialtyId; ui.open = p.id; renderSpecialty(SPEC[p.specialtyId]); }
+      if (p && params.get('folder') === '1' && !window.__PORTAL_PUBLIC_DEMO__) {
+        if (p.kind === 'music' || p.kind === 'film') renderV7Studio(p.kind);
+        else renderRegistry();
+        folders.open(p);
+      } else if (p && SPEC[p.specialtyId]) { ui.spec = p.specialtyId; ui.open = p.id; renderSpecialty(SPEC[p.specialtyId]); }
       else if (p) { renderRegistry(); folders.open(p); }
       else {
         const requested = location.hash;
@@ -2637,8 +2649,17 @@ function renderRegistry(selectedAgent = '') {
       }
     } else if(key==='independent-panel'&&!window.__PORTAL_PUBLIC_DEMO__){
       renderHome();
+    } else if (['gallery','production-analytics','google-studios','output-import'].includes(key) && !window.__PORTAL_PUBLIC_DEMO__) {
+      const [title,desc] = {
+        gallery:['گالری آثار و خروجی‌ها','آرشیو فایل‌های تولید وابسته به پروژه'],
+        'production-analytics':['تحلیل تولید و پیشرفت','وضعیت خروجی‌ها بر اساس نوع و پنل'],
+        'google-studios':['مرکز اتصال استودیوهای گوگل','دسترسی به استودیوی مستقل و بازگرداندن خروجی به پروژه'],
+        'output-import':['ورود خروجی تولید','ثبت فایل واقعی در پروندهٔ پروژه']
+      }[key];
+      v7Shell(title,'MILAD AI TEAM',desc,'<section id="productionOutputs" class="out-workspace"></section>',key,'');
+      window.renderProductionOutputs($('#productionOutputs'),key,params,v7Fetch);
     } else if(parts[0]==='production'){
-      v7Shell('پنل‌های تولید','MILAD AI TEAM','پروژه و مسیر تولید را انتخاب کنید',productionHTML(),'production','');
+      v7Shell('پنل‌های تولید','MILAD AI TEAM','پروژه و مسیر تولید را انتخاب کنید',(window.__PORTAL_PUBLIC_DEMO__?'':productionLinksHTML())+productionHTML(),'production','');
     } else if (parts[0] === 'dashboard') {
       ui.spec = ''; renderDashboard();
     } else if (['analysis','toop'].includes(parts[0])) {

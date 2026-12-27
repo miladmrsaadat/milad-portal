@@ -29,6 +29,10 @@ function catalog(bytes){
   };
   for(const a of db.audioAssets)add('audio-assets',a.sourceSha256,'blob');
   for(const c of db.coverAssets)add('cover-assets',c.sourceSha256,({'image/png':'png','image/webp':'webp','image/jpeg':'jpg'})[c.mimeType]);
+  for(const output of db.productionOutputs||[]){
+    add('film-assets',output.checksum,'blob');
+    if(output.thumbnailChecksum)add('film-assets',output.thumbnailChecksum,'blob');
+  }
   for(const e of db.studioEntries||[]){
     if(e.type==='filmSource'||e.type==='catalogMedia')add('film-assets',e.hash,'blob');
     if(e.type==='render'&&e.status==='rendered'){

@@ -302,6 +302,11 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       ${p.kind==='analysis'?'<section class="analysis-editor"></section>':''}
       ${p.kind==='film'?'<section class="film-editor"></section>':''}
       ${['film','music'].includes(p.kind)?'<details><summary>قرارداد ورودی Google AI Studio</summary><label>ثبت مشخصات خروجی برای بررسی، بدون اجرا<input type="file" id="studioManifest" accept=".json"></label></details>':''}
+      <nav class="out-links out-portal-links" aria-label="خروجی‌های پروژه">
+        <a class="btn btn--small btn--ghost" href="#/gallery?project=${encodeURIComponent(p.id)}">گالری پروژه</a>
+        <a class="btn btn--small btn--ghost" href="#/output-import?project=${encodeURIComponent(p.id)}${['music','film'].includes(p.kind)?'&amp;source='+p.kind:''}">ثبت خروجی</a>
+        <a class="btn btn--small btn--ghost" href="#/google-studios?project=${encodeURIComponent(p.id)}">مرکز گوگل</a>
+      </nav>
       ${noteForm()}
       ${p.catalogId?`<a class="btn btn--solid" href="#/prompt-hub?item=${encodeURIComponent(p.catalogId)}">پروندهٔ سارا و گزارش‌ها</a>`:''}
       <div class="folder-actions"><label>طرح پوشه<input type="file" accept="image/png,image/jpeg,image/webp" id="folderCover"></label>
@@ -724,6 +729,8 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     let scenes=structuredClone(version?.timeline.scenes||[]);
     const music=db.audio.filter(a=>db.projects.some(x=>x.kind==='music'&&x.id===a.projectId&&x.selectedLocalAudioId===a.id));
     const selected=version?.timeline.soundtrack;
+    const handoffId=new URLSearchParams(location.hash.split('?')[1]).get('soundtrack');
+    const handoff=music.find(asset=>asset.id===handoffId);
     const voiceAssets=assets(p);
     const voiceOptions=()=>options([['','انتخاب فایل'],...voiceAssets.map(asset=>[asset.id,asset.filename])]);
     const sources=log.filter(x=>x.type==='filmSource');
@@ -752,7 +759,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
         <div class="voice-track-list"></div>${button('voice','افزودن خط صدا')}
       </details>
       <form class="scene-form"><div></div>
-      <section class="film-track"><label>موسیقی انتخاب‌شده در مسترینگ<select class="select" name="soundtrack"><option value="">بدون صدا</option>${options(music.map(a=>[a.id,db.projects.find(x=>x.id===a.projectId).title+' · '+a.filename]))}</select></label>
+      <section class="film-track">${handoffId?'<p role="status">'+(handoff?'صدا از پروندهٔ موسیقی انتخاب شده است. برای ذخیرهٔ تدوین، مجوز استفاده را تأیید کنید.':'نسخهٔ موسیقی دیگر انتخاب فعال مسترینگ نیست.')+'</p>':''}<label>موسیقی انتخاب‌شده در مسترینگ<select class="select" name="soundtrack"><option value="">بدون صدا</option>${options(music.map(a=>[a.id,db.projects.find(x=>x.id===a.projectId).title+' · '+a.filename]))}</select></label>
       <label>شروع صدا به ثانیه<input type="number" step=".1" min="0" name="offset" value="${selected?.offset??0}" class="input"></label>
       <label>بلندی صدا ٪<input type="number" min="1" max="100" step="1" name="volume" value="${Math.round(100*(selected?.volume??.8))}" class="input"></label>
       <label><input name="useRights" type="checkbox" ${selected?.rights?'checked':''}>مجوز استفاده از این نسخهٔ موسیقی در این فیلم را دارم.</label></section>${button('scene','افزودن صحنه')}<button class="btn btn--solid">ثبت نسخهٔ تایم‌لاین</button></form>
@@ -842,6 +849,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       if(!music.some(a=>a.id===selected.assetId))select.add(new Option('نسخهٔ قبلی تغییر کرده، دوباره انتخاب کنید',selected.assetId));
       select.value=selected.assetId;
     }
+    if(handoff)form.elements.soundtrack.value=handoff.id;
     function scene(s){
       const row=document.createElement('fieldset');
       row.dataset.id=s.id;

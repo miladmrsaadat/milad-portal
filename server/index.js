@@ -140,6 +140,7 @@ function servePublicDemoIndex(res, target) {
     const injected = html
       .replace('<head>', '<head>\n<script>window.__PORTAL_PUBLIC_DEMO__=true;</script>')
       .replace('<script src="assets/js/data.js"></script>', '<script src="assets/js/public-demo-data.js"></script>')
+      .replace('<script src="assets/js/production-outputs.js"></script>', '')
       .replaceAll('assets/brand/logo-256.png', 'assets/public-demo/portal-mark.svg')
       .replaceAll('assets/brand/logo.png', 'assets/public-demo/portal-mark.svg')
       .replace('<body class="route-home">', '<body class="route-home"><div class="public-demo-banner" role="status">دموی عمومی Portal V7 · همهٔ رکوردها ساختگی‌اند · تغییرات فقط در حافظهٔ موقت این صفحه می‌مانند · آپلود و تماس بیرونی غیرفعال است.</div>')
@@ -602,6 +603,9 @@ function convertToopItem(mode, draft, linkedId, actor) {
 
 const providerProbes = require('./toop-provider-probes').createToopProviderProbes(SYNTHETIC_MODE || PUBLIC_DEMO_MODE ? {} : process.env);
 const toopBox = require('./toop-box').createToopBox({ runtime: RUNTIME, readJsonBody, json, error, portal: { convert: convertToopItem }, providerProbes });
+const outputs = require('./production-outputs').createOutputs({
+  runtime: RUNTIME, loadDb, persistDb, withWriteLock, json, error, now, id, safeId, receipt
+});
 const acceptance = require('./acceptance').createAcceptance({ loadDb, persistDb, withWriteLock, readJsonBody, json, error });
 const stickers = require('./stickers').createStickerBoard({
   loadDb, persistDb, withWriteLock, readJsonBody, json, error, now,
@@ -634,6 +638,10 @@ async function api(req, res) {
     return studio(req,res,{role:'device',id:'device:'+digest.slice(0,16),digest});
   }
   const user = authenticate(req, res); if (!user) return;
+  if (!PUBLIC_DEMO_MODE && (p === '/api/v1/production-outputs' || p.startsWith('/api/v1/production-outputs/'))) {
+    if (user.role !== 'owner' && !user.synthetic) throw error('forbidden', 'Owner access is required.', 403);
+    return outputs(req, res, url);
+  }
   if (!PUBLIC_DEMO_MODE && p === '/api/v1/stickers') {
     if (user.role !== 'owner' && !user.synthetic) throw error('forbidden', 'Owner access is required.', 403);
     return stickers(req, res, user.id);
@@ -810,6 +818,25 @@ openapi.paths['/api/v1/music/persian-intelligence/preflights/{id}/export-v0.1'] 
 
 
 openapi.components.securitySchemes.ownerSession={type:'apiKey',in:'cookie',name:'portal_session'};
+const outputSecurity = [{ownerSession:[]},{ownerBearer:[]}];
+openapi.paths['/api/v1/production-outputs'] = {
+  get:{summary:'Private project media index and production totals',security:outputSecurity,responses:{200:{description:'Registry output metadata and aggregate counts'},403:{description:'Owner access required'}}},
+  post:{
+    summary:'Archive owner-authorized media with a durable receipt',security:outputSecurity,
+    requestBody:{required:true,content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}},
+    parameters:[
+      ...['x-project-id','x-output-source','x-output-type','x-library-mime','x-library-name','x-library-sha256','x-library-rights'].map(name=>({in:'header',name,required:true,schema:{type:'string'}})),
+      ...['x-output-parent','x-output-prompt','x-output-job'].map(name=>({in:'header',name,schema:{type:'string'}}))
+    ],
+    responses:{200:{description:'Original artifact and receipt returned'},201:{description:'Artifact and receipt committed'},409:{description:'Metadata or checksum conflict'},422:{description:'Invalid metadata or media'}}
+  }
+};
+openapi.paths['/api/v1/production-outputs/{id}/{action}'] = {
+  get:{summary:'Verify and serve a private artifact or its thumbnail',security:outputSecurity,parameters:[
+    {in:'path',name:'id',required:true,schema:{type:'string'}},
+    {in:'path',name:'action',required:true,schema:{enum:['preview','download','thumbnail']}}
+  ],responses:{200:{description:'Verified bytes'},206:{description:'Byte range'},404:{description:'File unavailable'},409:{description:'Checksum mismatch'}}}
+};
 for(const [kind,extension] of [['film','/{id}/{file}'],['package','/{id}'],['file','/{id}']]){
   openapi.paths['/api/v1/studio/'+kind+extension]={get:{
     security:[{ownerSession:[]},{ownerBearer:[]}],summary:'Authenticated '+kind+' bytes with server digest check',

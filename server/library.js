@@ -9,10 +9,16 @@ const formats={
  'video/mp4':['mov','h264','hevc','av1'],'video/webm':['matroska,webm','vp8','vp9','av1'],
  'audio/webm':['matroska,webm','opus','vorbis'],'audio/mp4':['mov','aac']
 };
-async function inspect(req,root){
+const outputFormats={
+ ...formats,'audio/wav':['wav','pcm_s16le','pcm_s24le','pcm_s32le','pcm_f32le'],
+ 'audio/mpeg':['mp3','mp3'],'audio/flac':['flac','flac'],
+ 'audio/ogg':['ogg','opus','vorbis']
+};
+async function inspect(req,root,{production=false}={}){
+ const supported=production?outputFormats:formats;
  const mime=req.headers['x-library-mime'],hash=req.headers['x-library-sha256'];
  const name=decodeURIComponent(req.headers['x-library-name']||'');
- if(!Object.hasOwn(formats,mime)||!name||name.length>200||/[\x00-\x1f\\/]/.test(name)||req.headers['x-library-rights']!=='confirmed')throw Error('bad_metadata');
+ if(!Object.hasOwn(supported,mime)||!name||name.length>200||/[\x00-\x1f\\/]/.test(name)||req.headers['x-library-rights']!=='confirmed')throw Error('bad_metadata');
  const max=(mime.startsWith('image/')?12:64)*1024*1024;
  let size=0;const chunks=[];
  for await(const chunk of req){if((size+=chunk.length)>max)throw Error('oversize');chunks.push(chunk)}
@@ -22,7 +28,7 @@ async function inspect(req,root){
  const cwd=fs.mkdtempSync(path.join(root,'verify-'));
  try{
    fs.writeFileSync(path.join(cwd,'source'),bytes,{mode:0o600});
-   const [format,...codecs]=formats[mime];
+   const [format,...codecs]=supported[mime];
    const args=['-v','error','-protocol_whitelist','file','-format_whitelist',format,'-threads','1'];
    const opts={cwd,timeout:15000,maxBuffer:512*1024};
    const {stdout}=await exec('ffprobe',[...args,'-show_streams','-show_format','-of','json','source'],opts);
@@ -37,6 +43,9 @@ async function inspect(req,root){
    if(!image&&!(duration>0&&duration<=3600))throw Error('bad_duration');
    if(voice&&probe.streams.some(s=>s.codec_type!=='audio'))throw Error('bad_voice');
    const asset={name,size,mime,hash,duration,rights:true};
+   if(production&&!voice){
+     Object.assign(asset,{width:stream.width,height:stream.height});
+   }
    if(!voice){
      const thumb=await exec('ffmpeg',[...args,'-nostdin','-i','source','-map','0:'+stream.index,'-vf','scale=360:220:force_original_aspect_ratio=decrease','-frames:v','1','-threads','1','-f','image2pipe','-c:v','mjpeg','pipe:1'],{...opts,encoding:'buffer'});
      if(!thumb.stdout.length)throw Error('no_frame');

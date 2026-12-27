@@ -3,7 +3,7 @@
 set -euo pipefail
 : "${PORTAL_QA_OUTPUT:?outside checkout}" "${AXE_JS:?absolute path to axe.min.js}"
 mkdir -p "$PORTAL_QA_OUTPUT"
-for t in run pages scales visual interaction owner-review offline panels studio listening library toop news affairs routes catalog notes-pilot performance; do
+for t in run pages scales visual interaction owner-review offline panels studio listening library toop news affairs routes catalog notes-pilot production-outputs performance; do
   python3 -B "qa/v7/$t.py" >"$PORTAL_QA_OUTPUT/$t.log" 2>&1 || { echo "FAIL $t"; exit 1; }
   echo "PASS $t"
 done

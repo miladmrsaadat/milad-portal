@@ -447,6 +447,7 @@ function createStudio({runtime,loadDb,persistDb,withWriteLock,readJsonBody,requi
       project.updatedAt=now();db.revision++;
       db.studioRequests['op:'+key]={fingerprint,ids};
       const r=receipt(db,{id:id('op'),type:'studio.'+input.action},{fingerprint,projectId,ids},jobs.length?'dispatching':'completed');
+      if(input.action==='chooseAudio')entries.find(e=>e.id===ids[0]).receiptId=r.id;
       audit('studio.'+input.action,{projectId,actor:user.id,entryIds:ids,receiptId:r.id});
       persistDb(db);
       return {ids,jobs};
