@@ -92,7 +92,7 @@ sealed class HostWindow : Form
         };Add(check);
     }
     public HostWindow(){
-        Text="MILAD AI TEAM · RC 1";Font=new Font("Segoe UI",11);ClientSize=new Size(470,Math.Min(710,Screen.PrimaryScreen!.WorkingArea.Height-60));
+        Text="MILAD AI TEAM · RC4";Font=new Font("Segoe UI",11);ClientSize=new Size(470,Math.Min(710,Screen.PrimaryScreen!.WorkingArea.Height-60));
         RightToLeft=RightToLeft.Yes;BackColor=Color.FromArgb(5,24,36);ForeColor=Color.White;
         Controls.Add(stack);Add(health);
         Add(new Label{Text="کلید مالک این اجرا · فقط برای ورود در همین رایانه"});
@@ -147,6 +147,13 @@ sealed class HostWindow : Form
         env["PATH"]=Path.Combine(root,"Tools")+";"+Environment.SystemDirectory;
         env["MILAD_RUNTIME_DIR"]=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MiladPortal","Data");
         env["HOST"]="127.0.0.1";env["PORT"]="3970";env["NODE_ENV"]="production";env["MILAD_V7_MODE"]="private";
+        // Explicit read-only provider credentials from the host account.
+        foreach (var name in new[] {"MILAD_TOOP_GOOGLE_TASKS_READ_TOKEN", "MILAD_TOOP_GOOGLE_DRIVE_READ_TOKEN",
+            "MILAD_TOOP_YOUTUBE_READ_TOKEN", "MILAD_TOOP_GITHUB_READ_TOKEN"})
+        {
+            var value = Environment.GetEnvironmentVariable(name);
+            if (!string.IsNullOrWhiteSpace(value)) env[name] = value;
+        }
         env["MILAD_MANAGED"]="1";env["MILAD_LOOPBACK_ONLY"]="1";env["MILAD_NEWS_SCHEDULE"]="reviewed-files";
         secret=Convert.ToHexString(RandomNumberGenerator.GetBytes(24));env["MILAD_OWNER_TOKEN"]=secret;
         try{

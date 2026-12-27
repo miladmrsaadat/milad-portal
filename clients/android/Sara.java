@@ -20,7 +20,8 @@ public class Sara extends Activity {
   LocalDictation dictation;
   SharedPreferences prefs;
   LinearLayout body;
-  TextView status,history;
+  TextView status,history,sharedPreview;
+  Button sharedSubmit,sharedDiscard;
   EditText host,code,text;
   Spinner threads,tasks;
   JSONObject snapshot;
@@ -37,7 +38,7 @@ public class Sara extends Activity {
     TextView t=new TextView(this);t.setTextColor(0xffbeffeb);t.setTextSize(16);t.setText(s);t.setPadding(10,12,10,12);body.addView(t);return t;
   }
   EditText input(String hint){EditText v=new EditText(this);v.setHint(hint);body.addView(v);return v;}
-  void button(String name,Runnable fn){Button b=new Button(this);b.setText(name);body.addView(b);b.setOnClickListener(v->{if(dictation!=null&&dictation.running())return;if(!active.get())fn.run();else status.setText("ارتباط قبلی هنوز پایان نیافته است");});}
+  Button button(String name,Runnable fn){Button b=new Button(this);b.setText(name);body.addView(b);b.setOnClickListener(v->{if(dictation!=null&&dictation.running())return;if(!active.get())fn.run();else status.setText("ارتباط قبلی هنوز پایان نیافته است");});return b;}
   public void onCreate(Bundle state){
     super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     prefs=getSharedPreferences("companion",MODE_PRIVATE);
@@ -65,9 +66,15 @@ public class Sara extends Activity {
     dictation=new LocalDictation(this,panel,body,text);
     panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
     button("گفتگوی جدید",()->send("thread"));button("ثبت پیام",()->send("message"));
+    sharedPreview=label("");
+    sharedSubmit=button("ثبت متن اشتراکی به‌عنوان تسک",()->send("sharedTask"));
+    sharedDiscard=button("برداشتن متن اشتراکی",()->{
+      if(prefs.edit().remove("sharedDraft").commit())showSharedDraft();
+      else status.setText("حذف پیش‌نویس اشتراکی ممکن نشد");
+    });
     button("توپ · ثبت تسک",()->send("task"));button("اصلاح تسک انتخابی",()->send("edit"));
     button("ساخت گزارش",()->send("report"));button("ارسال مجدد از صف",()->send("retry"));
-    button("حذف مورد در صف",()->new AlertDialog.Builder(this).setMessage("فقط از گوشی حذف شود؟ ممکن است قبلاً در سرور ثبت شده باشد.").setPositiveButton("بله",(d,w)->{prefs.edit().remove("pending").commit();host.setEnabled(!prefs.contains("token"));}).setNegativeButton("لغو",null).show());
+    button("حذف مورد در صف",()->new AlertDialog.Builder(this).setMessage("فقط از گوشی حذف شود؟ ممکن است قبلاً در سرور ثبت شده باشد.").setPositiveButton("بله",(d,w)->{prefs.edit().remove("pending").remove("pendingShare").commit();showSharedDraft();host.setEnabled(!prefs.contains("token"));}).setNegativeButton("لغو",null).show());
     button("نمایش میان‌بر شناور",()->{
       if(Settings.canDrawOverlays(this))startForegroundService(new Intent(this,Orb.class));
       else startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));
@@ -77,7 +84,47 @@ public class Sara extends Activity {
       if(prefs.contains("pending")){status.setText("ابتدا صف را بررسی کنید");return;}
       prefs.edit().clear().commit();stopService(new Intent(this,Orb.class));recreate();
     });
+    showSharedDraft();
+    acceptShare(getIntent());
     if(prefs.contains("token"))send("read");
+  }
+  @Override protected void onNewIntent(Intent intent){
+    super.onNewIntent(intent);
+    acceptShare(intent);
+  }
+  void acceptShare(Intent intent){
+    if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction())||!"text/plain".equals(intent.getType()))return;
+    setIntent(new Intent(this,Sara.class).setAction(Intent.ACTION_MAIN));
+    CharSequence incoming=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+    if(incoming==null)return;
+    String candidate=incoming.toString().trim();
+    if(candidate.isEmpty()||candidate.length()>2000){
+      status.setText("متن اشتراکی باید بین ۱ تا ۲۰۰۰ نویسه باشد");
+      return;
+    }
+    boolean existing=prefs.contains("sharedDraft");
+    new AlertDialog.Builder(this).setTitle("پیش‌نویس اشتراکی")
+      .setMessage(existing?"پیش‌نویس اشتراکی قبلی جایگزین شود؟\n\n"+candidate:candidate)
+      .setNegativeButton("لغو",null)
+      .setPositiveButton("نگهداری محلی",(dialog,choice)->{
+        if(active.get()||prefs.contains("pendingShare")){status.setText("ابتدا وضعیت اشتراک در صف را بررسی کنید");return;}
+        try{
+          if(!prefs.edit().putString("sharedDraft",crypt(candidate,true)).commit())throw new IOException();
+          showSharedDraft();
+        }catch(Exception e){status.setText("ذخیرهٔ امن متن ممکن نشد");}
+      }).show();
+  }
+  void showSharedDraft(){
+    String value="";
+    try{
+      if(prefs.contains("sharedDraft"))value=crypt(prefs.getString("sharedDraft",""),false);
+    }catch(Exception e){status.setText("خواندن پیش‌نویس اشتراکی ممکن نشد");}
+    boolean visible=!value.isEmpty();
+    sharedPreview.setText(value);
+    sharedPreview.setVisibility(visible?View.VISIBLE:View.GONE);
+    sharedSubmit.setVisibility(visible?View.VISIBLE:View.GONE);
+    sharedDiscard.setVisibility(visible?View.VISIBLE:View.GONE);
+    sharedDiscard.setEnabled(!prefs.contains("pendingShare"));
   }
   android.graphics.Rect dialogInsets(WindowInsets insets){
     if(android.os.Build.VERSION.SDK_INT>=30){
@@ -167,7 +214,7 @@ public class Sara extends Activity {
     try{return selected("threads",threads).getString("id");}catch(Exception e){return "";}
   }
   void send(String action){
-    boolean pair=action.equals("exchange"),read=action.equals("read"),retry=action.equals("retry");
+    boolean pair=action.equals("exchange"),read=action.equals("read"),retry=action.equals("retry"),share=action.equals("sharedTask");
     if(retry&&!prefs.contains("pending")){status.setText("صف خالی است");return;}
     if(!pair&&!prefs.contains("token")){status.setText("ابتدا به پروژه وصل شوید");return;}
     if(!pair&&prefs.getLong("expires",Long.MAX_VALUE)<=System.currentTimeMillis()){invalidate();return;}
@@ -176,11 +223,17 @@ public class Sara extends Activity {
     String address=pair?host.getText().toString().trim().replaceAll("/+$",""):prefs.getString("host","");
     JSONObject x=new JSONObject();
     try{
-      x.put("action",action);
+      x.put("action",share?"task":action);
       if(pair)x.put("code",code.getText().toString().trim());
       else if(!read&&!retry){
         if(!prefs.contains("token"))throw new Exception();
         String value=text.getText().toString().trim();
+        if(share){
+          String draft=crypt(prefs.getString("sharedDraft",""),false);
+          x.put("notes",draft);
+          value=draft.split("\n",2)[0].trim();
+          if(value.length()>300)value="متن اشتراک‌گذاری‌شده";
+        }
         if(!action.equals("report")&&(value.isEmpty()||value.length()>(action.equals("thread")?120:300)))throw new Exception();
         x.put("projectId",prefs.getString("project","")).put("route","local");
         if(!action.equals("report"))x.put("text",value);
@@ -201,7 +254,11 @@ public class Sara extends Activity {
         if(!read){
           String key=UUID.randomUUID().toString(),body=x.toString();
           if(retry){String item=crypt(prefs.getString("pending",""),false);key=item.substring(0,36);body=item.substring(36);}
-          else if(!pair&&!prefs.edit().putString("pending",crypt(key+body,true)).commit())throw new IOException();
+          else if(!pair){
+            SharedPreferences.Editor pending=prefs.edit().putString("pending",crypt(key+body,true));
+            if(share)pending.putBoolean("pendingShare",true);
+            if(!pending.commit())throw new IOException();
+          }
           if(retry){
             JSONObject saved=new JSONObject(body);
             if(!saved.getString("projectId").equals(prefs.getString("project","")))throw new IllegalStateException("صف متعلق به پروژهٔ دیگری است");
@@ -215,8 +272,12 @@ public class Sara extends Activity {
           }else{
             receipt=r.getJSONObject("receipt").getString("id");
             target=r.optString("threadId",target);
-            if(!prefs.edit().remove("pending").commit())throw new IOException();
-            if(!retry&&x.has("text"))runOnUiThread(()->text.setText(""));
+            boolean deliveredShare=share||(retry&&prefs.getBoolean("pendingShare",false));
+            SharedPreferences.Editor completed=prefs.edit().remove("pending").remove("pendingShare");
+            if(deliveredShare)completed.remove("sharedDraft");
+            if(!completed.commit())throw new IOException();
+            if(deliveredShare)runOnUiThread(()->showSharedDraft());
+            else if(!retry&&x.has("text"))runOnUiThread(()->text.setText(""));
           }
         }
         JSONObject fresh=request(address,null,null,false);
@@ -235,6 +296,7 @@ public class Sara extends Activity {
         active.set(false);text.setEnabled(true);threads.setEnabled(true);tasks.setEnabled(true);
         host.setEnabled(!prefs.contains("token")&&!prefs.contains("pending"));code.setEnabled(true);
         if(prefs.contains("token"))code.setText("");
+        showSharedDraft();
       });}
     });
   }

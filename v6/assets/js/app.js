@@ -941,7 +941,7 @@
         <div class="ridge-mist">${horizon()}</div><div class="luna"></div><i class="meteor" aria-hidden="true"></i>
         <div class="team-brand"><img src="${window.__PORTAL_PUBLIC_DEMO__?'assets/public-demo/portal-mark.svg':'assets/brand/logo-256.png'}" alt="">${window.__PORTAL_PUBLIC_DEMO__?'PORTAL V7':'MILAD AI TEAM'}</div>
         <div class="portraits">${[7,1,3,8,9].map(n=>`<a href="#/${n===3?'sara':'specialty/'+SPECIALTIES.find(x=>x.girl===String(n).padStart(2,'0'))?.id}" aria-label="${n===3?'سارا':esc(SPECIALTIES.find(x=>x.girl===String(n).padStart(2,'0'))?.name)}">${window.__PORTAL_PUBLIC_DEMO__?'<i class="ph ph-sparkle"></i>':`<img alt="" src="assets/${n===3?'media/sara':'girls/0'+n}.webp">`}</a>`).join('')}</div>
-      <header class="landing-title" aria-labelledby="landingTitle"><div class="landing-title__brand"><img src="${window.__PORTAL_PUBLIC_DEMO__ ? 'assets/public-demo/portal-mark.svg' : 'assets/brand/logo-256.png'}" alt="" width="64" height="64"><div><span class="landing-kicker">${window.__PORTAL_PUBLIC_DEMO__ ? 'PORTAL V7 · PUBLIC DEMO' : 'MILAD AI TEAM'}</span><h2 id="landingTitle">تیم <em>هوش مصنوعی</em> میلاد</h2><p>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی خواندنی با داده‌های ساختگی' : 'مرکز فرماندهی برای ساخت، تحلیل و مدیریت پروژه‌ها'}</p></div></div><div class="landing-actions"><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد <i class="ph ph-squares-four"></i></a>${window.__PORTAL_PUBLIC_DEMO__?'':`<a class="panel-launch" href="http://localhost:3971/" target="_blank" rel="noopener noreferrer"><span class="ph ph-sparkle" aria-hidden="true"></span><span>استودیوی صدا و ویدیوی میلاد</span><i class="ph ph-arrow-up-left" aria-hidden="true"></i></a>`}<a class="team-jump" href="#stageWrap">آشنایی با تیم <i class="ph ph-caret-down"></i></a></div></header>
+      <header class="landing-title" aria-labelledby="landingTitle"><div class="landing-title__brand"><img src="${window.__PORTAL_PUBLIC_DEMO__ ? 'assets/public-demo/portal-mark.svg' : 'assets/brand/logo-256.png'}" alt="" width="64" height="64"><div><span class="landing-kicker">${window.__PORTAL_PUBLIC_DEMO__ ? 'PORTAL V7 · PUBLIC DEMO' : 'MILAD AI TEAM'}</span><h2 id="landingTitle">تیم <em>هوش مصنوعی</em> میلاد</h2><p>${window.__PORTAL_PUBLIC_DEMO__ ? 'دموی خواندنی با داده‌های ساختگی' : 'مرکز فرماندهی برای ساخت، تحلیل و مدیریت پروژه‌ها'}</p></div></div><div class="landing-actions"><a class="btn btn--solid landing-primary" href="#/dashboard">ورود به داشبورد <i class="ph ph-squares-four"></i></a>${window.__PORTAL_PUBLIC_DEMO__?'':`<a class="panel-launch" href="http://localhost:3971/" target="_blank" rel="noopener noreferrer"><span class="ph ph-sparkle" aria-hidden="true"></span><span class="studio-launch-text"><b>پنل مستقل</b><small lang="en" dir="ltr">Google AI Studio</small></span><i class="ph ph-arrow-up-left" aria-hidden="true"></i></a>`}<a class="team-jump" href="#stageWrap">آشنایی با تیم <i class="ph ph-caret-down"></i></a></div></header>
       </section>
 
       <section class="landing-strip" aria-label="ورود مستقیم به ابزارها">
@@ -999,9 +999,8 @@
     const tasks=visibleTasks(),done=tasks.filter(t=>t.status==='done').length;
     const rows=(list,type)=>list.slice(0,3).map(p=>`<a href="${type==='task'?'#/tasks?focus='+encodeURIComponent(p.id):projectHref(p)}"><span>${esc(p.title)}</span>${type==='task'?esc(TASK_STATUS[p.status]?.name||p.status):rail(p.manualProgress??p.progress)}</a>`).join('')||'<small>هنوز موردی ثبت نشده</small>';
     return `<section class="dash-summary">
-    <article class="completion-card"><a href="#charts">وضعیت تسک‌ها</a><div class="meter-ring" style="--pct:${tasks.length?done*100/tasks.length:0}%">${fa(done)} از ${fa(tasks.length)}</div><small>تکمیل شده</small></article>
+    <article class="completion-card"><a href="#/tasks">وضعیت تسک‌ها</a><div class="meter-ring" style="--pct:${tasks.length?done*100/tasks.length:0}%">${fa(done)} از ${fa(tasks.length)}</div><small>تکمیل شده</small></article>
     <article class="trend-card">${activityGraph(tasks,true)}</article>
-    <article class="dial-card">${summaryDials()}</article>
     </section><section class="dash-summary newest">
     <article><a href="#/registry">پروژه‌های اخیر</a>${rows(projects)}</article>
     <article><a href="#/tasks">آخرین تسک‌ها</a>${rows(tasks.slice().sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)),'task')}</article>
@@ -1010,7 +1009,12 @@
   }
   function dashboardHTML() {
     const projects=visibleProjects().slice().sort(byUpdated);
-    return `<div class="dashboard-page"><div class="dashboard-caption"><a href="#/">${ICON.home} خانه</a>${noticeHTML()}</div>${moduleNavHTML()}
+    return `<div class="dashboard-page"><div class="dashboard-caption"><a href="#/">${ICON.home} خانه</a>${noticeHTML()}</div>
+    <section class="dashboard-entry">
+      <div class="dashboard-entry__copy"><strong lang="en" dir="ltr">MILAD AI TEAM</strong><h2>داشبورد مدیریت پروژه‌ها</h2>
+      <div class="dashboard-entry__links"><a class="btn btn--small btn--solid" href="#/registry">اطلس پروژه‌ها</a><a class="btn btn--small btn--ghost" href="#/stickers">دیوار یادداشت</a></div></div>
+      <div class="dashboard-entry__activity">${summaryDials()}</div>
+    </section>${moduleNavHTML()}
     <div class="desk-grid">${dashboardToolsHTML()}${quickHTML()}
     ${dashboardStats(projects)}</div>
     <details class="production-wrap"><summary>پنل‌های تولید · GPT و جمینای</summary>${productionHTML()}</details>
@@ -1389,7 +1393,16 @@
       $$('#tasklist .taskrow').forEach((r) => { r.style.display = r.textContent.toLowerCase().includes(q) ? '' : 'none'; });
     });
     const focus = new URLSearchParams((location.hash.split('?')[1] || '')).get('focus');
-    if (focus) { const el = document.getElementById('task-' + focus); if (el) { el.scrollIntoView({ block: 'center' }); el.style.borderColor = 'rgba(34,211,238,.6)'; } }
+    if (focus) {
+      const row = document.getElementById('task-' + focus);
+      if (row) {
+        requestAnimationFrame(() => row.scrollIntoView({ block: 'center' }));
+        row.style.borderColor = 'rgba(34,211,238,.6)';
+      } else if (!taskById(focus) && !window.__PORTAL_PUBLIC_DEMO__) {
+        const target = location.hash;
+        syncServerTasks().then(() => { if (location.hash === target && taskById(focus)) renderTasks(); });
+      }
+    }
   }
 
   /* ------------------------------- chart modals ----------------------------- */
@@ -2572,10 +2585,21 @@ function renderRegistry(selectedAgent = '') {
       ui.spec = parts[1]; ui.open = params.get('open');
       renderSpecialty(SPEC[parts[1]]);
     } else if (parts[0] === 'project') {
-      const p = projectById(decodeURIComponent(parts[1] || ''));
-      if (p&&SPEC[p.specialtyId]) { ui.spec = p.specialtyId; ui.open = p.id; renderSpecialty(SPEC[p.specialtyId]); }
-      else if(p){renderRegistry();folders.open(p)}
-      else renderHome();
+      const projectId = decodeURIComponent(parts[1] || '');
+      const p = projectById(projectId);
+      if (p && SPEC[p.specialtyId]) { ui.spec = p.specialtyId; ui.open = p.id; renderSpecialty(SPEC[p.specialtyId]); }
+      else if (p) { renderRegistry(); folders.open(p); }
+      else {
+        const requested = location.hash;
+        v7Shell('پروندهٔ پروژه', 'REGISTRY', 'در حال خواندن رجیستری', '<p id="projectRouteStatus" role="status">در حال خواندن پروژه…</p>', 'registry', '');
+        folders.refresh().then(() => {
+          if (requested !== location.hash) return;
+          if (projectById(projectId)) render();
+          else $('#projectRouteStatus').textContent = 'این پروژه در رجیستری پیدا نشد.';
+        }).catch(() => {
+          if (requested === location.hash) $('#projectRouteStatus').textContent = 'دریافت پروژه ممکن نشد. اتصال را بررسی کنید.';
+        });
+      }
     } else if(key==='independent-panel'&&!window.__PORTAL_PUBLIC_DEMO__){
       renderHome();
     } else if(parts[0]==='production'){
@@ -2587,9 +2611,13 @@ function renderRegistry(selectedAgent = '') {
       v7Shell(title,key.toUpperCase(),key==='analysis'?'بررسی مجاز، شواهد، طراحی و مستندات فنی':'ثبت و تحویل موارد برای مرور','<section id="ws"></section>',key,'');
       folders.gallery(key,$('#ws'));
       if(key==='toop')window.renderToopBox?.($('#ws'),{fetcher:v7Fetch,toast});
+    } else if (parts[0] === 'stickers') {
+      v7Shell('دیوار یادداشت', 'NOTES', 'ثبت، دسته‌بندی و تبدیل یادداشت به تسک', '<section id="ws" class="sticker-workspace"></section>', 'stickers', '');
+      window.renderStickerBoard?.($('#ws'), v7Api);
     } else if (parts[0] === 'acceptance') {
-      v7Shell('پنل پذیرش مالک', 'ACCEPTANCE', 'بررسی بندها، رأی و فیدبک مالک', '<section id="ws" style="height:calc(100dvh - 320px);min-height:0"></section>', 'acceptance', '');
-      window.renderAcceptancePanel?.($('#ws'), { toast });
+      v7Shell('پنل پذیرش مالک', 'ACCEPTANCE', 'بررسی بندها، رأی و فیدبک مالک', '<section id="ws" class="acc-workspace"></section>', 'acceptance', '');
+      document.body.classList.add('route-acceptance');
+      window.renderAcceptancePanel?.($('#ws'), { fetcher: v7Fetch });
     } else if (parts[0] === 'registry') {
       ui.spec = ''; renderRegistry(params.get('agent') || '');
     } else if (parts[0] === 'sara') {
@@ -2634,7 +2662,11 @@ function renderRegistry(selectedAgent = '') {
     }
     if(['command','film'].includes(key))folders.routeBanner($('.workspace'));
     v7Nav(key); decorateStudio(); folders?.library?.board();
-    if(prevKey!==key)window.scrollTo(0,0);resumeVisibleVideos();
+    if (prevKey !== key) {
+      window.scrollTo(0, 0);
+      $('#app').scrollTop = 0;
+    }
+    resumeVisibleVideos();
   }
 
   function installMusicIntakeForm() {
@@ -2909,7 +2941,7 @@ function renderRegistry(selectedAgent = '') {
       folders.refresh().then(async()=>{
         folders.library?.board();folders.dashboard();
         if(['#/sara','#/tasks'].includes(initial.split('?')[0]))await syncServerTasks();
-        if(initial===location.hash&&!document.activeElement?.matches('input,textarea,select')&&$('#modalRoot').hidden&&!['','#/','#/dashboard'].includes(initial))render();
+        if(initial===location.hash&&!document.activeElement?.matches('input,textarea,select')&&$('#modalRoot').hidden&&!['','#/','#/dashboard','#/toop','#/acceptance','#/stickers'].includes(initial.split('?')[0]))render();
       }).catch(()=>{});
     }
     initWeather();

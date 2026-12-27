@@ -62,13 +62,27 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       finally{delete this.dataset.busy}
     };
   }
+  function folderSummary(p) {
+    const entries = items(p);
+    const latestEntry = entries.at(-1);
+    const latestTask = db.tasks.filter(task => task.projectId === p.id)
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
+    const latestAudio = assets(p)[0];
+    const actions = [
+      latestEntry && { at: latestEntry.at, label: titles[latestEntry.panel] || ({ note: 'یادداشت تازه', render: 'رندر فیلم', approval: 'بازبینی', progress: 'ثبت پیشرفت' }[latestEntry.type]) },
+      latestTask && { at: latestTask.updatedAt, label: latestTask.title },
+      latestAudio && { at: latestAudio.createdAt, label: latestAudio.filename },
+    ].filter(action => action?.label && Number.isFinite(Date.parse(action.at)));
+    actions.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    return actions[0]?.label || fa(entries.filter(entry => entry.type === 'note').length) + ' یادداشت';
+  }
   function cover(p){
     const src=/^data:image\/webp;base64,/.test(p.folderCover||'')?p.folderCover:safeUrl(p.coverUrl||p.versions?.find(v=>v.coverUrl)?.coverUrl);
     const music=p.kind==='music';
     const hue=[...String(p.id)].reduce((a,c)=>a*31+c.charCodeAt(0)|0,0)%360;
     return `<button type="button" class="folder${src||p.screenshot?'':' fallback-art'}" title="${esc(p.title)}" data-folder="${esc(p.id)}">
       <img class="folder-back" ${p.screenshot&&!src?'data-shotimg="'+esc(p.id)+'"':''} loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(src||('assets/public-demo/'+(music?'vinyl':'folder-insert')+'.webp'))}" style="${src||p.screenshot?'':'filter:hue-rotate('+hue+'deg)'}">
-      <span class="folder-front"><svg class="glass-lip" viewBox="0 0 300 180" preserveAspectRatio="none" aria-hidden="true"><path d="M1 22Q1 1 22 1H97Q106 1 113 7L139 28Q145 33 154 33H278Q299 33 299 55V158Q299 179 278 179H22Q1 179 1 158Z"/></svg><strong dir="auto">${esc(p.title)}</strong><small>${fa(items(p).filter(x=>x.type==='note').length)} یادداشت</small>${icon('arrow-up-left')}</span></button>`;
+      <span class="folder-front"><svg class="glass-lip" viewBox="0 0 300 180" preserveAspectRatio="none" aria-hidden="true"><path d="M1 22Q1 1 22 1H97Q106 1 113 7L139 28Q145 33 154 33H278Q299 33 299 55V158Q299 179 278 179H22Q1 179 1 158Z"/></svg><strong dir="auto">${esc(p.title)}</strong><small>${esc(folderSummary(p))}</small>${icon('arrow-up-left')}</span></button>`;
   }
   function noteForm(){return `<form class="folder-note"><input class="input" name="text" required maxlength="2000" aria-label="نظر و توضیح" placeholder="نظر یا توضیح…"><button class="btn btn--small btn--ghost">ثبت</button></form>`}
   function noteRecord(v){
@@ -91,7 +105,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
         log.insertAdjacentHTML('afterbegin',noteRecord(saved.entries.find(v=>v.id===saved.ids[0])));
         const query=$('.log-search',el);query.value='';query.oninput();
       }
-      else if(!$('.has-take',el)) $('.folder-front small',el).textContent=fa(items(p).filter(x=>x.type==='note').length)+' یادداشت';
+      else if(!$('.has-take',el)) $('.folder-front small',el).textContent=folderSummary(p);
     });
   }
   function controls(el,p,linksOnly=false){

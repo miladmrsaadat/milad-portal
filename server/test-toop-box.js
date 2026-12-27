@@ -20,7 +20,7 @@ async function start() {
   }
   throw Error('server did not start');
 }
-const stop = () => new Promise(r => { child.once('exit', r); child.kill(); });
+const stop = () => new Promise(r => { const process = child; child = null; if (!process || process.exitCode !== null) return r(); process.once('exit', r); process.kill(); });
 const call = async (route, options = {}) => {
   const res = await fetch(base + '/api/v1/toop-box' + route, { ...options, headers: { ...auth, ...options.headers } });
   return { res, data: res.headers.get('content-type').includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer()) };
@@ -154,8 +154,11 @@ async function unitTests() {
       const stub = await tax.call('POST', '/api/v1/toop-box/providers/github/test', {});
       assert.deepEqual([stub.data.provider.state, stub.data.provider.tested], ['not_configured', false]);
       assert.equal((await tax.call('POST', '/api/v1/toop-box/providers/chrome-bookmarks/import-result', { count: 0 })).data.provider.state, 'import_only');
-      const imported = await tax.call('POST', '/api/v1/toop-box/providers/telegram/import-result', { count: 5 });
-      assert.deepEqual([imported.data.provider.state, imported.data.provider.totalImported], ['working', 5]);
+      const source = { text: 'پیام واردشده', source: 'import', importProvider: 'telegram' };
+      await tax.call('POST', '/api/v1/toop-box', source);
+      await tax.call('POST', '/api/v1/toop-box', source);
+      const imported = await tax.call('POST', '/api/v1/toop-box/providers/telegram/import-result', { count: 500 });
+      assert.deepEqual([imported.data.provider.state, imported.data.provider.reason, imported.data.provider.totalImported, imported.data.provider.fileCount], ['import_only', 'import_recorded', 1, 0]);
       assert.equal((await tax.call('POST', '/api/v1/toop-box/providers/myspace/test', {})).status, 422);
       assert.equal((await tax.call('POST', '/api/v1/toop-box/providers/telegram/import-result', { count: 1 }, false)).status, 403);
       // Bundle taxonomy restores only into a default store, never over edits.
@@ -177,6 +180,66 @@ async function unitTests() {
       assert.equal((await wired.call('GET', '/api/v1/toop-box/tasks')).data.tasks.length, 0);
     } finally { fs.rmSync(wired.dir, { recursive: true, force: true }); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+async function testRegistryConversion() {
+  const registry = async (route, options = {}) => {
+    const res = await fetch(base + '/api/v1/' + route, { ...options, headers: { ...auth, ...options.headers } });
+    return { status: res.status, data: await res.json() };
+  };
+  const indexTemp = path.join(runtime, 'toop-box', 'items.json.tmp');
+  for (const mode of ['project', 'task']) {
+    const item = (await post('تبدیل قدیمی ' + mode)).data.item;
+    const route = mode + 's';
+    const convert = (id = item.id) => call('/item/' + id + '/convert', { method: 'POST', body: JSON.stringify({ mode }) });
+    const headers = { 'Idempotency-Key': 'toop-' + mode + '-' + item.id };
+    const expectedRevision = (await registry(route)).data.revision;
+    const created = await registry(route, { method: 'POST', headers, body: JSON.stringify({ title: item.title, expectedRevision }) });
+    assert.equal(created.status, 201);
+    const conflict = await registry(route, { method: 'POST', headers, body: JSON.stringify({ title: item.title, expectedRevision: expectedRevision + 1 }) });
+    assert.equal(conflict.status, 409);
+    assert.equal(conflict.data.error, 'idempotency_conflict');
+    // Registry already committed with the legacy browser flow; its PATCH never arrived.
+    const repaired = await convert();
+    assert.equal(repaired.res.status, 200);
+    assert.equal(repaired.data[mode].id, created.data[mode].id);
+    assert.equal(repaired.data.receipt.id, created.data.receipt.id);
+
+    const next = (await post('تبدیل با قطعی ' + mode)).data.item;
+    fs.mkdirSync(indexTemp);
+    const failedLink = await convert(next.id);
+    assert.equal(failedLink.res.status, 500);
+    const committed = (await registry(route)).data[route].find(row => row.toopItemId === next.id);
+    assert.ok(committed);
+    fs.rmdirSync(indexTemp);
+    await stop();
+    await start();
+    await call('/item/' + next.id, { method: 'PATCH', body: JSON.stringify({ title: 'edited after commit', favorite: true }) });
+    const replies = await Promise.all([convert(next.id), convert(next.id)]);
+    const linkField = mode === 'task' ? 'convertedTaskId' : 'linkedProjectId';
+    for (const reply of replies) {
+      assert.equal(reply.res.status, 200);
+      assert.equal(reply.data.local, false);
+      assert.equal(reply.data.item[linkField], committed.id);
+      assert.equal(reply.data.item.title, 'edited after commit');
+      assert.equal(reply.data.item.favorite, true);
+      assert.equal(reply.data.receipt.id, replies[0].data.receipt.id);
+    }
+    assert.equal((await registry(route)).data[route].length, 2);
+  }
+  const local = (await call('/tasks')).data;
+  assert.deepEqual([local.tasks.length, local.projects.length], [0, 0]);
+
+  const blocked = (await post('تبدیل متوقف')).data.item;
+  const { data } = await registry('tasks');
+  assert.equal((await registry('gateway/emergency-stop', {
+    method: 'POST', headers: { 'Idempotency-Key': 'test-toop-emergency-stop' },
+    body: JSON.stringify({ expectedRevision: data.revision }),
+  })).status, 200);
+  const response = await call('/item/' + blocked.id + '/convert', { method: 'POST', body: '{}' });
+  assert.equal(response.res.status, 423);
+  assert.equal((await registry('tasks')).data.tasks.length, 2);
+  assert.equal((await call('/tasks')).data.tasks.length, 0);
 }
 
 (async () => {
@@ -216,6 +279,7 @@ async function unitTests() {
     assert.equal(after.length, 4);
     assert.equal(after.find(x => x.id === pdf.id).title, 'تازه');
     assert.equal(fs.readdirSync(path.join(runtime, 'toop-box', 'files')).length, 2);
+    await testRegistryConversion();
     console.log('test-toop-box: PASS');
   } catch (e) {
     console.error(e); process.exitCode = 1;

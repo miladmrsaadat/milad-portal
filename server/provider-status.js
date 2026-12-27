@@ -5,7 +5,7 @@
 // — a successful read test, or (import-only providers) a recorded import with
 // count > 0. Being listed here, being "configured", or having authorization
 // granted is never enough. This module performs no network calls and holds no
-// credentials; a future connector injects a `probe` into readTest() and only
+// credentials; the server injects a `probe` into readTest() and only
 // its actual result can move a provider to working/limited/failed.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,14 +28,14 @@ const STATE_LABELS = {
 const PROVIDERS = [
   { id: 'chrome-bookmarks', title: 'بوکمارک‌های کروم', titleEn: 'Chrome bookmarks', icon: '🔖', mode: 'import', hint: 'خروجی HTML بوکمارک را داخل توپ بینداز.' },
   { id: 'telegram', title: 'تلگرام', titleEn: 'Telegram', icon: '✈️', mode: 'import', hint: 'خروجی JSON/HTML تلگرام دسکتاپ را وارد کن.' },
-  { id: 'google-tasks', title: 'گوگل تسکس', titleEn: 'Google Tasks', icon: '✅', mode: 'authorization', hint: 'اتصال فقط‌خواندنی با مجوز گوگل؛ هنوز سیم‌کشی نشده.' },
+  { id: 'google-tasks', title: 'گوگل تسکس', titleEn: 'Google Tasks', icon: '✅', mode: 'authorization', hint: 'اتصال فقط‌خواندنی با مجوز گوگل.' },
   { id: 'instagram', title: 'اینستاگرام', titleEn: 'Instagram', icon: '📷', mode: 'import', hint: 'خروجی Accounts Center را وارد کن؛ اتصال زنده وجود ندارد.' },
-  { id: 'youtube', title: 'یوتیوب', titleEn: 'YouTube', icon: '▶️', mode: 'authorization', hint: 'پلی‌لیست‌های ذخیره‌شده نیازمند مجوز گوگل است؛ هنوز سیم‌کشی نشده.' },
-  { id: 'google-drive', title: 'گوگل درایو', titleEn: 'Google Drive', icon: '🗂', mode: 'authorization', hint: 'اتصال فقط‌خواندنی با مجوز گوگل؛ هنوز سیم‌کشی نشده.' },
+  { id: 'youtube', title: 'یوتیوب', titleEn: 'YouTube', icon: '▶️', mode: 'authorization', hint: 'پلی‌لیست‌های ذخیره‌شده نیازمند مجوز گوگل است.' },
+  { id: 'google-drive', title: 'گوگل درایو', titleEn: 'Google Drive', icon: '🗂', mode: 'authorization', hint: 'اتصال فقط‌خواندنی با مجوز گوگل.' },
   { id: 'chatgpt', title: 'ChatGPT', titleEn: 'ChatGPT', icon: '💬', mode: 'import', hint: 'خروجی رسمی داده‌ی ChatGPT را وارد کن.' },
   { id: 'gemini', title: 'Gemini', titleEn: 'Gemini', icon: '✦', mode: 'import', hint: 'خروجی Google Takeout را وارد کن.' },
   { id: 'local-files', title: 'فایل‌های محلی', titleEn: 'Local files', icon: '📁', mode: 'import', hint: 'فایل یا پوشه را روی توپ رها کن.' },
-  { id: 'github', title: 'گیت‌هاب', titleEn: 'GitHub', icon: '🐙', mode: 'authorization', hint: 'اتصال فقط‌خواندنی گیت‌هاب؛ هنوز سیم‌کشی نشده.' },
+  { id: 'github', title: 'گیت‌هاب', titleEn: 'GitHub', icon: '🐙', mode: 'authorization', hint: 'اتصال فقط‌خواندنی گیت‌هاب.' },
   { id: 'generic', title: 'منبع عمومی', titleEn: 'Generic / manual', icon: '🌐', mode: 'import', hint: 'لینک، متن، جاروبرقی صفحه و باندل بکاپ از این مسیر می‌آید.' },
 ];
 const PROVIDER_BY_ID = new Map(PROVIDERS.map(p => [p.id, p]));
@@ -63,7 +63,7 @@ function normalizeRecord(raw) {
     lastSyncAt: cleanTime(r.lastSyncAt),
     lastTest: test && ['ok', 'failed'].includes(test.outcome) && cleanTime(test.at) ? {
       outcome: test.outcome, at: cleanTime(test.at),
-      count: cleanCount(test.count), limited: test.limited === true, code: cleanCode(test.code),
+      count: cleanCount(test.count), limited: test.limited === true, code: cleanCode(test.code), scope: cleanCode(test.scope),
     } : null,
     lastImport: imp && cleanTime(imp.at) && cleanCount(imp.count) !== null ? {
       at: cleanTime(imp.at), count: cleanCount(imp.count),
@@ -102,6 +102,8 @@ function publicStatus(provider, rawRecord) {
     itemCount: record.itemCount, totalImported: record.totalImported,
     lastSyncAt: record.lastSyncAt,
     lastTestAt: record.lastTest ? record.lastTest.at : null,
+    lastTestScope: record.lastTest?.scope ?? null,
+    sampleCount: record.lastTest?.count ?? null,
     lastImportAt: record.lastImport ? record.lastImport.at : null,
     lastErrorCode: record.lastTest && record.lastTest.outcome === 'failed' ? record.lastTest.code : null,
   };
@@ -110,7 +112,7 @@ function publicStatus(provider, rawRecord) {
 // Store: provider-status.json beside items.json. `configuredIds` lets the
 // server wiring declare which authorization connectors are actually wired;
 // it can only move a provider from not_configured to authorization_required.
-function createProviderStatus({ dir, error, configuredIds = [], now = () => new Date().toISOString() }) {
+function createProviderStatus({ dir, error, configuredIds = [], activeProbeIds = null, now = () => new Date().toISOString() }) {
   const file = path.join(dir, 'provider-status.json');
   function load() {
     let data = {};
@@ -122,6 +124,11 @@ function createProviderStatus({ dir, error, configuredIds = [], now = () => new 
     for (const p of PROVIDERS) {
       records[p.id] = normalizeRecord(data && typeof data === 'object' ? data[p.id] : null);
       if (configuredIds.includes(p.id)) records[p.id].configured = true;
+      if (p.mode === 'authorization' && activeProbeIds !== null) {
+        records[p.id].authorized = activeProbeIds.includes(p.id);
+        records[p.id].configured = records[p.id].authorized;
+        if (!records[p.id].authorized) records[p.id].lastTest = null;
+      }
     }
     return records;
   }
@@ -181,7 +188,7 @@ function createProviderStatus({ dir, error, configuredIds = [], now = () => new 
       const ok = !!(result && result.ok === true);
       const status = mutate(id, record => {
         record.lastTest = { outcome: ok ? 'ok' : 'failed', at, count: cleanCount(result && result.count),
-          limited: !!(result && result.limited), code: ok ? null : cleanCode(result && result.code) || 'read_test_failed' };
+          scope: cleanCode(result?.scope), limited: !!(result && result.limited), code: ok ? null : cleanCode(result && result.code) || 'read_test_failed' };
         if (ok) {
           record.lastSyncAt = at;
           if (cleanCount(result.count) !== null) record.itemCount = cleanCount(result.count);

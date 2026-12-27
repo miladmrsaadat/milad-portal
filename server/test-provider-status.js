@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const p = require('./provider-status');
+const { createToopProviderProbes } = require('./toop-provider-probes');
 
 const error = (code, message, status) => Object.assign(Error(message), { code, status });
 const byId = Object.fromEntries(p.PROVIDERS.map(x => [x.id, x]));
@@ -59,6 +60,18 @@ assert.equal(p.deriveState(byId.telegram, { lastImport: { at: '2026-12-25T03:00:
   lastTest: { outcome: 'failed', at: '2026-12-25T02:00:00Z', code: 'parse_error' } }).state, 'working');
 
 (async () => {
+  const calls = [];
+  const probes = createToopProviderProbes({ MILAD_TOOP_GOOGLE_DRIVE_READ_TOKEN: 'synthetic-only' }, async (url, options) => {
+    calls.push({ url, options });
+    if (calls.length === 2) return new Response('{}', { status: 403 });
+    return new Response(JSON.stringify({ files: [{ id: 'one' }], nextPageToken: 'more' }));
+  });
+  assert.deepEqual(Object.keys(probes), ['google-drive']);
+  assert.deepEqual(await probes['google-drive'](), { ok: true, scope: 'drive_file_metadata_preview', count: 1, limited: true });
+  assert.deepEqual(await probes['google-drive'](), { ok: false, scope: 'drive_file_metadata_preview', code: 'http_403' });
+  assert.ok(calls.every(({ url, options }) => new URL(url).hostname === 'www.googleapis.com' &&
+    options.method === 'GET' && options.redirect === 'error' && options.headers.authorization === 'Bearer synthetic-only'));
+
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'milad-providers-'));
   try {
     let clock = '2026-12-25T10:00:00.000Z';

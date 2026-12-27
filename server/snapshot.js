@@ -42,6 +42,39 @@ function catalog(bytes){
   for(const [id,b64] of Object.entries(db.captureFiles||{}))check(hash(Buffer.from(b64,'base64'))===id,'bad_capture');
   return {files,revision:db.revision};
 }
+function toopInventory(root) {
+  const sources = ['items.json', 'categories.json', 'taxonomy.json', 'conversions.json', 'provider-status.json'];
+  const files = [];
+  for (const name of sources) {
+    const relative = 'toop-box/' + name;
+    if (!fs.existsSync(path.join(root, relative))) continue;
+    const bytes = read(root, relative);
+    files.push([relative, hash(bytes)]);
+  }
+  const blobs = path.join(root, 'toop-box', 'files');
+  if (fs.existsSync(blobs)) {
+    check(fs.realpathSync(blobs) === blobs, 'unsafe_path');
+    for (const name of fs.readdirSync(blobs).sort()) {
+      if (/^[a-f0-9]{64}$/.test(name)) files.push(['toop-box/files/' + name, name]);
+    }
+  }
+  if (files.some(([name]) => name === 'toop-box/items.json')) {
+    const items = JSON.parse(read(root, 'toop-box/items.json'));
+    const found = new Set(files.map(([name]) => name));
+    check(Array.isArray(items) && items.every(item => !item.file || found.has('toop-box/files/' + item.sha256)), 'missing_toop_file');
+  }
+  return files;
+}
+function validateToopInventory(entries) {
+  check(Array.isArray(entries), 'bad_toop_inventory');
+  const unique = new Set();
+  for (const [name, digest] of entries) {
+    check(/^toop-box\/(items\.json|categories\.json|taxonomy\.json|conversions\.json|provider-status\.json|files\/[a-f0-9]{64})$/.test(name) &&
+      /^[a-f0-9]{64}$/.test(digest) && !unique.has(name), 'bad_toop_inventory');
+    unique.add(name);
+  }
+  return entries;
+}
 function write(root,name,bytes){
   const target=path.join(root,name);
   fs.mkdirSync(path.dirname(target),{recursive:true,mode:0o700});
@@ -60,11 +93,12 @@ function snapshot(mode,source,destination,key){
   }
   try{
     const backup=mode==='backup';
-    const marker=backup?'v2-'+crypto.randomBytes(16).toString('hex'):read(root,'id').toString();
-    const version2=marker.startsWith('v2-');
-    const id=version2?marker.slice(3):marker;
+    const marker=backup?'v3-'+crypto.randomBytes(16).toString('hex'):read(root,'id').toString();
+    const version3=marker.startsWith('v3-');
+    const hasAudit=version3||marker.startsWith('v2-');
+    const id=hasAudit?marker.slice(3):marker;
     check(/^[a-f0-9]{32}$/.test(id),'bad_id');
-    const material=crypto.hkdfSync('sha256',key,Buffer.from(id),version2?'milad-snapshot/2':'milad-snapshot/1',32);
+    const material=crypto.hkdfSync('sha256',key,Buffer.from(id),version3?'milad-snapshot/3':hasAudit?'milad-snapshot/2':'milad-snapshot/1',32);
     const get=(name,i)=>backup?read(root,name):open(read(root,i+'.enc'),material,name);
     const db=get('v7-db.json',0);
     const {files,revision}=catalog(db);
@@ -73,11 +107,18 @@ function snapshot(mode,source,destination,key){
       if(fs.existsSync(claims))for(const item of fs.readdirSync(claims))check(files.has('text-claims/'+item),'reconcile_claims_first');
       write(tmp,'id',marker);
     }
-    if(version2){
+    if(hasAudit){
       const audit=backup?(fs.existsSync(path.join(root,'audit.jsonl'))?read(root,'audit.jsonl'):Buffer.alloc(0)):
         open(read(root,'audit.enc'),material,'audit.jsonl');
       if(backup)write(tmp,'audit.enc',seal(audit,material,'audit.jsonl'));
       if(mode==='restore')write(tmp,'audit.jsonl',audit);
+    }
+    if (version3) {
+      const inventory = backup
+        ? Buffer.from(JSON.stringify(toopInventory(root)))
+        : open(read(root, 'toop.enc'), material, 'toop-inventory');
+      if (backup) write(tmp, 'toop.enc', seal(inventory, material, 'toop-inventory'));
+      for (const [name, expected] of validateToopInventory(JSON.parse(inventory))) files.set(name, expected);
     }
     let i=0;
     for(const [name,expected] of files){
@@ -94,6 +135,8 @@ function snapshot(mode,source,destination,key){
     }
     if(backup){
       check(read(root,'v7-db.json').equals(db),'registry_changed');
+      const originalToop = [...files].filter(([name]) => name.startsWith('toop-box/'));
+      check(JSON.stringify(toopInventory(root)) === JSON.stringify(originalToop), 'toop_changed');
       snapshot('verify',tmp,null,key);
     }
     if(output){check(!fs.existsSync(dest),'destination_exists');fs.renameSync(tmp,dest);tmp=null}

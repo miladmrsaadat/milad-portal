@@ -22,7 +22,11 @@ try{
   fs.writeFileSync(claim,'item_1');
   const file=src+'/cover-assets/'+sha(bytes)+'.png';
   fs.writeFileSync(file,bytes);
-  assert.equal(snapshot('backup',src,dest,key).files,3);
+  const toopFile = src+'/toop-box/files/'+sha(bytes);
+  fs.mkdirSync(path.dirname(toopFile), { recursive: true });
+  fs.writeFileSync(toopFile, bytes);
+  fs.writeFileSync(src+'/toop-box/items.json', JSON.stringify([{ id: 'toop_fixture', sha256: sha(bytes), file: { size: bytes.length } }]));
+  assert.equal(snapshot('backup',src,dest,key).files,5);
   assert.throws(()=>snapshot('backup',src,dest,key));
   assert.throws(()=>snapshot('restore',dest,restored,crypto.randomBytes(32)));
   assert(!fs.existsSync(restored));
@@ -30,6 +34,8 @@ try{
   snapshot('restore',dest,restored,key);
   assert(fs.existsSync(restored+'/reconcile-before-dispatch'));
   assert(fs.readFileSync(restored+'/cover-assets/'+sha(bytes)+'.png').equals(bytes));
+  assert(fs.readFileSync(restored+'/toop-box/files/'+sha(bytes)).equals(bytes));
+  assert(fs.readFileSync(restored+'/toop-box/items.json').equals(fs.readFileSync(src+'/toop-box/items.json')));
   fs.appendFileSync(dest+'/1.enc','tamper');
   assert.throws(()=>snapshot('restore',dest,root+'/bad',key));
   assert(!fs.existsSync(root+'/bad'));

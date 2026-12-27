@@ -76,7 +76,7 @@ public sealed partial class SharedWindow:Window {
         finally{body.IsEnabled=true;busy=false;}
     }
     public SharedWindow(){
-        Title="سارا · Milad Command | RC3";Width=390;Height=730;MinWidth=285;MinHeight=240;Topmost=true;
+        Title="سارا · Milad Command | RC4";Width=390;Height=730;MinWidth=285;MinHeight=240;Topmost=true;
         FlowDirection=FlowDirection.RightToLeft;
         Background=new SolidColorBrush(Color.FromRgb(6,24,37));Foreground=Brushes.White;FontSize=15;
         BuildDictationPanel();

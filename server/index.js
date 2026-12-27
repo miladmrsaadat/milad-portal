@@ -557,7 +557,55 @@ function privateLogin(req,res,logout){
   if(!logout)sessions.set(sha(sid),Date.now()+3600000);
   return json(res,200,{ok:true},{'set-cookie':'portal_session='+(logout?'':sid)+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(logout?0:3600)+(secure?'; Secure':'')});
 }
-const toopBox = require('./toop-box').createToopBox({ runtime: RUNTIME, readJsonBody, json, error });
+function createRegistryRecord(db, mode, input, key, actor, onCreate) {
+  const isTask = mode === 'task';
+  const fields = isTask ? validateTaskInput(input, db) : validateProjectInput(input, db);
+  const createdAt = now();
+  const record = {
+    ...fields, ...(isTask ? { revision: db.revision + 1 } : { source: 'v7-server' }),
+    ...(input.toopItemId && key === 'toop-' + mode + '-' + input.toopItemId
+      ? { toopItemId: input.toopItemId, ...(!isTask ? { notes: stringField(input, 'notes', 2000) || '' } : {}) } : {}),
+    createdAt, updatedAt: createdAt,
+  };
+  db[mode + 's'].push(record);
+  db.revision += 1;
+  const r = receipt(db, { id: id('op'), type: mode + '.create' }, record, 'completed');
+  const response = { [mode]: record, receipt: r, revision: db.revision };
+  onCreate?.(response);
+  saveIdempotency(db, key, input, response);
+  audit(mode + '.created', { actor, [mode + 'Id']: record.id, ...(isTask ? { source: record.source } : {}), receiptId: r.id });
+  persistDb(db);
+  return response;
+}
+
+function convertToopItem(mode, draft, linkedId, actor) {
+  return withWriteLock(() => {
+    const { db } = loadDb();
+    const key = 'toop-' + mode + '-' + draft.toopItemId;
+    const records = db[mode + 's'];
+    const previous = db.idempotency[key]?.response;
+    if (previous) {
+      const live = records.find(record => record.id === previous[mode]?.id);
+      if (!live || !previous.receipt) throw error('toop_conversion_conflict', 'رسید تبدیل با رجیستری سازگار نیست.', 409);
+      return { ...previous, [mode]: live, replayed: true };
+    }
+    if (linkedId) {
+      const linked = records.find(record => record.id === linkedId);
+      if (linked) return { [mode]: linked, replayed: true };
+      throw error('toop_conversion_conflict', 'پیوند پیشین در رجیستری پیدا نشد؛ ابتدا آن را بررسی کنید.', 409);
+    }
+    if (db.emergencyStop) throw error('emergency_stop', 'Gateway emergency stop is active.', 423);
+    return createRegistryRecord(db, mode, draft, key, actor);
+  });
+}
+
+const providerProbes = require('./toop-provider-probes').createToopProviderProbes(SYNTHETIC_MODE || PUBLIC_DEMO_MODE ? {} : process.env);
+const toopBox = require('./toop-box').createToopBox({ runtime: RUNTIME, readJsonBody, json, error, portal: { convert: convertToopItem }, providerProbes });
+const acceptance = require('./acceptance').createAcceptance({ loadDb, persistDb, withWriteLock, readJsonBody, json, error });
+const stickers = require('./stickers').createStickerBoard({
+  loadDb, persistDb, withWriteLock, readJsonBody, json, error, now,
+  createTask: (db, input, key, actor, onCreate) => createRegistryRecord(db, 'task', input, key, actor, onCreate),
+});
 async function api(req, res) {
   const url = new URL(req.url, `http://${HOST}:${PORT}`); const p = url.pathname;
   if (PUBLIC_DEMO_MODE && req.method !== 'GET') { res.setHeader('allow', 'GET'); req.resume(); return json(res, 405, { error: 'demo_read_only', message: 'This public demo is read-only; no data is submitted or stored.' }); }
@@ -585,11 +633,19 @@ async function api(req, res) {
     return studio(req,res,{role:'device',id:'device:'+digest.slice(0,16),digest});
   }
   const user = authenticate(req, res); if (!user) return;
+  if (!PUBLIC_DEMO_MODE && p === '/api/v1/stickers') {
+    if (user.role !== 'owner' && !user.synthetic) throw error('forbidden', 'Owner access is required.', 403);
+    return stickers(req, res, user.id);
+  }
+  if (!PUBLIC_DEMO_MODE && p === '/api/v1/acceptance') {
+    if (user.role !== 'owner' && !user.synthetic) throw error('forbidden', 'Owner access is required.', 403);
+    return acceptance(req, res);
+  }
   if(!PUBLIC_DEMO_MODE&&(p==='/api/v1/toop-box'||p.startsWith('/api/v1/toop-box/'))){
     // Personal inbox: owner sessions only, never the service token.
     if(user.role==='service')return json(res,403,{error:'forbidden'});
     requireScope(user,SCOPES.read);
-    return toopBox.route(req,res,p,user.scopes.includes(SCOPES.write));
+    return toopBox.route(req,res,p,user.scopes.includes(SCOPES.write),user.id);
   }
   if(!PUBLIC_DEMO_MODE&&p==='/api/v1/clients'&&req.method==='GET'){
     requireScope(user,SCOPES.read);return json(res,200,require('./client-contracts').adapters);
@@ -640,8 +696,10 @@ async function api(req, res) {
         const response = { localProjectId, projectId, receipt: r, revision: x.db.revision }; saveIdempotency(x.db, key, input, response);
         audit('project.reconciled', { actor: user.id, localProjectId, projectId, receiptId: r.id }); persistDb(x.db); return json(res, 201, response);
       }
-      if (p.endsWith('/projects')) { const v = validateProjectInput(input, x.db); const project = { ...v, source: 'v7-server', createdAt: now(), updatedAt: now() }; x.db.projects.push(project); x.db.revision += 1; const r = receipt(x.db, { id: id('op'), type: 'project.create' }, project, 'completed'); const response = { project, receipt: r, revision: x.db.revision }; saveIdempotency(x.db, key, input, response); audit('project.created', { actor: user.id, projectId: project.id, receiptId: r.id }); persistDb(x.db); return json(res, 201, response); }
-      if (p.endsWith('/tasks')) { const v = validateTaskInput(input, x.db); const task = { ...v, revision: x.db.revision + 1, createdAt: now(), updatedAt: now() }; x.db.tasks.push(task); x.db.revision += 1; const r = receipt(x.db, { id: id('op'), type: 'task.create' }, task, 'completed'); const response = { task, receipt: r, revision: x.db.revision }; saveIdempotency(x.db, key, input, response); audit('task.created', { actor: user.id, taskId: task.id, source: task.source, receiptId: r.id }); persistDb(x.db); return json(res, 201, response); }
+      if (p.endsWith('/projects') || p.endsWith('/tasks')) {
+        const mode = p.endsWith('/projects') ? 'project' : 'task';
+        return json(res, 201, createRegistryRecord(x.db, mode, input, key, user.id));
+      }
       const v = validateMissionInput(input, x.db); const operation = { id: id('op'), type: 'mission.prepare' }; const mission = { ...v, status: 'prepared', operationId: operation.id, createdAt: now(), updatedAt: now() }; x.db.missions.push(mission); x.db.revision += 1; const r = receipt(x.db, operation, mission, 'prepared'); const response = { mission, receipt: r, revision: x.db.revision }; saveIdempotency(x.db, key, input, response); audit('mission.prepared', { actor: user.id, missionId: mission.id, receiptId: r.id }); persistDb(x.db); return json(res, 201, response);
     });
   }

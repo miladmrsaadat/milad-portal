@@ -14,7 +14,7 @@ with sync_playwright() as pw:
         p.on('pageerror',lambda e:errors.append(str(e)))
         p.goto(base+'#/')
         p.wait_for_timeout(600)
-        routes=['production','registry','sara','tasks','missions','prompt-hub','tools','news','command','film','connections','analysis','toop']
+        routes=['production','registry','sara','tasks','missions','prompt-hub','tools','news','command','film','connections','analysis','toop','acceptance','stickers']
         # External launch and return are tested in independent.py on private builds.
         for page in routes:
             errors.clear()

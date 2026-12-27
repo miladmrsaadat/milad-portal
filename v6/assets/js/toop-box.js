@@ -14,7 +14,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   const addFolder = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'انتخاب یک پوشه' });
   const vacuum = el('button', { type: 'button', className: 'btn btn--ghost tb-vacuum', textContent: '🧹 جاروبرقی صفحه' });
   vacuum.title = 'همه‌ی لینک‌های قابل مشاهده‌ی این صفحه را جمع می‌کند و داخل توپ می‌اندازد';
-  const exportBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'خروجی بکاپ' });
+  const exportBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'خروجی فهرست توپ' });
   const status = el('output', { className: 'tb-status' }); status.setAttribute('role', 'status');
   const search = el('input', { className: 'input', type: 'search', id: 'tbSearch', placeholder: 'جست‌وجو در همه‌ی ذخیره‌ها' });
   search.setAttribute('aria-label', 'جست‌وجو در توپ');
@@ -29,7 +29,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   host.prepend(root);
   if (demo) { status.textContent = 'در نسخه‌ی نمایشی ذخیره خاموش است.'; addText.disabled = addFolder.disabled = ball.disabled = vacuum.disabled = exportBtn.disabled = true; }
 
-  let data = { items: [], categories: [] }, providers = null, open = '', view = 'all', expandedId = '', projects = null, portalRevision = 0;
+  let data = { items: [], categories: [] }, providers = null, open = '', view = 'all', expandedId = '', projects = null;
   const api = async (url, options) => (await fetcher('/api/v1/toop-box' + url, options)).json();
   const catOf = item => data.categories.find(c => c.id === item.categoryId) || { id: 'inbox', title: item.category || 'صندوق ورودی', icon: '📥', accent: '#94a3b8' };
   const refresh = async () => {
@@ -62,7 +62,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
     const ghost = el('span', { className: 'tb-ghost', textContent: label.slice(0, 28) });
     ball.append(ghost); ghost.addEventListener('animationend', () => ghost.remove());
   }
-  async function addOne(text, source = 'manual') { swallow(text); return api('', { method: 'POST', body: JSON.stringify({ text, source }) }); }
+  async function addOne(text, source = 'manual', importProvider = null) { swallow(text); return api('', { method: 'POST', body: JSON.stringify({ text, source, importProvider }) }); }
   async function addFile(file, caption) {
     swallow(file.name);
     const result = await api('/file', { method: 'POST', body: file, headers: { 'content-type': 'application/octet-stream', 'x-toop-name': encodeURIComponent(file.name), 'x-toop-note': encodeURIComponent(caption.slice(0, 4000)) } });
@@ -74,7 +74,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   async function take(files, text = '') {
     if (demo) return;
     const jobs = [];
-    const queueText = (label, value, source = 'import', provider = null) => { if (value && value.trim()) jobs.push([label, () => addOne(value.trim().slice(0, 20000), source), provider]); };
+    const queueText = (label, value, source = 'import', provider = null) => { if (value && value.trim()) jobs.push([label, () => addOne(value.trim().slice(0, 20000), source, provider)]); };
     const queueLines = (label, value, provider = 'local-files') => {
       const lines = String(value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
       const urls = lines.filter(x => /^https?:\/\/\S+$/.test(x));
@@ -86,7 +86,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       if (/\.html?$/i.test(file.name) && file.size < 20e6) {
         const source = await file.text();
         if (source.includes('NETSCAPE-Bookmark-file-1')) {
-          for (const a of new DOMParser().parseFromString(source, 'text/html').querySelectorAll('a[href^="http"]')) jobs.push([a.textContent, () => addOne((a.textContent + '\n' + a.href).trim(), 'import'), 'chrome-bookmarks']);
+          for (const a of new DOMParser().parseFromString(source, 'text/html').querySelectorAll('a[href^="http"]')) jobs.push([a.textContent, () => addOne((a.textContent + '\n' + a.href).trim(), 'import', 'chrome-bookmarks')]);
           continue;
         }
       }
@@ -95,7 +95,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
         if (/\.json$/i.test(file.name)) {
           try {
             const parsed = JSON.parse(source);
-            if (parsed && parsed.app === 'milad-toop' && Array.isArray(parsed.items)) { jobs.push([file.name, () => api('/import', { method: 'POST', body: JSON.stringify({ items: parsed.items }) }).then(r => ({ duplicate: !r.added }))]); continue; }
+            if (parsed && parsed.app === 'milad-toop' && Array.isArray(parsed.items)) { jobs.push([file.name, () => api('/import', { method: 'POST', body: JSON.stringify({ items: parsed.items, taxonomy: parsed.taxonomy }) }).then(r => ({ duplicate: !r.added }))]); continue; }
             const messages = parsed && Array.isArray(parsed.messages) ? parsed.messages : Array.isArray(parsed) ? parsed : null;
             if (messages) { // Telegram Desktop export or a plain array of records
               for (const m of messages.slice(0, 5000)) {
@@ -111,18 +111,13 @@ window.renderToopBox = function (host, { fetcher, toast }) {
         } else { queueLines(file.name, source); continue; }
       }
       // A single file plus typed text is one post: picture and caption stay together.
-      jobs.push([file.name, () => addFile(file, files.length === 1 ? text : ''), 'local-files']);
+      jobs.push([file.name, () => addFile(file, files.length === 1 ? text : '')]);
     }
     if (text && files.length !== 1) queueLines('متن', text, null);
-    const providerCounts = {};
-    for (const [index, [name, job, provider]] of jobs.entries()) {
+    for (const [index, [name, job]] of jobs.entries()) {
       status.textContent = `در حال بلعیدن ${(index + 1).toLocaleString('fa-IR')} از ${jobs.length.toLocaleString('fa-IR')}…`;
-      try { (await job()).duplicate ? known++ : added++; if (provider) providerCounts[provider] = (providerCounts[provider] || 0) + 1; }
+      try { (await job()).duplicate ? known++ : added++; }
       catch (e) { failed.push(name + ': ' + e.message); }
-    }
-    // Only an import that actually landed is evidence a provider works.
-    for (const [provider, count] of Object.entries(providerCounts)) {
-      try { await api('/providers/' + provider + '/import-result', { method: 'POST', body: JSON.stringify({ count }) }); } catch (_) { /* status panel stays honest */ }
     }
     status.textContent = `${added.toLocaleString('fa-IR')} مورد اضافه شد` + (known ? ` · ${known.toLocaleString('fa-IR')} مورد از قبل بود` : '') + (failed.length ? ` · ثبت نشد: ${failed.slice(0, 3).join('، ')}` : '');
     if (!failed.length) note.value = '';
@@ -177,7 +172,6 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       try { (await addOne(value, 'vacuum')).duplicate ? known++ : added++; } catch (_) { /* counted below by difference */ }
     }
     ball.classList.remove('is-hungry');
-    if (added + known > 0) { try { await api('/providers/generic/import-result', { method: 'POST', body: JSON.stringify({ count: added + known }) }); } catch (_) { /* ignore */ } }
     status.textContent = `جاروبرقی تمام شد: ${added.toLocaleString('fa-IR')} مورد تازه` + (known ? ` · ${known.toLocaleString('fa-IR')} مورد از قبل بود` : '');
     await refresh();
   };
@@ -186,7 +180,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }));
     el('a', { href: url, download: 'milad-toop-backup.json' }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    toast('بکاپ توپ دانلود شد');
+    toast('فهرست توپ دانلود شد. فایل‌ها در پشتیبان رمزدار میزبان قرار می‌گیرند.');
   };
 
   async function openFile(item) {
@@ -199,37 +193,26 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   const sourceLabels = { manual: 'دستی', vacuum: 'جاروبرقی صفحه', import: 'واردشده', clipboard: 'کلیپ‌بورد', file: 'فایل' };
   async function loadProjects() {
     if (projects || demo) return projects || [];
-    try { const data = await (await fetcher('/api/v1/projects')).json(); projects = Array.isArray(data.projects) ? data.projects : []; portalRevision = data.revision || 0; }
+    try { const data = await (await fetcher('/api/v1/projects')).json(); projects = Array.isArray(data.projects) ? data.projects : []; }
     catch (_) { projects = []; }
     return projects;
   }
-  // Convert in the real portal store when reachable (deterministic idempotency key, so a
-  // retry replays instead of duplicating); otherwise the Toop server keeps a local record.
+  const converting = new Set();
   async function convert(item, mode) {
-    const title = item.title.slice(0, mode === 'task' ? 300 : 200);
-    const notes = [item.text, item.link, (item.checklist || []).map(x => (x.done ? '☑ ' : '☐ ') + x.text).join('\n')].filter(Boolean).join('\n').slice(0, 2000);
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const list = await (await fetcher('/api/v1/projects')).json();
-        const body = mode === 'task'
-          ? { title, projectId: item.linkedProjectId || null, kind: 'task', category: catOf(item).title, categoryId: item.categoryId, priority: item.priority || 'normal', source: 'quick_capture', status: 'draft', notes, expectedRevision: list.revision || 0 }
-          : { title, kind: 'project', status: 'idea', expectedRevision: list.revision || 0 };
-        const res = await fetcher('/api/v1/' + (mode === 'task' ? 'tasks' : 'projects'), { method: 'POST', headers: { 'Idempotency-Key': 'toop-' + mode + '-' + item.id }, body: JSON.stringify(body) });
-        const data = await res.json();
-        const record = data[mode];
-        if (record && record.id) {
-          await api('/item/' + item.id, { method: 'PATCH', body: JSON.stringify(mode === 'task' ? { convertedTaskId: record.id, progress: item.progress ?? 0 } : { linkedProjectId: record.id, linkedProjectTitle: record.title || title }) });
-          projects = null;
-          toast(mode === 'task' ? 'تسک در پورتال ساخته شد' : 'پروژه در پورتال ساخته و وصل شد');
-          await refresh();
-          return;
-        }
-        if (attempt === 1) break;
-      } catch (_) { if (attempt === 1) break; }
+    const key = item.id + ':' + mode;
+    if (converting.has(key)) return;
+    converting.add(key);
+    let result;
+    try {
+      result = await api('/item/' + item.id + '/convert', { method: 'POST', body: JSON.stringify({ mode }) });
+      projects = null;
+      toast(result.duplicate ? 'پیوند قبلی بازیابی شد' : mode === 'task' ? 'تسک در پورتال ساخته شد' : 'پروژه در پورتال ساخته و وصل شد');
+      await refresh();
+    } catch (err) {
+      toast(result ? 'تبدیل ثبت شد، فهرست تازه نشد. ' + err.message : err.message + ' پس از بررسی اتصال، همین تبدیل را دوباره بزنید.', 'warn');
+    } finally {
+      converting.delete(key);
     }
-    const local = await api('/item/' + item.id + '/convert', { method: 'POST', body: JSON.stringify({ mode }) });
-    toast(local.duplicate ? 'قبلاً تبدیل شده بود' : 'در انبار توپ ثبت شد؛ اتصال مستقیم پورتال در دسترس نبود');
-    await refresh();
   }
   function panel(item, patch, act) {
     const list = Array.isArray(item.checklist) ? item.checklist : [];
@@ -257,8 +240,9 @@ window.renderToopBox = function (host, { fetcher, toast }) {
     tags.setAttribute('aria-label', 'برچسب‌ها');
     const projectSelect = el('select', { className: 'select' }, el('option', { value: '', textContent: 'بدون پروژه' }));
     projectSelect.setAttribute('aria-label', 'پروژه‌ی پورتال');
-    const manual = el('input', { className: 'input', value: item.linkedProjectId ? '' : item.linkedProjectTitle || '', placeholder: 'یا عنوان پروژه را دستی بنویس', list: 'tbProjects-' + item.id });
+    const manual = el('input', { className: 'input', value: item.linkedProjectId ? '' : item.linkedProjectTitle || '', placeholder: 'یا عنوان پروژه را دستی بنویس' });
     manual.setAttribute('aria-label', 'عنوان دستی پروژه');
+    manual.setAttribute('list', 'tbProjects-' + item.id);
     const datalist = el('datalist', { id: 'tbProjects-' + item.id });
     loadProjects().then(found => {
       projectSelect.replaceChildren(el('option', { value: '', textContent: 'بدون پروژه' }),
@@ -294,8 +278,12 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       el('div', { className: 'tb-project' }, projectSelect, manual, datalist, attach),
       item.linkedProjectTitle ? el('p', { className: 'tb-linked', textContent: 'وصل است به: ' + item.linkedProjectTitle + (item.linkedProjectId ? '' : ' (عنوان دستی)') }) : null,
       el('div', { className: 'tb-actions tb-convert' },
-        item.convertedTaskId ? el('span', { className: 'tb-done-chip', textContent: '✓ تسک ساخته شد' }) : act('تبدیل به تسک', () => convert(item, 'task')),
-        item.linkedProjectId ? el('span', { className: 'tb-done-chip', textContent: '✓ پروژه وصل است' }) : act('تبدیل به پروژه', () => convert(item, 'project'))));
+        item.convertedTaskId ? el('a', { className: 'tb-done-chip', href: '#/tasks?focus=' + encodeURIComponent(item.convertedTaskId), textContent: 'مشاهدهٔ تسک' }) : act('تبدیل به تسک', () => convert(item, 'task')),
+        item.linkedProjectId ? el('a', { className: 'tb-done-chip', href: '#/project/' + encodeURIComponent(item.linkedProjectId), textContent: 'مشاهدهٔ پروژه' }) : act('تبدیل به پروژه', () => convert(item, 'project')),
+        ...Object.entries(item.conversionReceipts || {}).map(([mode, receipt]) => act('کپی رسید ' + (mode === 'task' ? 'تسک' : 'پروژه'), async () => {
+          await navigator.clipboard.writeText(receipt);
+          toast('رسید کپی شد');
+        }))));
   }
   function row(item) {
     const cover = item.thumb ? el('img', { src: item.thumb, alt: '' }) : el('span', { textContent: marks[item.kind] });
@@ -348,7 +336,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   }
   function draw() {
     const q = norm(search.value);
-    const views = [['all', 'همه'], ['favorite', '★ علاقه‌مندی‌ها'], ['nearly', 'نزدیک آماده (۷۵ تا ۱۰۰)'], ['high', 'اولویت بالا'], ['vacuum', 'جاروبرقی‌شده‌ها']];
+    const views = [['all', 'همه'], ['favorite', '★ علاقه‌مندی‌ها'], ['nearly', 'نزدیک آماده (۷۵ تا ۹۹٪)'], ['high', 'اولویت بالا'], ['vacuum', 'جاروبرقی‌شده‌ها']];
     chips.replaceChildren(...views.map(([key, label]) => {
       const chip = el('button', { type: 'button', className: 'tb-chip' + (view === key ? ' is-on' : ''), textContent: label });
       chip.setAttribute('aria-pressed', String(view === key));
@@ -367,11 +355,12 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       card.onclick = () => { open = open === cat.id ? '' : cat.id; draw(); };
       return card;
     }).filter(Boolean));
-    const inView = x => view === 'all' || (view === 'favorite' && x.favorite) || (view === 'nearly' && x.progress > 75 && x.progress < 100) || (view === 'high' && x.priority === 'high') || (view === 'vacuum' && x.source === 'vacuum');
+    const inView = x => view === 'all' || (view === 'favorite' && x.favorite) || (view === 'nearly' && x.progress >= 75 && x.progress < 100) || (view === 'high' && x.priority === 'high') || (view === 'vacuum' && x.source === 'vacuum');
     const list = data.items.filter(x => inView(x) && (!open || x.categoryId === open) && (!q || norm([x.title, x.text, x.prompt, x.link, catOf(x).title, x.linkedProjectTitle, (x.tags || []).join(' '), (x.checklist || []).map(c => c.text).join(' '), x.file && x.file.name].join(' ')).includes(q)));
     rows.replaceChildren(...(list.length ? list.slice(0, 200).map(row) : [el('p', { className: 'tb-empty', textContent: data.items.length ? 'چیزی پیدا نشد.' : 'توپ هنوز خالی است. اولین چیزت را بینداز داخلش.' })]));
     if (list.length > 200) rows.append(el('p', { textContent: 'فقط ۲۰۰ مورد اول نشان داده شد. با جست‌وجو محدودش کن.' }));
   }
+  const scopeLabels = { task_lists_preview: 'نمونهٔ فهرست تسک‌ها', drive_file_metadata_preview: 'نمونهٔ مشخصات فایل‌ها', owned_playlists_preview: 'نمونهٔ پلی‌لیست‌های حساب', accessible_repositories_preview: 'نمونهٔ مخازن قابل‌دسترسی' };
   function drawProviders() {
     const summary = providersBox.querySelector('summary');
     if (!providers) {
@@ -382,10 +371,11 @@ window.renderToopBox = function (host, { fetcher, toast }) {
     providersBox.replaceChildren(summary, el('div', { className: 'tb-provider-grid' }, ...providers.map(p => {
       const check = el('button', { type: 'button', className: 'btn btn--small btn--ghost', textContent: 'بررسی وضعیت' });
       check.disabled = demo;
+      check.hidden = p.mode === 'import';
       check.onclick = async () => {
         try {
           const result = (await api('/providers/' + p.id + '/test', { method: 'POST', body: '{}' })).provider;
-          toast(p.title + ': ' + result.stateLabel + (result.tested ? '' : ' (تست زنده هنوز سیم‌کشی نشده)'));
+          toast(p.title + ': ' + result.stateLabel + (result.tested ? '' : ' (مجوز خواندن تنظیم نشده)'));
           await refresh();
         } catch (e) { toast(e.message, 'warn'); }
       };
@@ -394,7 +384,9 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       return el('article', { className: 'tb-provider' },
         el('div', { className: 'tb-provider-head' }, el('strong', { textContent: p.icon + ' ' + p.title }), chip),
         el('small', { textContent: p.hint }),
-        el('small', { textContent: 'آخرین همگام‌سازی: ' + faDate(p.lastSyncAt) + ' · واردشده: ' + (p.totalImported || 0).toLocaleString('fa-IR') + (p.itemCount !== null && p.itemCount !== undefined ? ' · آخرین شمارش: ' + p.itemCount.toLocaleString('fa-IR') : '') }),
+        el('small', { textContent: p.mode === 'import'
+          ? 'آخرین واردات: ' + faDate(p.lastImportAt) + ' · موارد: ' + (p.totalImported || 0).toLocaleString('fa-IR') + ' · فایل‌ها: ' + (p.fileCount || 0).toLocaleString('fa-IR')
+          : 'آخرین آزمون خواندن: ' + faDate(p.lastTestAt) + (p.lastTestScope ? ' · ' + (scopeLabels[p.lastTestScope] || p.lastTestScope) : '') + (p.lastErrorCode ? ' · ' + p.lastErrorCode : '') }),
         check);
     })));
   }

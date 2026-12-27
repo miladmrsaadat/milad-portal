@@ -81,3 +81,19 @@
   .acc-row__meta .acc-chip:nth-child(2) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .acc-rail i, .acc-btn { transition: none; } }
+
+.acc-workspace { min-height: 0; height: max(360px, calc(100dvh - 300px)); }
+.acc { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.acc-filters { grid-template-columns: minmax(120px, 2fr) repeat(3, minmax(0, 1fr)) repeat(2, auto); }
+.acc-summary progress { width: 100%; height: 10px; accent-color: var(--acc-cyan); }
+.acc-detail h3 { margin: 0; }
+.acc-btn:disabled { cursor: wait; opacity: .7; }
+.acc-btn[hidden] { display: none; }
+@media (min-width: 760px) and (min-aspect-ratio: 1/1) {
+  .acc-body { grid-template: minmax(0, 1fr) / minmax(220px, 2fr) minmax(0, 3fr); }
+}
+@media (max-width: 760px) {
+  .acc-workspace { height: max(500px, calc(100dvh - 245px)); }
+  .acc-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acc-body { grid-template-rows: minmax(95px, 36%) minmax(0, 1fr); }
+}

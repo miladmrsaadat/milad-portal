@@ -1,107 +1,85 @@
 'use strict';
-/* Node unit test: state logic with a localStorage shim. Run: node test/test-acceptance-panel.js */
-const assert = require('node:assert');
-const A = require('../v6/assets/js/acceptance-panel.js');
 
-const shim = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), _m: m }; };
-let tick = 0;
-const now = () => '2026-12-25T20:00:0' + (tick++) + '+03:30';
-let passed = 0;
-const check = (name, fn) => { fn(); passed++; console.log('ok -', name); };
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+const { csv, readLedger } = require('./acceptance');
 
-check('seed covers module table + gates, unique ids, valid fields', () => {
-  assert.ok(A.ITEMS.length >= 28, 'seed size ' + A.ITEMS.length);
-  assert.strictEqual(new Set(A.ITEMS.map((i) => i.id)).size, A.ITEMS.length);
-  for (const i of A.ITEMS) {
-    assert.ok(i.title && i.module && i.page && i.feature && i.expected && i.actual, i.id);
-    assert.ok(i.completion >= 0 && i.completion <= 100, i.id);
-    assert.ok(['P0', 'P1', 'P2'].includes(i.priority), i.id);
-    assert.ok(A.ENG_FA[i.engStatus], i.id + ' ' + i.engStatus);
+async function main() {
+  assert.deepEqual(csv('\uFEFFid,note\r\n1,"comma, quote "" and\nline"\r\n'), [{ id: '1', note: 'comma, quote " and\nline' }]);
+  const ledger = readLedger();
+  assert.equal(ledger.items.length, 147);
+  assert.equal(ledger.legacy.length, 957);
+  assert.ok(ledger.items.every(item => !Object.hasOwn(item, 'verdict')));
+  const pending = csv(fs.readFileSync(path.join(__dirname, '../release/open.csv'), 'utf8'));
+  assert.deepEqual(pending.map(row => row.id), ledger.items.filter(item => item.status !== 'verified').map(item => item.id));
+
+  const listener = http.createServer();
+  await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
+  const port = listener.address().port;
+  await new Promise(resolve => listener.close(resolve));
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), 'milad-acceptance-'));
+  const base = 'http://127.0.0.1:' + port;
+  let child;
+  async function start() {
+    child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+      env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), MILAD_RUNTIME_DIR: runtime, NODE_ENV: 'production',
+        MILAD_V7_MODE: 'private', MILAD_OWNER_TOKEN: 'synthetic-acceptance-owner', MILAD_AUTH_TOKEN: 'synthetic-acceptance-service' },
+      stdio: 'ignore',
+    });
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (await fetch(base + '/api/v1/health').then(r => r.ok, () => false)) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error('Portal did not start');
   }
-  assert.ok(A.ITEMS.some((i) => i.id === 'acc-09' && i.engStatus === 'owner'));
-  assert.ok(A.ITEMS.some((i) => i.id === 'acc-16'));
-});
-
-check('approve/reject/needs-change persist across store instances', () => {
-  const s = shim();
-  const a = A.createStore(s, now);
-  assert.strictEqual(a.setVerdict('acc-06', 'approved'), true);
-  assert.strictEqual(a.setVerdict('acc-09', 'rejected'), true);
-  assert.strictEqual(a.setVerdict('acc-16', 'needs-change'), true);
-  assert.strictEqual(a.setVerdict('nope', 'approved'), false);
-  assert.strictEqual(a.setVerdict('acc-06', 'maybe'), false);
-  const b = A.createStore(s, now); // reload from same localStorage
-  assert.strictEqual(A.verdictOf(b.state, 'acc-06'), 'approved');
-  assert.strictEqual(A.verdictOf(b.state, 'acc-09'), 'rejected');
-  assert.strictEqual(A.verdictOf(b.state, 'acc-a'), 'pending');
-  assert.ok(s._m.has(A.STORE_KEY));
-});
-
-check('feedback saves, trims empty decisions, survives reload', () => {
-  const s = shim(); const a = A.createStore(s, now);
-  a.setFeedback('acc-a', 'شاخص مالی باید به داده‌ی واقعی وصل شود');
-  assert.strictEqual(A.createStore(s, now).decision('acc-a').feedback, 'شاخص مالی باید به داده‌ی واقعی وصل شود');
-  a.setFeedback('acc-a', '   ');
-  assert.strictEqual(a.state.decisions['acc-a'], undefined);
-  a.setVerdict('acc-b', 'approved'); a.setVerdict('acc-b', null);
-  assert.strictEqual(a.state.decisions['acc-b'], undefined);
-});
-
-check('corrupted storage falls back to empty state', () => {
-  const s = shim(); s.setItem(A.STORE_KEY, '{broken');
-  assert.deepStrictEqual(A.createStore(s, now).state.decisions, {});
-  assert.deepStrictEqual(A.sanitize({ decisions: { 'acc-06': { verdict: 'hack', feedback: 7 }, ghost: { verdict: 'approved' } } }).decisions, {});
-});
-
-check('filters: status/module/priority/search (Persian-normalized)', () => {
-  const s = shim(); const a = A.createStore(s, now);
-  a.setVerdict('acc-09', 'rejected'); a.setVerdict('acc-06', 'approved'); a.setFeedback('acc-a', 'اصلاح شود');
-  assert.deepStrictEqual(A.filterItems(a.state, { status: 'rejected' }).map((i) => i.id), ['acc-09']);
-  assert.deepStrictEqual(A.filterItems(a.state, { status: 'modified' }).map((i) => i.id).sort(), ['acc-09', 'acc-a']);
-  assert.ok(A.filterItems(a.state, { priority: 'P0' }).every((i) => i.priority === 'P0'));
-  assert.ok(A.filterItems(a.state, { module: 'موسیقی (F)' }).map((i) => i.id).includes('acc-f'));
-  assert.ok(A.filterItems(a.state, { status: 'blocked' }).map((i) => i.id).includes('acc-13'));
-  assert.ok(A.filterItems(a.state, { query: 'قفل بصري' }).map((i) => i.id).includes('acc-09')); // Arabic ي normalized
-  assert.strictEqual(A.filterItems(a.state, { query: 'چیزی-که-نیست' }).length, 0);
-});
-
-check('summary counts and percentages', () => {
-  const s = shim(); const a = A.createStore(s, now);
-  a.setVerdict('acc-06', 'approved'); a.setVerdict('acc-09', 'rejected'); a.setVerdict('acc-16', 'needs-change');
-  const sum = A.summarize(a.state);
-  assert.strictEqual(sum.total, A.ITEMS.length);
-  assert.deepStrictEqual([sum.approved, sum.rejected, sum.needsChange, sum.pending], [1, 1, 1, sum.total - 3]);
-  assert.strictEqual(sum.reviewedPct, Math.round(3 / sum.total * 100));
-  assert.ok(sum.avgCompletion > 0 && sum.avgCompletion < 100);
-});
-
-check('next/prev navigation wraps within filtered list', () => {
-  const list = A.ITEMS.slice(0, 3);
-  assert.strictEqual(A.neighbor(list, list[0].id, 1).id, list[1].id);
-  assert.strictEqual(A.neighbor(list, list[0].id, -1).id, list[2].id);
-  assert.strictEqual(A.neighbor(list, list[2].id, 1).id, list[0].id);
-  assert.strictEqual(A.neighbor([], 'x', 1), null);
-  assert.strictEqual(A.neighbor(list, 'missing', 1).id, list[0].id);
-});
-
-check('correction report includes rejected/modified + feedback, excludes pending', () => {
-  const s = shim(); const a = A.createStore(s, now);
-  a.setVerdict('acc-09', 'rejected'); a.setFeedback('acc-09', 'ریل پیشرفت مثل رفرنس نیست');
-  a.setVerdict('acc-06', 'approved');
-  a.setFeedback('acc-a', 'شاخص‌ها واقعی شوند');
-  const md = A.buildCorrectionReport(a.state, '2026-12-25');
-  assert.ok(md.includes('# گزارش اصلاحات پذیرش مالک'));
-  assert.ok(md.includes('قفل بصری UI/UX') && md.includes('ریل پیشرفت مثل رفرنس نیست'));
-  assert.ok(md.includes('مرکز فرماندهی') && md.includes('شاخص‌ها واقعی شوند'));
-  assert.ok(md.includes('## تأییدشده‌ها') && md.includes('بازیابی و ممیزی مخزن'));
-  assert.ok(!md.includes('استودیو کاراکتر')); // pending, no feedback -> excluded
-  assert.ok(md.includes('نیازمند اقدام 2'));
-});
-
-check('reset clears persisted decisions', () => {
-  const s = shim(); const a = A.createStore(s, now);
-  a.setVerdict('acc-06', 'approved'); a.reset();
-  assert.strictEqual(A.verdictOf(A.createStore(s, now).state, 'acc-06'), 'pending');
-});
-
-console.log('\n' + passed + ' tests passed');
+  async function stop() {
+    if (!child || child.exitCode !== null) return;
+    const exited = new Promise(resolve => child.once('exit', resolve));
+    child.kill();
+    await exited;
+  }
+  function call(body, actor = 'owner', origin) {
+    return fetch(base + '/api/v1/acceptance', {
+      method: body ? 'POST' : 'GET',
+      headers: { 'content-type': 'application/json', ...(actor ? { authorization: 'Bearer synthetic-acceptance-' + actor } : {}), ...(origin ? { origin } : {}) },
+      body: body && JSON.stringify(body),
+    });
+  }
+  try {
+    await start();
+    assert.equal((await call(null, '')).status, 401);
+    assert.equal((await call(null, 'service')).status, 403);
+    const fresh = await (await call()).json();
+    assert.equal(fresh.items.length, ledger.items.length);
+    assert.equal(fresh.version, ledger.version);
+    assert.deepEqual(fresh.votes || {}, {});
+    const legacy = { action: 'migrate', decisions: [{ id: 'acc-toop', verdict: 'approved', feedback: 'رأی قدیمی', updatedAt: '2026-12-25' }] };
+    for (let i = 0; i < 2; i++) assert.equal(Object.keys((await (await call(legacy)).json()).archivedVotes).length, 1);
+    const item = ledger.items.find(row => row.status !== 'verified');
+    const vote = { action: 'vote', id: item.id, version: ledger.version, expectedRevision: 0, verdict: 'needs-change', feedback: 'اصلاح نمونه' };
+    assert.equal((await call(vote, 'owner', 'https://invalid.example')).status, 403);
+    assert.equal((await call({ ...vote, version: 'old' })).status, 409);
+    const replies = await Promise.all([call(vote), call({ ...vote, verdict: 'rejected' })]);
+    assert.deepEqual(replies.map(r => r.status).sort(), [200, 409]);
+    const accepted = (await replies.find(r => r.ok).json()).record;
+    const repeated = await call({ ...vote, verdict: accepted.verdict });
+    assert.deepEqual((await repeated.json()).record, accepted);
+    await stop();
+    await start();
+    const latest = await (await call()).json();
+    assert.equal(Object.keys(latest.votes).length, 1);
+    assert.deepEqual(latest.votes[item.id], accepted);
+    assert.equal(latest.items.find(row => row.id === item.id).status, item.status);
+    assert.equal(Object.values(latest.archivedVotes)[0].id, 'acc-toop');
+    assert.equal((await (await fetch(base + '/api/v1/health')).json()).revision, 0);
+    console.log('test-acceptance-panel: PASS · ledger, history, owner authorization, concurrent vote, replay, restart');
+  } finally {
+    await stop();
+    fs.rmSync(runtime, { recursive: true, force: true });
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

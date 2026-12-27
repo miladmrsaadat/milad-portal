@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const taxonomy = require('./taxonomy');
-const { createProviderStatus } = require('./provider-status');
+const { createProviderStatus, PROVIDERS } = require('./provider-status');
 
 const MAX_FILE = 500 * 1024 * 1024;
 const MAX_CHECKLIST = 100, MAX_CHECK_TEXT = 300;
@@ -42,13 +42,14 @@ function cleanChecklist(value) {
 const cleanRef = value => value === null ? null : (typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(value.trim()) ? value.trim() : undefined);
 const checklistProgress = list => list.length ? Math.round(list.filter(x => x.done).length / list.length * 100) : null;
 
-function createToopBox({ runtime, readJsonBody, json, error, portal = null, configuredProviders = [] }) {
+function createToopBox({ runtime, readJsonBody, json, error, portal = null, configuredProviders = [], providerProbes = null }) {
   const root = path.join(runtime, 'toop-box');
   const files = path.join(root, 'files');
   const index = path.join(root, 'items.json');
   const conversionsIndex = path.join(root, 'conversions.json');
   const taxonomyStore = taxonomy.createTaxonomyStore({ dir: root, error });
-  const providers = createProviderStatus({ dir: root, error, configuredIds: configuredProviders });
+  const providers = createProviderStatus({ dir: root, error, configuredIds: configuredProviders, activeProbeIds: providerProbes && Object.keys(providerProbes) });
+  const imports = new Set(PROVIDERS.filter(p => p.mode === 'import').map(p => p.id));
   // Older rows predate checklist/link fields; fill defaults on every read, never rewrite silently.
   // Legacy rows are migrated in memory on every read (idempotent, original kept
   // in legacyCategory); the file is only rewritten on the next real write.
@@ -70,10 +71,26 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
     if (taxonomy.isCategoryId(fields.categoryId)) fields = { ...fields, category: taxonomy.titleOf(fields.categoryId, taxonomyStore.list()) };
     const items = load();
     const same = items.find(x => !x.deleted && x.sha256 === fields.sha256);
-    if (same) return { item: same, duplicate: true };
+    if (same) {
+      if (fields.file && !same.file) {
+        same.file = fields.file;
+        same.kind = fields.kind;
+        same.importProvider ||= fields.importProvider;
+        save(items);
+      }
+      return { item: same, duplicate: true };
+    }
     const item = { id: 'toop_' + crypto.randomBytes(9).toString('hex'), createdAt: new Date().toISOString(), thumb: '', deleted: false, progress: null, priority: 'normal', favorite: false, tags: [], source: 'manual', checklist: [], prompt: '', linkedProjectId: null, linkedProjectTitle: '', convertedTaskId: null, progressFromChecklist: false, ...fields };
     items.push(item); save(items);
     return { item, duplicate: false };
+  }
+  function providerWithImportEvidence(provider, items) {
+    if (provider.mode !== 'import') return provider;
+    const matching = items.filter(item => item.importProvider === provider.id);
+    const fileCount = matching.filter(item => item.file).length;
+    if (!matching.length) return { ...provider, state: 'import_only', stateLabel: 'فقط واردکردنی', reason: 'no_import_recorded', totalImported: 0, fileCount: 0, itemCount: null, lastSyncAt: null, lastImportAt: null };
+    const at = matching.at(-1).createdAt;
+    return { ...provider, state: 'import_only', stateLabel: 'واردات ثبت شده', reason: 'import_recorded', totalImported: matching.length, fileCount, itemCount: matching.length, lastSyncAt: null, lastImportAt: at };
   }
   function receiveFile(req) {
     let name, note;
@@ -98,13 +115,13 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
           fs.renameSync(temp, path.join(files, sha256));
           const link = (note.match(/https?:\/\/\S+/) || [])[0];
           const kind = kindOf(mime);
-          resolve(add({ sha256, kind, categoryId: categoryOf(kind, name + ' ' + note), title: name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name, text: note.slice(0, 20000), link: httpUrl(link) || '', source: 'file', file: { name, size, mime } }));
+          resolve(add({ sha256, kind, categoryId: categoryOf(kind, name + ' ' + note), title: name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name, text: note.slice(0, 20000), link: httpUrl(link) || '', source: 'file', importProvider: 'local-files', file: { name, size, mime } }));
         } catch (e) { fail(e); }
       });
       req.pipe(out);
     });
   }
-  async function route(req, res, pathname, canWrite) {
+  async function route(req, res, pathname, canWrite, actor) {
     const seg = pathname.split('/').filter(Boolean);
     if (seg[0] !== 'api' || seg[1] !== 'v1' || seg[2] !== 'toop-box' || seg.length > 6) return json(res, 404, { error: 'not_found' });
     const part = seg[3] || null;
@@ -118,8 +135,11 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
     if (part === 'providers' && !(seg.length === 4 || (seg.length === 6 && ['test', 'import-result'].includes(seg[5])))) return json(res, 404, { error: 'not_found' });
     if (req.method === 'GET' && !part) return json(res, 200, { categories: taxonomyStore.list(), taxonomyVersion: taxonomy.TAXONOMY_VERSION, items: load().filter(x => !x.deleted).reverse() });
     if (req.method === 'GET' && part === 'categories' && seg.length === 4) return json(res, 200, { categories: taxonomyStore.list(), taxonomy: taxonomyStore.stored(), taxonomyVersion: taxonomy.TAXONOMY_VERSION });
-    if (req.method === 'GET' && part === 'providers' && seg.length === 4) return json(res, 200, { providers: providers.list() });
-    if (req.method === 'GET' && part === 'tasks' && seg.length === 4) { const c = loadConversions(); return json(res, 200, { tasks: c.tasks, projects: c.projects, portalAdapter: !!(portal && portal.createTask) }); }
+    if (req.method === 'GET' && part === 'providers' && seg.length === 4) {
+      const items = load();
+      return json(res, 200, { providers: providers.list().map(provider => providerWithImportEvidence(provider, items)) });
+    }
+    if (req.method === 'GET' && part === 'tasks' && seg.length === 4) { const c = loadConversions(); return json(res, 200, { tasks: c.tasks, projects: c.projects, portalAdapter: !!(portal && (portal.convert || portal.createTask)) }); }
     if (req.method === 'GET' && part === 'export' && seg.length === 4) { const c = loadConversions(); return json(res, 200, { app: 'milad-toop', version: 3, exportedAt: new Date().toISOString(), categories: taxonomyStore.list(), taxonomy: taxonomyStore.stored(), taxonomyVersion: taxonomy.TAXONOMY_VERSION, items: load().filter(x => !x.deleted), tasks: c.tasks, projects: c.projects }); }
     if (req.method === 'GET' && part === 'file' && id) {
       const item = load().find(x => x.id === id && !x.deleted && x.file);
@@ -140,13 +160,12 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
       return json(res, 200, { categories: taxonomyStore.list(), taxonomy: taxonomyStore.stored() });
     }
     if (part === 'providers' && seg.length === 6 && req.method === 'POST' && seg[5] === 'test') {
-      // No connector probe is wired here, so this is the honest stub: it can
-      // never report working. A future connector passes its probe server-side.
-      return json(res, 200, { provider: await providers.readTest(seg[4]) });
+      const provider = await providers.readTest(seg[4], Object.hasOwn(providerProbes || {}, seg[4]) ? providerProbes[seg[4]] : null);
+      return json(res, 200, { provider: providerWithImportEvidence(provider, load()) });
     }
     if (part === 'providers' && seg.length === 6 && req.method === 'POST' && seg[5] === 'import-result') {
-      const input = await readJsonBody(req);
-      return json(res, 200, { provider: providers.recordImport(seg[4], { count: input.count }) });
+      await readJsonBody(req);
+      return json(res, 200, { provider: providerWithImportEvidence(providers.get(seg[4]), load()) });
     }
     if (req.method === 'POST' && part === 'file' && !id) return json(res, 201, await receiveFile(req));
     if (req.method === 'POST' && !part && !id) {
@@ -159,7 +178,8 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
       const given = typeof input.title === 'string' ? input.title.trim().slice(0, 180) : '';
       const title = given || (rest ? rest.split('\n')[0] : link.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 90);
       const source = ['manual', 'vacuum', 'import', 'clipboard'].includes(input.source) ? input.source : 'manual';
-      return json(res, 201, add({ sha256: crypto.createHash('sha256').update(raw).digest('hex'), kind, categoryId: explicitCategory(input) || categoryOf(kind, raw + ' ' + given), title, text: rest, link, source, file: null }));
+      const importProvider = source === 'vacuum' ? 'generic' : source === 'import' && imports.has(input.importProvider) ? input.importProvider : null;
+      return json(res, 201, add({ sha256: crypto.createHash('sha256').update(raw).digest('hex'), kind, categoryId: explicitCategory(input) || categoryOf(kind, raw + ' ' + given), title, text: rest, link, source, importProvider, file: null }));
     }
     if (req.method === 'POST' && part === 'import' && !id) {
       const input = await readJsonBody(req);
@@ -177,7 +197,7 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
         const sha256 = /^[a-f0-9]{64}$/.test(row.sha256 || '') ? row.sha256 : crypto.createHash('sha256').update(raw).digest('hex');
         const kind = ['image', 'video', 'audio', 'pdf', 'link', 'text', 'file'].includes(row.kind) ? row.kind : kindOf(null, text, link);
         const result = add({ sha256, kind, categoryId: explicitCategory(row) || categoryOf(kind, raw),
-          title: row.title.trim().slice(0, 180), text, link, source: 'import', file: null,
+          title: row.title.trim().slice(0, 180), text, link, source: 'import', importProvider: imports.has(row.importProvider) ? row.importProvider : 'generic', file: null,
           progress: Number.isFinite(row.progress) ? Math.min(100, Math.max(0, Math.round(row.progress))) : null,
           priority: ['low', 'normal', 'high'].includes(row.priority) ? row.priority : 'normal',
           favorite: row.favorite === true,
@@ -201,7 +221,6 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
         }
       }
       saveConversions(conversions);
-      if (added + known > 0) providers.recordImport('generic', { count: added + known });
       return json(res, 201, { added, known });
     }
     if ((req.method === 'PATCH' || req.method === 'DELETE') && part === 'item' && id) {
@@ -228,6 +247,7 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
       if ('linkedProjectId' in input) {
         const ref = cleanRef(input.linkedProjectId);
         if (ref === undefined) throw error('invalid_field', 'شناسه‌ی پروژه معتبر نیست.', 422);
+        if (ref !== item.linkedProjectId && item.conversionReceipts) delete item.conversionReceipts.project;
         item.linkedProjectId = ref;
         if (!ref) item.linkedProjectTitle = '';
       }
@@ -235,6 +255,7 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
       if ('convertedTaskId' in input) {
         const ref = cleanRef(input.convertedTaskId);
         if (ref === undefined) throw error('invalid_field', 'شناسه‌ی تسک معتبر نیست.', 422);
+        if (ref !== item.convertedTaskId && item.conversionReceipts) delete item.conversionReceipts.task;
         item.convertedTaskId = ref;
       }
       if (typeof input.thumb === 'string' && input.thumb.length <= 90000 && /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(input.thumb)) item.thumb = input.thumb;
@@ -249,12 +270,34 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
       if (!mode) throw error('invalid_field', 'mode باید task یا project باشد.', 422);
       const items = load(), item = items.find(x => x.id === id && !x.deleted);
       if (!item) return json(res, 404, { error: 'not_found' });
+      const title = (typeof input.title === 'string' && input.title.trim() ? input.title.trim() : item.title).slice(0, mode === 'task' ? 300 : 200);
+      const notes = [item.text, item.link, item.checklist.length ? item.checklist.map(x => (x.done ? '☑ ' : '☐ ') + x.text).join('\n') : ''].filter(Boolean).join('\n').slice(0, 2000);
+      if (portal?.convert) {
+        const linkedId = mode === 'task' ? item.convertedTaskId : item.linkedProjectId;
+        const draft = mode === 'task'
+          ? { title, projectId: item.linkedProjectId || null, category: item.category, priority: item.priority, notes, toopItemId: id }
+          : { title, notes, toopItemId: id };
+        const result = await portal.convert(mode, draft, linkedId, actor);
+        // The registry commit can outlive a failed inbox write. On retry it
+        // returns the original receipt. Reload here to preserve concurrent edits.
+        const latest = load();
+        const current = latest.find(row => row.id === id);
+        const record = result[mode];
+        if (mode === 'task') {
+          current.convertedTaskId = record.id;
+          if (current.progress === null) current.progress = checklistProgress(current.checklist) ?? 0;
+        } else {
+          current.linkedProjectId = record.id;
+          current.linkedProjectTitle = record.title;
+        }
+        if (result.receipt) current.conversionReceipts = { ...current.conversionReceipts, [mode]: result.receipt.id };
+        save(latest);
+        return json(res, result.replayed ? 200 : 201, { ...result, item: current, duplicate: !!result.replayed, local: false });
+      }
       const conversions = loadConversions();
       // Idempotent: converting twice returns the first record instead of duplicating it.
       if (mode === 'task' && item.convertedTaskId) return json(res, 200, { item, task: conversions.tasks.find(x => x.id === item.convertedTaskId) || { id: item.convertedTaskId }, duplicate: true });
       if (mode === 'project' && item.linkedProjectId && conversions.projects.some(x => x.id === item.linkedProjectId)) return json(res, 200, { item, project: conversions.projects.find(x => x.id === item.linkedProjectId), duplicate: true });
-      const title = (typeof input.title === 'string' && input.title.trim() ? input.title.trim() : item.title).slice(0, mode === 'task' ? 300 : 200);
-      const notes = [item.text, item.link, item.checklist.length ? item.checklist.map(x => (x.done ? '☑ ' : '☐ ') + x.text).join('\n') : ''].filter(Boolean).join('\n').slice(0, 2000);
       let record;
       if (mode === 'task') {
         const draft = { title, projectId: item.linkedProjectId || null, kind: 'task', category: item.category, categoryId: item.categoryId, priority: item.priority || 'normal', source: 'quick_capture', status: 'draft', notes, toopItemId: item.id };

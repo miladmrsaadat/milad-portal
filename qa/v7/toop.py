@@ -92,6 +92,54 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
         p.click('.new-folder button')
         p.wait_for_selector('.voice-check')
         assert p.locator('#folderVersion [name=text]').is_visible()
+        # Real inbox controls against the same registry. Discard a committed HTTP
+        # response, then simulate an independent interruption between registry
+        # commit and inbox persistence, with a host restart before recovery.
+        p.set_viewport_size(dict(width=1440,height=900))
+        p.goto(base+'/#/toop')
+        inbox=p.locator('.tb')
+        target='لینک آزمون رجیستری'
+        inbox.locator('#tbText').fill(target+'\nhttps://example.org/inbox')
+        inbox.get_by_role('button',name='بده به توپ').click()
+        item=inbox.locator('.tb-row')
+        item.get_by_role('button',name='جزئیات',exact=True).click()
+        conversion='**/api/v1/toop-box/item/*/convert'
+        dropped=[]
+        def lose_response(route):
+            response=route.fetch()
+            assert response.status==201
+            dropped.append(response.json())
+            route.abort('connectionreset')
+        p.route(conversion,lose_response,times=1)
+        item.get_by_role('button',name='تبدیل به پروژه',exact=True).click()
+        p.get_by_text('همین تبدیل را دوباره بزنید.',exact=False).last.wait_for()
+        assert len(dropped)==1
+        project_id=dropped[0]['project']['id']
+        item.get_by_role('button',name='تبدیل به پروژه',exact=True).click()
+        item.get_by_role('link',name='مشاهدهٔ پروژه').wait_for()
+        assert item.get_by_role('link',name='مشاهدهٔ پروژه').get_attribute('href').endswith(project_id)
+        item.get_by_role('button',name='کپی رسید پروژه').wait_for()
+
+        index_temp=Path(runtime)/'toop-box/items.json.tmp'
+        index_temp.mkdir()
+        with p.expect_response(lambda r:r.url.endswith('/convert') and r.status==500):
+            item.get_by_role('button',name='تبدیل به تسک',exact=True).click()
+        p.get_by_text('همین تبدیل را دوباره بزنید.',exact=False).last.wait_for()
+        req=urllib.request.Request(base+'/api/v1/tasks',headers={'Authorization':'Bearer qa-temporary-token'})
+        tasks=json.load(urllib.request.urlopen(req))['tasks']
+        committed=[t for t in tasks if t['projectId']==project_id]
+        assert len(committed)==1,committed
+        index_temp.rmdir()
+        proc.terminate()
+        proc.wait()
+        proc=start()
+        with p.expect_response(lambda r:r.url.endswith('/convert') and r.status==200) as recovered:
+            item.get_by_role('button',name='تبدیل به تسک',exact=True).dblclick()
+        receipt=recovered.value.json()
+        assert receipt['task']['id']==committed[0]['id'] and receipt['receipt']['id']
+        item.get_by_role('link',name='مشاهدهٔ تسک').wait_for()
+        assert item.get_by_role('link',name='مشاهدهٔ تسک').get_attribute('href').endswith(committed[0]['id'])
+        assert len([t for t in json.load(urllib.request.urlopen(req))['tasks'] if t['projectId']==project_id])==1
         assert not errors,errors
         print('PASS')
     finally:

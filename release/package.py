@@ -2,13 +2,14 @@
 import os,shutil,subprocess,sys,zipfile
 from pathlib import Path
 base,dest=map(lambda v:Path(v).resolve(),sys.argv[1:3])
-dest.mkdir(exist_ok=True)
+dest.mkdir(exist_ok=True, parents=True)
 kit=base/'kit'
+version='1.0.0-rc.4'
 def create_commands(root,commands):
     for name,command in commands.items():
         (root/('Start-'+name+'.cmd')).write_text('@echo off\nsetlocal\ncd /d "%~dp0"\n'+command+'\n',newline='\r\n')
 def write_zip(root,name):
-    with zipfile.ZipFile(dest/f'MILAD-{name}-RC.zip','w',compression=zipfile.ZIP_DEFLATED,compresslevel=2) as z:
+    with zipfile.ZipFile(dest/f'MILAD-{name}-RC4.zip','w',compression=zipfile.ZIP_DEFLATED,compresslevel=2) as z:
         for f in sorted(root.rglob('*')):
             if f.is_file():
                 assert not f.is_symlink() and f.name not in ('.env','v7-db.json','audit.jsonl') and f.suffix.lower() not in ['.p12','.key','.pem','.pdb','.jks']
@@ -21,7 +22,13 @@ for name in subprocess.check_output(['git','ls-files','-z','--','v6','server'],t
     if f.is_symlink():raise RuntimeError('unexpected source link')
     (kit/f.parent).mkdir(exist_ok=True,parents=True)
     shutil.copy2(f,kit/f)
+(kit/'release').mkdir(exist_ok=True)
+for name in ('acceptance.csv', 'legacy.csv'):
+    shutil.copy2(Path('release')/name, kit/'release'/name)
 shutil.copytree(base/'command/dist',kit/'v6/command')
+commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+(kit/'VERSION.txt').write_text(version + '\n' + commit + '\n', encoding='utf-8')
+
 for i in [Path('release/START-FA.md'),Path('release/DEVICE-FA.md'),Path('clients/LICENSE-SARA'),base/'net/LICENSE.txt',base/'net/ThirdPartyNotices.txt']:
     shutil.copy(i,kit)
 for f in (kit/'Windows').glob('*.pdb'):f.unlink()
@@ -42,4 +49,4 @@ with (base/'uninstall.nsh').open('w') as f:
         assert '$' not in name and '"' not in name
         print(('RMDir' if item.is_dir() else 'Delete')+' "$INSTDIR\\'+name+'"',file=f)
 write_zip(kit,'Portal')
-subprocess.run([str(base/'nsis/usr/bin/makensis'),'-DSOURCE='+str(kit),'-DCLEANUP='+str(base/'uninstall.nsh'),'-DTARGET='+str(dest/'MILAD-Setup-RC.exe'),'release/setup.nsi'],check=True,env={**os.environ,'NSISDIR':str(base/'nsis/usr/share/nsis')})
+subprocess.run([str(base/'nsis/usr/bin/makensis'),'-DSOURCE='+str(kit),'-DCLEANUP='+str(base/'uninstall.nsh'),'-DTARGET='+str(dest/'MILAD-Setup-RC4.exe'),'release/setup.nsi'],check=True,env={**os.environ,'NSISDIR':str(base/'nsis/usr/share/nsis')})
