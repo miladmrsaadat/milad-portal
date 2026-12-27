@@ -703,11 +703,27 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     });
   }
 
+  async function storePrivateAudio(p,file,versionId){
+    const name=encodeURIComponent(file.name);
+    const digest=await hash(await file.arrayBuffer());
+    await refresh();
+    const res=await request('/api/v1/music/audio/assets',{method:'POST',headers:{'content-type':'application/octet-stream',
+      'X-Audio-Storage-Consent-Sha256':digest,...(p.kind==='film'?{'X-Audio-Purpose':'film_voice'}:{}),'Idempotency-Key':'store-'+versionId,'X-Project-ID':p.id,'X-Audio-Version-ID':versionId,
+      'X-Expected-Revision':String(db.revision),'X-Audio-Local-Consent':'yes','X-Audio-Storage-Consent-At':new Date().toISOString(),
+      'X-Audio-Storage-Consent-Project-ID':p.id,'X-Audio-Storage-Consent-Version-ID':versionId,
+      'X-Audio-Storage-Consent-Filename':name,'X-Audio-Storage-Consent-Size-Bytes':String(file.size),
+      'X-Audio-Filename':name,'X-Audio-Mime-Type':file.type||'application/octet-stream'},body:file});
+    const {asset}=await res.json();
+    if(!asset)throw Error('ثبت صدا انجام نشد.');
+    return asset;
+  }
   function filmEditor(p,host){
     const log=items(p),version=log.findLast(v=>v.type==='timeline'),outputs=log.filter(v=>v.type==='render').reverse();
     let scenes=structuredClone(version?.timeline.scenes||[]);
     const music=db.audio.filter(a=>db.projects.some(x=>x.kind==='music'&&x.id===a.projectId&&x.selectedLocalAudioId===a.id));
     const selected=version?.timeline.soundtrack;
+    const voiceAssets=assets(p);
+    const voiceOptions=()=>options([['','انتخاب فایل'],...voiceAssets.map(asset=>[asset.id,asset.filename])]);
     const sources=log.filter(x=>x.type==='filmSource');
     const clipList=()=>options([['','رنگ یکدست'],...sources.filter(x=>x.role==='production').map(x=>[x.id,x.hash.slice(0,8)+' · '+x.start+' – '+x.end+' s'])]);
     const jobs=outputs.map(v=>`<article>${v.preview?'پیش‌نمایش':'رندر نهایی'} · ${time(v.at)} · ${v.status==='rendered'?fa(v.output.height)+'p':esc(statusNames[v.status]||v.status)} ${v.output?`<button type="button" class="btn btn--ghost" data-film="${v.id}">پخش / دریافت</button><button type="button" class="btn btn--ghost" data-poster="${v.id}">کاور</button><button type="button" class="btn btn--ghost" data-manifest="${v.id}">گزارش فنی</button>`:''}</article>`).join('');
@@ -724,15 +740,65 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       <div class="edit-strip" aria-label="خط زمان فیلم"></div>
       <label class="cue-file">ورود زیرنویس SRT یا VTT · زمان آزاد در محدودهٔ فیلم، بدون هم‌پوشانی
       <input type="file" accept=".srt,.vtt"><output role="status"></output></label><section class="free-cues"></section>
+      <details class="film-voices" ${version?.timeline.voices?.length?'open':''}>
+        <summary>دوبله و صدای گویندگان</summary>
+        <form class="voice-upload">
+          <label>فایل گوینده<input name="voiceFile" type="file" accept="audio/*" required></label>
+          <label><input name="storageRights" type="checkbox" required>مجوز ذخیرهٔ این صدا در پروژه را دارم.</label>
+          <button class="btn btn--solid">ثبت فایل گوینده</button><output role="status"></output>
+        </form>
+        <div class="voice-track-list"></div>${button('voice','افزودن خط صدا')}
+      </details>
       <form class="scene-form"><div></div>
       <section class="film-track"><label>موسیقی انتخاب‌شده در مسترینگ<select class="select" name="soundtrack"><option value="">بدون صدا</option>${options(music.map(a=>[a.id,db.projects.find(x=>x.id===a.projectId).title+' · '+a.filename]))}</select></label>
       <label>شروع صدا به ثانیه<input type="number" step=".1" min="0" name="offset" value="${selected?.offset??0}" class="input"></label>
       <label>بلندی صدا ٪<input type="number" min="1" max="100" step="1" name="volume" value="${Math.round(100*(selected?.volume??.8))}" class="input"></label>
-      <label><input name="useRights" type="checkbox">مجوز استفاده از این نسخهٔ موسیقی در این فیلم را دارم.</label></section>${button('scene','افزودن صحنه')}<button class="btn btn--solid">ثبت نسخهٔ تایم‌لاین</button></form>
+      <label><input name="useRights" type="checkbox" ${selected?.rights?'checked':''}>مجوز استفاده از این نسخهٔ موسیقی در این فیلم را دارم.</label></section>${button('scene','افزودن صحنه')}<button class="btn btn--solid">ثبت نسخهٔ تایم‌لاین</button></form>
       <div class="film-actions">${version?button('srt','SRT')+button('vtt','VTT')+button('json','دریافت طرح')+button('preview','پیش‌نمایش تا ۷ ثانیه')+'<button type="button" class="stellar" data-action="render">ساخت ویدئو · 1080 × 1920</button>'+button('cancelFilm','توقف رندر'):''}</div><output></output>
       <section>${jobs}</section><video controls playsinline hidden></video>`;
     const form=$('.scene-form',host),act=a=>$('[data-action='+a+']',host);
     const upload=$('.film-upload',host);
+    const voiceUpload=$('.voice-upload',host),voiceList=$('.voice-track-list',host);
+    function voiceRow(original={}){
+      if(voiceList.children.length>=12)throw Error('حداکثر ۱۲ خط صدا ممکن است.');
+      const row=document.createElement('fieldset');
+      row.innerHTML=`<label>گوینده<input class="input" name="speaker" maxlength="60" value="${esc(original.speaker||'')}"></label>
+        <label>فایل<select class="select" name="asset">${voiceOptions()}</select></label>
+        <label>شروع در فیلم<input type="number" step=".001" min="0" name="start" value="${original.start??0}" class="input"></label>
+        <label>پایان در فیلم<input type="number" step=".001" min=".02" name="end" value="${original.end??1}" class="input"></label>
+        <label>شروع از فایل<input type="number" step=".001" min="0" name="offset" value="${original.offset??0}" class="input"></label>
+        <label>بلندی ٪<input type="number" min="1" max="100" name="volume" value="${Math.round((original.volume??.8)*100)}" class="input"></label>
+        <label><input type="checkbox" name="rights" ${original.rights?'checked':''}>مجوز استفاده در این فیلم</label>${button('remove-voice','حذف خط')}`;
+      row.elements.asset.value=original.assetId||'';
+      row.oninput=e=>{
+        if(e.target===row.elements.asset)row.elements.rights.checked=false;
+        dirty();
+      };
+      $('[data-action=remove-voice]',row).onclick=()=>{row.remove();dirty()};
+      voiceList.append(row);
+    }
+    for(const voice of version?.timeline.voices||[])voiceRow(voice);
+    act('voice').onclick=guard(async()=>{voiceRow();dirty()});
+    const voiceKeys=new WeakMap();
+    voiceUpload.elements.voiceFile.onchange=()=>{voiceUpload.elements.storageRights.checked=false};
+    voiceUpload.onsubmit=guard(async e=>{
+      e.preventDefault();
+      const f=voiceUpload.elements,file=f.voiceFile.files[0],notice=$('output',voiceUpload);
+      if(!file?.size||!f.storageRights.checked)throw Error('فایل و مجوز ذخیره را بررسی کنید.');
+      const versionId=voiceKeys.get(file)||'voice_'+crypto.randomUUID();
+      voiceKeys.set(file,versionId);
+      f.voiceFile.disabled=f.storageRights.disabled=true;
+      try{
+        const asset=await storePrivateAudio(p,file,versionId);
+        if(!voiceAssets.some(row=>row.id===asset.id))voiceAssets.unshift(asset);
+        for(const select of all('select[name=asset]',voiceList)){
+          const id=select.value;select.innerHTML=voiceOptions();select.value=id;
+        }
+        notice.textContent='فایل مجاز ثبت شد. آن را در خط صدا انتخاب کنید.';
+        voiceUpload.reset();
+      }finally{f.voiceFile.disabled=f.storageRights.disabled=false}
+    });
+
     function showSources(){
       $('.rush-list',host).innerHTML=sources.map(x=>`<article>
         <b>${x.role==='production'?'تدوین':'مرجع'} · ${x.hash.slice(0,8)}</b>
@@ -768,6 +834,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
         throw err;
       }
     });
+    form.elements.soundtrack.onchange=()=>{form.elements.useRights.checked=false};
     if(selected){
       const select=form.elements.soundtrack;
       if(!music.some(a=>a.id===selected.assetId))select.add(new Option('نسخهٔ قبلی تغییر کرده، دوباره انتخاب کنید',selected.assetId));
@@ -867,7 +934,13 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
       const soundtrack=asset?{assetId:asset.id,projectId:asset.projectId,hash:asset.sourceSha256,offset:+f.offset.value,volume:+f.volume.value/100,rights:true}:null;
       if(asset&&soundtrack.offset+scenes.reduce((n,s)=>n+s.seconds,0)>asset.durationSec)throw Error('صدای انتخاب‌شده برای طول فیلم کافی نیست.');
       const cues=all('div',cueBox).map(row=>({start:row.children[0].valueAsNumber,end:row.children[1].valueAsNumber,caption:row.children[2].value}));
-      await commit(p,'timeline',{hash:version?.hash??null,scenes,soundtrack,cues:cues.length?cues:null});filmEditor(p,host);
+      const voices=all('fieldset',voiceList).map(row=>{
+        const f=row.elements,asset=voiceAssets.find(candidate=>candidate.id===f.asset.value);
+        if(!asset||!f.rights.checked||!f.speaker.value.trim())throw Error('برای هر خط صدا، گوینده، فایل و مجوز را وارد کنید.');
+        return {assetId:asset.id,hash:asset.sourceSha256,speaker:f.speaker.value,start:f.start.valueAsNumber,end:f.end.valueAsNumber,
+          offset:f.offset.valueAsNumber,volume:f.volume.valueAsNumber/100,rights:true};
+      });
+      await commit(p,'timeline',{hash:version?.hash??null,scenes,soundtrack,voices,cues:cues.length?cues:null});filmEditor(p,host);
     });
     if(!version)return;
     for(const k of ['srt','vtt','json'])act(k).onclick=()=>download('timeline.'+k,k==='json'?JSON.stringify(version.timeline,null,2):version[k],'text/plain;charset=utf-8');
@@ -1238,13 +1311,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
     act('saveAudio').onclick=guard(async()=>{
       const f=source;if(!f)throw Error('فایل یا ضبطی انتخاب نشده است.');
       if(!db.projects.some(x=>x.id===p.id))await commit(p,'create');
-      const v='take_'+crypto.randomUUID(),name=encodeURIComponent(f.name);
-      const res=await request('/api/v1/music/audio/assets',{method:'POST',headers:{'content-type':'application/octet-stream','X-Audio-Storage-Consent-Sha256':await hash(await f.arrayBuffer()),
-        'Idempotency-Key':'store-'+v,'X-Project-ID':p.id,'X-Audio-Version-ID':v,'X-Expected-Revision':String(db.revision),
-        'X-Audio-Local-Consent':'yes','X-Audio-Storage-Consent-At':new Date().toISOString(),'X-Audio-Storage-Consent-Project-ID':p.id,
-        'X-Audio-Storage-Consent-Version-ID':v,'X-Audio-Storage-Consent-Filename':name,'X-Audio-Storage-Consent-Size-Bytes':String(f.size),
-        'X-Audio-Filename':name,'X-Audio-Mime-Type':f.type||'application/octet-stream'},body:f});
-      const {asset}=await res.json();if(!asset)throw Error('ثبت صدا انجام نشد.');
+      const v='take_'+crypto.randomUUID(),asset=await storePrivateAudio(p,f,v);
       p.versions??=[];p.versions.push({id:v,title:f.name,audioAssetId:asset.id,createdAt:asset.createdAt});save();
       await refresh();repaint();
     });

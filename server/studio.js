@@ -291,6 +291,12 @@ function createStudio({runtime,loadDb,persistDb,withWriteLock,readJsonBody,requi
           if(input.action==='timeline'){
             let timeline;
             try{timeline=film.timeline(input.scenes,prev?.timeline,log,input.cues)}catch(e){fail(e.message)}
+            if(input.voices!=null){
+              try{
+                const voices=film.voiceTracks(input.voices,db,projectId,timeline.duration);
+                if(voices.length)timeline.voices=voices;
+              }catch(e){fail(e.message)}
+            }
             if(input.soundtrack){
               try{timeline.soundtrack=film.soundtrack(input.soundtrack,db,timeline.duration)}catch{fail('invalid_soundtrack')}
               const track=timeline.soundtrack;
@@ -302,6 +308,7 @@ function createStudio({runtime,loadDb,persistDb,withWriteLock,readJsonBody,requi
           if(!prev||input.confirmed!==true||typeof input.preview!=='boolean')fail('approval_required');
           if(log.some(e=>e.type==='render'&&(e.status==='rendering'||(e.status==='rendered'&&e.hash===prev.hash&&e.preview===input.preview))))fail('already_rendered',409);
           if(prev.timeline.soundtrack)try{film.soundtrack(prev.timeline.soundtrack,db,prev.timeline.duration)}catch{fail('stale_soundtrack',409)}
+          if(prev.timeline.voices)try{film.voiceTracks(prev.timeline.voices,db,projectId,prev.timeline.duration)}catch{fail('stale_voice_tracks',409)}
           const job=add('render',{entryId:prev.id,hash:prev.hash,preview:input.preview,status:'rendering'});
           jobs.push({...job,timeline:prev.timeline});break;
         }

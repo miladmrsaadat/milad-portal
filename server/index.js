@@ -289,10 +289,10 @@ async function readAudioUpload(req) {
   const fd = await fs.promises.open(tempPath, 'r'); const header = Buffer.alloc(Math.min(64, size)); try { await fd.read(header, 0, header.length, 0); } finally { await fd.close(); }
   return { tempPath, size, sha256: hash.digest('hex'), header };
 }
-function checkAudioBinding(db, projectId, audioVersionId) {
+function checkAudioBinding(db, projectId, audioVersionId, kind = 'music') {
   const project = db.projects.find(x => x.id === projectId);
   if (!project) throw error('project_not_found', 'Audio projectId must reference the canonical shared registry.', 422);
-  if (project.kind !== 'music') throw error('project_kind_mismatch', 'Audio analysis can only be attached to a canonical music project.', 422);
+  if (project.kind !== kind) throw error('project_kind_mismatch', 'The audio operation must match its project type.', 422);
   if (!audioVersionId) throw error('audio_version_required', 'A stable audioVersionId is required.', 422);
   return project;
 }
@@ -310,13 +310,14 @@ async function createAudioAsset(req, res, user) {
   const audioVersionId = safeId(req.headers['x-audio-version-id'], 'audioVersionId');
   const key = requireIdempotency(req);
   const filename = audioFilename(req);
+  const kind = req.headers['x-audio-purpose'] === 'film_voice' ? 'film' : 'music';
   let storageConsentFilename = String(req.headers['x-audio-storage-consent-filename'] || '');
   try { storageConsentFilename = decodeURIComponent(storageConsentFilename); } catch (_) { throw error('audio_storage_consent_required', 'Storage-consent filename is not valid URL encoding.', 403); }
   const storageConsentAt = String(req.headers['x-audio-storage-consent-at'] || '');
   const storageConsentAtMs = Date.parse(storageConsentAt);
   const consentSize = Number(req.headers['x-audio-storage-consent-size-bytes']);
   if (req.headers['x-audio-local-consent'] !== 'yes' || req.headers['x-audio-storage-consent-project-id'] !== projectId || req.headers['x-audio-storage-consent-version-id'] !== audioVersionId || storageConsentFilename !== filename || !Number.isSafeInteger(consentSize) || consentSize < 0 || !Number.isFinite(storageConsentAtMs) || Math.abs(Date.now() - storageConsentAtMs) > 5 * 60 * 1000) throw error('audio_storage_consent_required', 'Recent storage consent must match this exact project, version, filename, and declared file size.', 403);
-  const initial = loadDb().db; checkAudioBinding(initial, projectId, audioVersionId);
+  const initial = loadDb().db; checkAudioBinding(initial, projectId, audioVersionId, kind);
   const upload = await readAudioUpload(req);
   try {
     const confirmedHash=req.headers['x-audio-storage-consent-sha256'];
@@ -330,7 +331,7 @@ async function createAudioAsset(req, res, user) {
     const result = await withWriteLock(async () => {
       const x = loadDb(); const replay = idempotent(x.db, key, payload); if (replay) return { response: replay, status: 200, replayed: true };
       expectedRevision({ expectedRevision: Number(req.headers['x-expected-revision']) }, x.db);
-      checkAudioBinding(x.db, projectId, audioVersionId);
+      checkAudioBinding(x.db, projectId, audioVersionId, kind);
       const previous = x.db.audioAssets.find(a => a.id === assetId);
       const asset = previous || { id: assetId, projectId, audioVersionId, sourceSha256: upload.sha256, sizeBytes: upload.size, filename: claim.filename, mimeType: claim.mimeType, container: claim.container, durationSec: probe.durationSec, sampleRate: probe.sampleRate, channels: probe.channels, segments: probe.segments, immutable: true, consent, createdAt: now() };
       if (!previous) {
@@ -745,6 +746,7 @@ openapi.paths['/api/v1/music/audio/assets'] = { post: { description: 'Store an a
   { in: 'header', name: 'X-Project-ID', required: true, schema: { type: 'string' } }, { in: 'header', name: 'X-Audio-Version-ID', required: true, schema: { type: 'string' } },
   { in: 'header', name: 'X-Expected-Revision', required: true, schema: { type: 'integer', minimum: 0 } }, { in: 'header', name: 'X-Audio-Local-Consent', required: true, schema: { type: 'string', enum: ['yes'] } },
   { in: 'header', name: 'X-Audio-Storage-Consent-At', required: true, schema: { type: 'string', format: 'date-time' } }, { in: 'header', name: 'X-Audio-Storage-Consent-Project-ID', required: true, schema: { type: 'string' } }, { in: 'header', name: 'X-Audio-Storage-Consent-Version-ID', required: true, schema: { type: 'string' } }, { in: 'header', name: 'X-Audio-Storage-Consent-Filename', required: true, schema: { type: 'string', maxLength: 255 } }, { in: 'header', name: 'X-Audio-Storage-Consent-Size-Bytes', required: true, schema: { type: 'integer', minimum: 0 } },
+  { in: 'header', name: 'X-Audio-Purpose', required: false, schema: { type: 'string', enum: ['film_voice'] }, description: 'Store a voice track bound to a film project. The default accepts music projects.' },
   { in: 'header', name: 'X-Audio-Filename', required: true, schema: { type: 'string', maxLength: 255 } }, { in: 'header', name: 'X-Audio-Mime-Type', required: false, schema: { type: 'string' } },
 ], requestBody: { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } }, responses: { '201': { description: 'Private immutable asset, measurement metadata and audit receipt' }, '413': { description: '100 MiB upload limit exceeded' }, ...errorResponses } } };
 openapi.paths['/api/v1/music/audio/assets/{assetId}/content'] = { get: { parameters: [{ in: 'path', name: 'assetId', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Private audio content; requires audio:analyze scope' }, '401': errorResponses['401'], '403': errorResponses['403'], '404': { description: 'Asset or content missing' } } } };

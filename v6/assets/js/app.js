@@ -354,8 +354,8 @@
   for(let i=0;i<Math.abs(offset);i++){
     anchor.setUTCDate(anchor.getUTCDate()+(offset>0?32:-1));monthStart();
   }const wanted=pParts(anchor),same=d=>{const x=pParts(d);return x.year===wanted.year&&x.month===wanted.month;},first=new Date(anchor);while(true){const prev=new Date(first);prev.setUTCDate(prev.getUTCDate()-1);if(!same(prev))break;first.setTime(prev.getTime());}return{first,year:wanted.year,month:wanted.month};}
-  function calendarEditorHTML() { if (!dashboardCal.selected) return '<p class="dash-cal__hint">یک روز را انتخاب کن تا فرم ثبت task، note یا event باز شود.</p>'; const projects = visibleProjects().filter(p => !p.sample); return `<form class="dash-entry" id="calendarEntry"><b>ثبت برای ${esc(dashboardCal.selected)}</b><div class="dash-entry__row"><select class="select" name="entryType"><option value="task">Task</option><option value="note">Note</option><option value="event">Event</option></select><input class="input" name="title" required maxlength="300" placeholder="عنوان…"></div><div class="dash-entry__row"><select class="select" name="projectId"><option value="">بدون پروژه</option>${projects.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('')}</select><input class="input" name="category" maxlength="80" value="general" placeholder="دسته‌بندی…"></div><button class="btn btn--solid" type="submit">ثبت در task registry</button></form>`; }
-  function dashboardCalendarHTML() { const m = persianMonth(dashboardCal.offset); const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'long',timeZone:configuredTimeZone()}).format(m.first); const start = new Date(m.first); start.setUTCDate(start.getUTCDate()-((start.getUTCDay()+1)%7)); const days = []; for (let i=0; i<42; i++) { const d = new Date(start); d.setUTCDate(start.getUTCDate()+i); const key = localDateKey(d), part = pParts(d), inMonth = part.year === m.year && part.month === m.month, items = (S.tasks || []).filter(t => t.calendarDate === key || t.dueDate === key); days.push(`<button type="button" class="dash-cal__day ${inMonth?'':'is-muted'} ${dashboardCal.selected===key?'is-selected':''}" data-cal-date="${key}"><b>${fa(part.day)}</b>${items.length ? `<i title="${fa(items.length)} مورد">${fa(items.length)}</i>` : ''}</button>`); } return `<div class="dash-cal__head"><button type="button" class="btn btn--small btn--ghost" data-cal-nav="-1">ماه قبل</button><strong>${esc(monthName)} ${fa(m.year)}</strong><button type="button" class="btn btn--small btn--ghost" data-cal-nav="1">ماه بعد</button></div><div class="dash-cal__week">${['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(x => `<span>${x}</span>`).join('')}</div><div class="dash-cal__grid">${days.join('')}</div><div id="calendarEditor">${calendarEditorHTML()}</div>`; }
+  function calendarEditorHTML() { if (!dashboardCal.selected) return '<p class="dash-cal__hint">یک روز را انتخاب کن تا فرم ثبت task، note یا event باز شود.</p>'; const projects = visibleProjects().filter(p => !p.sample); return `<form class="dash-entry" id="calendarEntry"><b>ثبت برای ${esc(new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'long',timeZone:configuredTimeZone()}).format(dateForDisplay(dashboardCal.selected)))}</b><div class="dash-entry__row"><select class="select" name="entryType"><option value="task">Task</option><option value="note">Note</option><option value="event">Event</option></select><input class="input" name="title" required maxlength="300" placeholder="عنوان…"></div><div class="dash-entry__row"><select class="select" name="projectId"><option value="">بدون پروژه</option>${projects.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('')}</select><input class="input" name="category" maxlength="80" value="general" placeholder="دسته‌بندی…"></div><button class="btn btn--solid" type="submit">ثبت در task registry</button></form>`; }
+  function dashboardCalendarHTML() { const m = persianMonth(dashboardCal.offset); const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'long',year:'numeric',timeZone:configuredTimeZone()}).format(m.first); const start = new Date(m.first); start.setUTCDate(start.getUTCDate()-((start.getUTCDay()+1)%7)); const days = []; for (let i=0; i<42; i++) { const d = new Date(start); d.setUTCDate(start.getUTCDate()+i); const key = localDateKey(d), part = pParts(d), inMonth = part.year === m.year && part.month === m.month, items = (S.tasks || []).filter(t => t.calendarDate === key || t.dueDate === key); days.push(`<button type="button" class="dash-cal__day ${inMonth?'':'is-muted'} ${dashboardCal.selected===key?'is-selected':''}" data-cal-date="${key}"><b>${fa(part.day)}</b>${items.length ? `<i title="${fa(items.length)} مورد">${fa(items.length)}</i>` : ''}</button>`); } return `<div class="dash-cal__head"><button type="button" class="btn btn--small btn--ghost" data-cal-nav="-1">ماه قبل</button><strong>${esc(monthName)}</strong><button type="button" class="btn btn--small btn--ghost" data-cal-nav="1">ماه بعد</button></div><div class="dash-cal__week">${['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(x => `<span>${x}</span>`).join('')}</div><div class="dash-cal__grid">${days.join('')}</div><div id="calendarEditor">${calendarEditorHTML()}</div>`; }
   function dashboardToolsHTML() { return `<section class="dashboard-tools" aria-label="ابزارهای روزانه"><article class="dash-clock"><span class="dash-kicker">MILAD COMMAND DASHBOARD</span><strong id="dashClock">--:--:--</strong><small id="dashDate">در حال بارگذاری تاریخ…</small><a class="btn btn--small btn--solid" href="#/sara">Sara Live</a></article><article class="dash-calendar"><div id="dashCalendar">${dashboardCalendarHTML()}</div></article></section>`; }
   function bindDashboardTools() { const tick = () => { const now = new Date(), c = $('#dashClock'), d = $('#dashDate'); if (c) c.textContent = new Intl.DateTimeFormat('fa-IR',{timeZone:configuredTimeZone(),hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(now); if (d) d.textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:configuredTimeZone(),dateStyle:'full'}).format(now); }; tick(); clearInterval(window.__dashClock); window.__dashClock = setInterval(tick, 1000); const box = $('#dashCalendar'); if (!box) return; box.addEventListener('click', e => { const nav = e.target.closest('[data-cal-nav]'); if (nav) { dashboardCal.offset += Number(nav.dataset.calNav); box.innerHTML = dashboardCalendarHTML(); return; } const day = e.target.closest('[data-cal-date]'); if (day) { dashboardCal.selected = day.dataset.calDate; box.innerHTML = dashboardCalendarHTML(); } }); box.addEventListener('submit', e => { if (e.target.id !== 'calendarEntry') return; e.preventDefault(); const f = new FormData(e.target), title = String(f.get('title')).trim(); if (!title) return; const at = new Date().toISOString(), t = { id:D.uid('tsk'), title, kind:f.get('entryType')||'task', entryType:f.get('entryType'), calendarDate:dashboardCal.selected, dueDate:dashboardCal.selected, projectId:f.get('projectId')||null, category:String(f.get('category')||'general').trim(), assigneeId:null, specialtyId:null, priority:'normal', status:'draft', createdAt:at, updatedAt:at, completedAt:null, referredAt:null, sample:false, source:'calendar dashboard', syncState:'pending', syncOperationId:crypto.randomUUID(), history:[{at,ev:'created',to:'draft'}] }; S.tasks.unshift(t); S.calendar[dashboardCal.selected] = S.calendar[dashboardCal.selected] || []; S.calendar[dashboardCal.selected].push(t.id); persistTaskOutbox(t); save(); createSharedTask({title, projectId:t.projectId, category:t.category, priority:'normal', assigneeId:null, source:'calendar', dueDate:dashboardCal.selected,kind:t.kind}, t).then(remote => toast(remote ? 'مورد در task registry سرور ثبت شد؛ بدون مسئول.' : t.syncState==='needs-project-reconciliation' ? 'مورد حفظ شد؛ شناسهٔ پروژه نیازمند تطبیق صریح است.' : 'مورد در outbox محلی ماند و با اتصال بعدی دوباره تلاش می‌شود.', remote ? 'ok' : 'warn')); box.innerHTML = dashboardCalendarHTML(); refreshQuick(); refreshCharts(); refreshLower(); }); }
 
@@ -1536,7 +1536,7 @@
     const nowD=dateOnlyAtNoon(dateKeyInZone(new Date()));
     const jp=jparts(nowD);let d=new Date(nowD);
     while(jparts(d).d!==1)d.setUTCDate(d.getUTCDate()-1);
-    const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'long',timeZone:configuredTimeZone()}).format(d);
+    const monthName = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'long',year:'numeric',timeZone:configuredTimeZone()}).format(d);
     const cells = [];
     const startDow = (d.getUTCDay() + 1) % 7; // Sat=0
     for (let i = 0; i < startDow; i++) cells.push('<span></span>');
@@ -2277,6 +2277,7 @@ function renderRegistry(selectedAgent = '') {
       search.oninput=select.onchange=show;show();
     }catch{notice.textContent='گزارش‌ها در دسترس نیستند. اتصال یا نشست مالک را بررسی کنید.'}
   }
+  const saraDrafts = new Map();
   function saraWorkspace(root){
     if(window.__PORTAL_PUBLIC_DEMO__||!root)return;
     const host=document.createElement('section');
@@ -2296,6 +2297,7 @@ function renderRegistry(selectedAgent = '') {
       </section><section>
         <section data-pending hidden><p></p><button data-retry-delivery>ارسال مجدد همان درخواست</button>
         <button data-discard-delivery>حذف از صف این مرورگر</button></section>
+        <details class="sara-project-tasks" open><summary>تسک‌های پروژه</summary><div data-project-tasks></div></details>
         <div data-stream></div>
         <form data-compose><textarea required maxlength="300" aria-label="درخواست" placeholder="پیام یا عنوان تسک"></textarea>
         <button value="message">ثبت پیام</button><button value="task">ثبت تسک</button><button value="report" formnovalidate>ساخت گزارش</button></form>
@@ -2317,6 +2319,32 @@ function renderRegistry(selectedAgent = '') {
     const mine=rows=>rows.filter(r=>r.projectId===project.value);
     const current=rows=>mine(rows).filter(r=>r.threadId===thread.value);
     let pending;
+    const editor=q('[data-compose] textarea');
+    let draftKey;
+    function bindDraft(){
+      draftKey=project.value+'\n'+thread.value;
+      editor.value=saraDrafts.get(draftKey)||'';
+    }
+    editor.oninput=()=>{
+      if(!project.value||!draftKey)return;
+      if(editor.value)saraDrafts.set(draftKey,editor.value);
+      else saraDrafts.delete(draftKey);
+    };
+    q('[data-project-tasks]').onclick=e=>{
+      const id=e.target.closest('[data-sara-task-edit]')?.dataset.saraTaskEdit;
+      const task=id&&mine(data.tasks).find(row=>row.id===id);
+      if(!task)return;
+      if(!thread.value){notice.textContent='برای ثبت ویرایش، ابتدا گفتگوی پروژه را انتخاب کنید.';return}
+      openModal(modalHead('ویرایش عنوان تسک')+`<form id="saraTaskEdit"><label for="saraTaskTitle">عنوان</label>
+        <input class="input" id="saraTaskTitle" value="${esc(task.title)}" maxlength="300" required>
+        <button class="btn btn--solid">ثبت تغییر</button></form>`);
+      $('#saraTaskEdit').onsubmit=event=>{
+        event.preventDefault();
+        const text=$('#saraTaskTitle').value.trim();
+        if(!text)return;
+        closeModal();send('edit',{taskId:task.id,revision:task.revision,text});
+      };
+    };
     async function readPending(){
       try{
         const saved=await pendingDelivery('get');
@@ -2334,7 +2362,7 @@ function renderRegistry(selectedAgent = '') {
     q('[data-retry-delivery]').onclick=()=>{
       if(!pending||busy)return;
       const request=JSON.parse(pending.body);
-      if(request.projectId!==project.value||!['message','task','thread','report'].includes(request.action))return;
+      if(request.projectId!==project.value||!['message','task','thread','report','edit'].includes(request.action))return;
       if(request.action!=='thread'&&!mine(data.threads).some(t=>t.id===request.threadId))return;
       send(request.action,{},pending);
     };
@@ -2344,6 +2372,10 @@ function renderRegistry(selectedAgent = '') {
     };
     function renderMessages(){
       q('[data-stream]').innerHTML=current(data.messages).map(m=>`<article><small>${esc(m.route)} · ${esc(new Date(m.at).toLocaleString('fa-IR'))}</small><p dir="auto">${esc(m.text)}</p>${(m.attachments||[]).map(a=>`<a data-capture-download href="/api/v1/studio/file/${esc(a.sha256)}" download="${esc(a.name)}">${esc(a.name)} ↓</a> `).join('')}${m.taskId?`<a href="#/tasks?focus=${encodeURIComponent(m.taskId)}">مشاهده تسک</a>`:''}</article>`).join('')||'گفتگو را بسازید یا انتخاب کنید.';
+      q('[data-project-tasks]').innerHTML=mine(data.tasks).slice().reverse().map(task=>`<article>
+        <a href="#/tasks?focus=${encodeURIComponent(task.id)}">${esc(task.title)}</a>
+        <small>${esc(TASK_STATUS[task.status]?.name||task.status)}</small>
+        <button type="button" class="btn btn--ghost btn--small" data-sara-task-edit="${esc(task.id)}">ویرایش عنوان</button></article>`).join('')||'<small>تسکی در این پروژه ثبت نشده است.</small>';
       clearTimeout(poll);
       const jobs=current(data.jobs);
       const tracking=jobs.find(j=>j.id===reportId);
@@ -2370,7 +2402,7 @@ function renderRegistry(selectedAgent = '') {
         <details><summary>تاریخچه</summary>${m.history.map(h=>'<p>'+esc(h.text)+'</p>').join('')}</details></article>`).join('');
     }
     function renderProject(tid){
-      select(thread,mine(data.threads),tid);renderMessages();memory();readPending();
+      select(thread,mine(data.threads),tid);bindDraft();renderMessages();memory();readPending();
       q('[data-devices]').innerHTML=mine(data.devices).filter(d=>!d.revoked&&d.expires>Date.now()).map(d=>`<p>${esc(d.client)} · ${esc(d.id.slice(-6))}<button data-revoke="${d.id}">ابطال</button></p>`).join('');
     }
     async function refresh(tid=thread.value,keep=false){
@@ -2378,11 +2410,11 @@ function renderRegistry(selectedAgent = '') {
       try{
         const state=await v7Api('/api/v1/sara',{cache:'no-store'});
         if(!host.isConnected||serial!==n)return;
-        if(!data&&target.has('project')&&target.has('task')){
-          const match=state.messages.find(m=>m.projectId===target.get('project')&&m.taskId===target.get('task'));
-          if(match){
-            select(project,state.projects,match.projectId);tid=match.threadId;
-          }else notice.textContent='تسک در پروژهٔ مورد نظر موجود نیست.';
+        if(!data&&target.has('project')&&state.projects.some(p=>p.id===target.get('project'))){
+          const projectId=target.get('project');
+          select(project,state.projects,projectId);
+          const match=state.messages.find(m=>m.projectId===projectId&&m.taskId===target.get('task'));
+          if(match)tid=match.threadId;
         }
         refreshFailures=0;
         data=state;select(project,data.projects,project.value);renderProject(tid);
@@ -2402,9 +2434,9 @@ function renderRegistry(selectedAgent = '') {
     }
     async function send(action,fields={},retry=null){
       if(!data||busy||!project.value)return;
-      if(!retry&&['task','message','report'].includes(action)&&!thread.value){notice.textContent='ابتدا گفتگو را انتخاب کنید.';return}
+      if(!retry&&['task','message','report','edit'].includes(action)&&!thread.value){notice.textContent='ابتدا گفتگو را انتخاب کنید.';return}
       const body=retry?.body||JSON.stringify({action,projectId:project.value,threadId:thread.value,route:q('#sharedRoute').value,...fields});
-      const durable=['thread','task','message','report'].includes(action);
+      const durable=['thread','task','message','report','edit'].includes(action);
       if(retry)last=retry;
       if(body!==last?.body)last={body,key:crypto.randomUUID()};
       busy=true;project.disabled=thread.disabled=true;
@@ -2432,11 +2464,14 @@ function renderRegistry(selectedAgent = '') {
         refreshFailures=0;
         reportId=action==='report'?r.operationId:r.cancelled;
         notice.textContent=r.added!=null?`ذخیره ${fa(r.added)} · تکراری ${fa(r.duplicates)}`:r.receipt?.status==='queued'?'گزارش در صف قرار گرفت.':'ثبت قطعی در سرویس مادر';
-        if(['task','message'].includes(action)&&q('[data-compose] textarea').value===JSON.parse(body).text)q('[data-compose]').reset();
+        if(['task','message'].includes(action)&&editor.value===JSON.parse(body).text){
+          saraDrafts.delete(draftKey);
+          q('[data-compose]').reset();
+        }
         if(action==='thread')q('[data-create]').reset();
         if(action==='import'){clearSelection();q('[data-import]').value='';q('[data-portable]').value=''}
         await refresh(r.threadId||(retry&&JSON.parse(body).threadId)||thread.value,true);
-        if(action==='task')syncServerTasks();
+        if(action==='task'||action==='edit')syncServerTasks();
       }catch(e){
         if(durable){
           if([400,409,413,422].includes(e.status))await pendingDelivery('clear',last);
@@ -2468,8 +2503,8 @@ function renderRegistry(selectedAgent = '') {
     };
     q('[data-refresh]').onclick=()=>refresh();
     q('[data-pair]').onclick=()=>send('pair',{client:q('#sharedDevice').value});
-    project.onchange=()=>{serial++;reportId=null;notice.textContent='';q('code').textContent='';clearSelection();q('[data-import]').value='';q('[data-portable]').value='';q('[data-compose]').reset();renderProject()};
-    thread.onchange=()=>{serial++;reportId=null;notice.textContent='';q('[data-compose]').reset();renderMessages()};
+    project.onchange=()=>{serial++;reportId=null;notice.textContent='';q('code').textContent='';clearSelection();q('[data-import]').value='';q('[data-portable]').value='';renderProject()};
+    thread.onchange=()=>{serial++;reportId=null;notice.textContent='';bindDraft();renderMessages()};
     q('[data-create]').onsubmit=e=>{e.preventDefault();send('thread',{text:e.target.elements[0].value})};
     q('[data-compose]').onsubmit=e=>{e.preventDefault();const action=e.submitter?.value||'message';send(action,action==='report'?{}:{text:e.target.elements[0].value})};
     q('[type=search]').oninput=memory;

@@ -1539,3 +1539,18 @@ body:is(.route-home, .route-dashboard, .route-acceptance) > .sitefoot { display:
 
 .dashboard-page .dash-summary:not(.newest) > article:last-child { grid-column: auto; }
 .folder-front small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.film-voices { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.voice-upload, .voice-track-list fieldset {
+  display: grid;
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+  margin-block: 9px;
+}
+.voice-track-list label, .voice-upload label { display: grid; gap: 4px; min-width: 0; }
+.voice-track-list :is(input, select), .voice-upload input { max-width: 100%; }
+
+.sara-project-tasks > div { max-height: 250px; overflow: auto; overscroll-behavior: contain; }
+.sara-project-tasks article { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding-block: 5px; }
+.sara-project-tasks article > a { flex: 1 1 130px; overflow-wrap: anywhere; }

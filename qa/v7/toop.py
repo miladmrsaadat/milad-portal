@@ -140,6 +140,24 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
         item.get_by_role('link',name='مشاهدهٔ تسک').wait_for()
         assert item.get_by_role('link',name='مشاهدهٔ تسک').get_attribute('href').endswith(committed[0]['id'])
         assert len([t for t in json.load(urllib.request.urlopen(req))['tasks'] if t['projectId']==project_id])==1
+        task_id=committed[0]['id']
+        p.goto(base+'/#/command?project='+project_id)
+        shared=p.locator('[data-project-tasks]')
+        shared.get_by_role('link',name=target).wait_for()
+        assert p.input_value('#sharedProject')==project_id
+        p.goto(base+'/#/sara?project='+project_id+'&task='+task_id)
+        shared.get_by_role('link',name=target).wait_for()
+        p.fill('[data-create] input','گفتگوی تبدیل توپ')
+        p.click('[data-create] button')
+        p.wait_for_selector('#sharedThread option',state='attached')
+        shared.get_by_role('button',name='ویرایش عنوان',exact=True).click()
+        p.fill('#saraTaskTitle','عنوان بازیابی‌شدهٔ توپ')
+        p.click('#saraTaskEdit button')
+        shared.get_by_role('link',name='عنوان بازیابی‌شدهٔ توپ').wait_for()
+        p.click('[data-compose] button[value=report]')
+        with p.expect_download() as downloaded:
+            p.locator('[data-file]').first.click()
+        assert 'عنوان بازیابی‌شدهٔ توپ' in downloaded.value.path().read_text()
         assert not errors,errors
         print('PASS')
     finally:

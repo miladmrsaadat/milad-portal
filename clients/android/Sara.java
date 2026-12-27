@@ -82,7 +82,8 @@ public class Sara extends Activity {
     button("توقف میان‌بر",()->stopService(new Intent(this,Orb.class)));
     button("قطع نشست روی گوشی",()->{
       if(prefs.contains("pending")){status.setText("ابتدا صف را بررسی کنید");return;}
-      prefs.edit().clear().commit();stopService(new Intent(this,Orb.class));recreate();
+      prefs.edit().remove("host").remove("token").remove("expires").remove("project").commit();
+      stopService(new Intent(this,Orb.class));recreate();
     });
     showSharedDraft();
     acceptShare(getIntent());

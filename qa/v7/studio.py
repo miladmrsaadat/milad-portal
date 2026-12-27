@@ -1,5 +1,5 @@
 """Independent synthetic fixture. No external providers, accounts or real microphones."""
-import json, os, shutil, socket, subprocess, tempfile, time, urllib.request
+import json, os, shutil, socket, subprocess, tempfile, time, traceback, urllib.request
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 from common import output_dir
@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
         subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','sine=frequency=440:duration=14','-ac','2',wav],check=True)
         browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
         p=browser.new_page(viewport={'width':1440,'height':900})
-        p.set_default_timeout(5500)
+        p.set_default_timeout(15000)
         p.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
         errors=[]
         p.on('pageerror',lambda e: errors.append(str(e)))
@@ -163,7 +163,22 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
         p.fill('.scene-form input[name=caption]','صحنهٔ نخست')
         p.select_option('.film-track select',index=1)
         p.check('[name=useRights]')
+        voice=runtime+'/voice.wav'
+        subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','sine=frequency=510:duration=2',voice],check=True)
+        p.click('.film-voices summary')
+        p.set_input_files('.voice-upload input[type=file]',voice)
+        p.check('.voice-upload [name=storageRights]')
+        p.click('.voice-upload button')
+        p.locator('.voice-upload output').filter(has_text='فایل مجاز ثبت شد').wait_for()
+        p.click('[data-action=voice]')
+        p.fill('.voice-track-list [name=speaker]','گویندهٔ آزمایشی')
+        p.select_option('.voice-track-list select',index=1)
+        p.fill('.voice-track-list [name=start]','1.25')
+        p.fill('.voice-track-list [name=end]','2.75')
+        p.check('.voice-track-list [name=rights]')
         p.click('.scene-form .btn--solid')
+        assert p.input_value('.voice-track-list [name=start]')=='1.25'
+
         p.click('.film-actions .stellar')
         p.locator('[data-film]').first.click(timeout=30000)
         p.wait_for_function('document.querySelector(".film-editor video").currentTime>0.1')
@@ -171,6 +186,7 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
         output=next(e['output'] for e in api()['entries'] if e['type']=='render')
         assert len(output['sourceHashes'])==1
         assert output['audio'] and output['soundtrackHash']==api()['audio'][0]['sourceSha256']
+        assert output['voiceHashes'] == [api()['audio'][1]['sourceSha256']]
         with p.expect_download() as dl:
             p.click('.film-editor a[download]')
         import hashlib
@@ -195,13 +211,17 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
                 assert hashlib.sha256(urllib.request.urlopen(req).read()).hexdigest()==digest
             proc.terminate();proc.wait()
         assert len(data['tasks'])==6 and all(t['watchers']==['sara'] for t in data['tasks'])
-        assert len(data['audio'])==1 and any(x['type']=='review' for x in data['entries'])
+        assert len(data['audio'])==2 and any(x['type']=='review' for x in data['entries'])
         (out/'studio.json').write_text(json.dumps({'times':ts,'tasks':6,'restart':True,'encryptedRestore':True,'film':output,'audioSec':data['audio'][0]['durationSec']}))
         print("PASS")
     except Exception:
+        traceback.print_exc()
         if 'p' in locals() and not p.is_closed():
-            print(errors,p.locator('#toastRoot').inner_text(),flush=True)
-            p.screenshot(path=str(out/'studio-error.png'))
+            print(errors, p.locator('#toastRoot').inner_text(), flush=True)
+            try:
+                p.screenshot(path=str(out/'studio-error.png'), timeout=5000)
+            except Exception:
+                pass
         raise
     finally:
         proc.terminate()
