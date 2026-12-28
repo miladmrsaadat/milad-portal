@@ -141,6 +141,9 @@ function servePublicDemoIndex(res, target) {
       .replace('<head>', '<head>\n<script>window.__PORTAL_PUBLIC_DEMO__=true;</script>')
       .replace('<script src="assets/js/data.js"></script>', '<script src="assets/js/public-demo-data.js"></script>')
       .replace('<script src="assets/js/production-outputs.js"></script>', '')
+      .replace('<script src="assets/js/accounting.js"></script>', '')
+      .replace('<link rel="stylesheet" href="assets/css/accounting.css">', '')
+      .replace(/<a href="#\/accounting" data-v7-nav="accounting">.*?<\/a>/, '')
       .replaceAll('assets/brand/logo-256.png', 'assets/public-demo/portal-mark.svg')
       .replaceAll('assets/brand/logo.png', 'assets/public-demo/portal-mark.svg')
       .replace('<body class="route-home">', '<body class="route-home"><div class="public-demo-banner" role="status">دموی عمومی Portal V7 · همهٔ رکوردها ساختگی‌اند · تغییرات فقط در حافظهٔ موقت این صفحه می‌مانند · آپلود و تماس بیرونی غیرفعال است.</div>')
@@ -606,6 +609,7 @@ const toopBox = require('./toop-box').createToopBox({ runtime: RUNTIME, readJson
 const outputs = require('./production-outputs').createOutputs({
   runtime: RUNTIME, loadDb, persistDb, withWriteLock, json, error, now, id, safeId, receipt
 });
+const accounting = require('./accounting').createAccounting({runtime:RUNTIME,readJsonBody,json,error,withWriteLock});
 const acceptance = require('./acceptance').createAcceptance({ loadDb, persistDb, withWriteLock, readJsonBody, json, error });
 const stickers = require('./stickers').createStickerBoard({
   loadDb, persistDb, withWriteLock, readJsonBody, json, error, now,
@@ -645,6 +649,10 @@ async function api(req, res) {
   if (!PUBLIC_DEMO_MODE && p === '/api/v1/stickers') {
     if (user.role !== 'owner' && !user.synthetic) throw error('forbidden', 'Owner access is required.', 403);
     return stickers(req, res, user.id);
+  }
+  if (p === '/api/v1/accounting') {
+    if (PUBLIC_DEMO_MODE || (user.role !== 'owner' && !user.synthetic)) throw error('forbidden', 'Owner access is required.', 403);
+    return accounting(req,res,url);
   }
   if (!PUBLIC_DEMO_MODE && p === '/api/v1/acceptance') {
     if (user.role !== 'owner' && !user.synthetic) throw error('forbidden', 'Owner access is required.', 403);

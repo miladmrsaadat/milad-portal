@@ -610,29 +610,8 @@
     return m.length ? S.finance : null;
   }
   function chartFinanceBody() {
-    if (!ui.financeUnlocked) {
-      return `<div class="lockbox">${ICON.lock}<p><b style="color:var(--gold-2)">فقط مالک</b><br>دادهٔ مالی با قفل محلی محافظت می‌شود.<br>برای مشاهده، ورود مالک را تأیید کن.</p><button class="btn btn--small btn--solid" type="button" data-finance="unlock">ورود مالک</button></div>`;
-    }
-    const f = financeData();
-    if (!f) {
-      return `<div class="chart__empty"><p><b>دادهٔ تأییدشده وارد نشده</b>فایل مالی را بارگذاری کن یا دادهٔ نمایشی را ببین.</p><button class="btn btn--small" type="button" data-finance="sample">نمایش نمونه</button></div>`;
-    }
-    const pts = f.months.map((m, i) => m.revenue == null ? null : { x: 10 + i * (300 / 11), rev: m.revenue, profit: m.profit, m }).filter(Boolean);
-    const maxV = Math.max(...pts.map((p) => p.rev), 1);
-    const y = (v) => 128 - (v / maxV) * 96;
-    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${y(p.rev).toFixed(1)}`).join(' ');
-    const pline = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${y(p.profit).toFixed(1)}`).join(' ');
-    const area = `${line} L${pts[pts.length - 1].x},128 L${pts[0].x},128 Z`;
-    const dots = pts.map((p) => `<g class="bar" tabindex="0" data-tip="${esc(p.m.month)} — درآمد: ${fa(p.rev)} · سود: ${fa(p.profit)} ${esc(f.unit || '')}"><circle cx="${p.x}" cy="${y(p.rev)}" r="2.6" fill="#e8b867"/><circle cx="${p.x}" cy="${y(p.profit)}" r="2.2" fill="#22d3ee"/><title>${esc(p.m.month)} — درآمد ${fa(p.rev)} / سود ${fa(p.profit)}</title></g>`).join('');
-    return `<svg viewBox="0 0 320 150" role="img" aria-label="درآمد و سود ۱۲ ماه">
-      <defs><linearGradient id="finArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8b867" stop-opacity=".5"/><stop offset="1" stop-color="#e8b867" stop-opacity="0"/></linearGradient></defs>
-      <line class="gridline" x1="6" y1="128" x2="314" y2="128"/>
-      <path d="${area}" fill="url(#finArea)"/>
-      <path d="${line}" class="sparkline" stroke="#e8b867"/>
-      <path d="${pline}" class="sparkline" stroke="#22d3ee" stroke-dasharray="3 3"/>
-      ${dots}
-      <text class="axis-label" x="310" y="143" text-anchor="end">${esc(f.sample ? 'نمایشی' : f.unit || '')}</text>
-    </svg>`;
+    if (window.__PORTAL_PUBLIC_DEMO__) return '<div class="chart__empty"><p>حسابداری خصوصی در نمونه عمومی در دسترس نیست.</p></div>';
+    return '<div class="chart__empty"><p><b>حسابداری خصوصی</b>گزارش جمعه تا جمعه، ورود PDF، دسته‌بندی و تطبیق مانده.</p><a class="btn btn--small btn--solid" href="#/accounting">باز کردن دفتر حسابداری</a></div>';
   }
 
   function weekStart(offset) {
@@ -675,7 +654,7 @@
         ${chartCard('tasks', 'تسک‌ها به تفکیک پلتفرم', 'انباشته بر اساس وضعیت', '#8b5cf6', chartTasksBody(), taskLegend())}
         ${chartCard('projects', 'پیشرفت ۱۰ پروژهٔ آخر', 'بر اساس آخرین فعالیت معنادار', '#22d3ee', chartProjectsBody(), 'شامل تخصص‌های ده‌گانه')}
         ${chartCard('music', 'پروژه‌های موسیقی', 'آثار یکتا و نسخه‌های فرزند', '#e879f9', chartMusicBody(), 'نسخه‌ها زیر اثر کانونی')}
-        ${chartCard('finance', 'درآمد و سود مالی', '۱۲ ماه سال شمسی جاری', '#e8b867', chartFinanceBody(), 'فقط مالک · واحد تأییدشده')}
+        ${chartCard('finance', 'حسابداری و گزارش بانکی', 'جمعه تا جمعه', '#e8b867', chartFinanceBody(), 'فقط مالک · واحد تأییدشده')}
         ${chartCard('throughput', 'توان تحویل هفتگی', 'ایجاد در برابر تحویل — ۸ هفته', '#60a5fa', chartThroughputBody(), 'شنبه تا جمعه')}
         ${chartCard('workload', 'بار معوق و متوقف', 'بر اساس اولویت واقعی', '#fb7185', chartWorkloadBody(), 'تسک > ۱۴ روز + پروژهٔ متوقف')}
       </div>
@@ -1481,10 +1460,7 @@
     });
   }
   function openFinanceDetail() {
-    if (!ui.financeUnlocked) { openFinanceLock(); return; }
-    const f = financeData();
-    if (!f) { openModal(modalHead('دادهٔ مالی') + '<p>هنوز دادهٔ تأییدشده‌ای وارد نشده است. فایل مالی (JSON) را از دکمهٔ واردات بارگذاری کن.</p><div class="modal__actions"><button class="btn btn--small" data-finance="sample">نمایش نمونه</button></div>'); return; }
-    openModal(modalHead('درآمد و سود — ' + (f.sample ? 'نمایشی' : 'تأییدشده')) + `<table><thead><tr><th>ماه</th><th>درآمد</th><th>هزینه</th><th>سود</th></tr></thead><tbody>${f.months.map((m) => `<tr><td>${esc(m.month)}</td><td>${m.revenue == null ? '—' : fa(m.revenue)}</td><td>${m.cost == null ? '—' : fa(m.cost)}</td><td>${m.profit == null ? '—' : fa(m.profit)}</td></tr>`).join('')}</tbody></table><p style="margin-top:8px">واحد: ${esc(f.unit || 'نامشخص')} · منبع: ${esc(f.source || 'بدون منبع')}</p>`);
+    if (!window.__PORTAL_PUBLIC_DEMO__) location.hash='#/accounting';
   }
 
   /* --------------------------------- import -------------------------------- */
@@ -2670,6 +2646,9 @@ function renderRegistry(selectedAgent = '') {
     } else if (parts[0] === 'stickers') {
       v7Shell('دیوار یادداشت', 'NOTES', 'ثبت، دسته‌بندی و تبدیل یادداشت به تسک', '<section id="ws" class="sticker-workspace"></section>', 'stickers', '');
       window.renderStickerBoard?.($('#ws'), v7Api);
+    } else if (parts[0] === 'accounting' && !window.__PORTAL_PUBLIC_DEMO__) {
+      v7Shell('حسابداری', 'FINANCE', 'دفتر خصوصی و گزارش هفتگی بانک', '<section id="ws" class="ac-workspace"></section>', 'accounting', '');
+      window.renderAccounting?.($('#ws'), {fetcher:v7Fetch});
     } else if (parts[0] === 'acceptance') {
       v7Shell('پنل پذیرش مالک', 'ACCEPTANCE', 'بررسی بندها، رأی و فیدبک مالک', '<section id="ws" class="acc-workspace"></section>', 'acceptance', '');
       document.body.classList.add('route-acceptance');
@@ -2997,7 +2976,7 @@ function renderRegistry(selectedAgent = '') {
       folders.refresh().then(async()=>{
         folders.library?.board();folders.dashboard();
         if(['#/sara','#/tasks'].includes(initial.split('?')[0]))await syncServerTasks();
-        if(initial===location.hash&&!document.activeElement?.matches('input,textarea,select')&&$('#modalRoot').hidden&&!['','#/','#/dashboard','#/toop','#/acceptance','#/stickers'].includes(initial.split('?')[0]))render();
+        if(initial===location.hash&&!document.activeElement?.matches('input,textarea,select')&&$('#modalRoot').hidden&&!['','#/','#/dashboard','#/toop','#/acceptance','#/stickers','#/accounting'].includes(initial.split('?')[0]))render();
       }).catch(()=>{});
     }
     initWeather();

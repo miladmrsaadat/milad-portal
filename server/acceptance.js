@@ -17,7 +17,7 @@ const MODULE_LINK = {
   '12': ['sara', 'میز سارا'], '13': ['sara', 'میز سارا'], '15': ['independent-panel', 'استودیوی مستقل'],
   '18': ['registry', 'رجیستری پروژه‌ها'], '19': ['music', 'استودیو موسیقی'], '20': ['film', 'فیلم'],
   '21': ['analysis', 'تحلیل نرم‌افزار'], '22': ['toop', 'توپ'], '23': ['news', 'مرکز خبر'],
-  '24': ['', 'خانه'], '25': ['dashboard', 'داشبورد'], '26': ['acceptance', 'پذیرش مالک'],
+  '24': ['', 'خانه'], '25': ['dashboard', 'داشبورد'], '26': ['acceptance', 'پذیرش مالک'], '31': ['accounting', 'حسابداری'],
 };
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -131,3 +131,4 @@ function createAcceptance({ loadDb, persistDb, withWriteLock, readJsonBody, json
 }
 
 module.exports = { csv, createAcceptance, readLedger };
+
