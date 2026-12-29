@@ -300,9 +300,10 @@ function checkAudioBinding(db, projectId, audioVersionId, kind = 'music') {
   if (!audioVersionId) throw error('audio_version_required', 'A stable audioVersionId is required.', 422);
   return project;
 }
-function audioProviderConfiguration() {
+const audioGrants = require('./miladpass')();
+function audioProviderConfiguration(req) {
   return Audio.capabilitySnapshot({
-    openAIKeyConfigured: !!process.env.MILAD_OPENAI_RESPONSES_API_KEY,
+    openAIKeyConfigured: !!process.env.MILAD_OPENAI_RESPONSES_API_KEY || audioGrants.has(session(req)),
     livePolicyEnabled: !fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch')) && process.env.MILAD_AUDIO_LIVE_APPROVED === 'true',
     sunoToolSchemaLoaded: false,
   });
@@ -369,7 +370,7 @@ async function createAudioAnalysis(req, res, user) {
   const mode = stringField(input, 'mode', 40, true);
   if (!['direct_astra', 'manual_work_codex', 'hybrid_astra_suno_dsp', 'mock'].includes(mode)) throw error('audio_mode_unsupported', 'Unsupported audio analysis mode.', 422);
   const bodyHash = { ...input, projectId, audioVersionId, assetId };
-  let dispatch;
+  let dispatch, providerKey;
   const prepared = await withWriteLock(async () => {
     const x = loadDb(); const replay = idempotent(x.db, key, bodyHash); if (replay) return { replay };
     expectedRevision(input, x.db);
@@ -385,7 +386,7 @@ async function createAudioAnalysis(req, res, user) {
     if (mode === 'direct_astra') {
       if (input.modelId !== Audio.MODEL_ID) throw error('native_audio_model_unsupported', 'Native audio understanding is only enabled for GPT-6.3 Astra.', 422);
       if (user.synthetic || user.role !== 'owner') throw error('owner_scope_required', 'Live Astra analysis requires configured owner authorization.', 403);
-      if (fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch')) || !process.env.MILAD_OPENAI_RESPONSES_API_KEY || process.env.MILAD_AUDIO_LIVE_APPROVED !== 'true') throw error('provider_not_configured', 'Direct Astra is blocked until a dedicated server credential and explicit server-side live policy are configured.', 503);
+      if (fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch')) || (!process.env.MILAD_OPENAI_RESPONSES_API_KEY && !audioGrants.has(session(req),projectId)) || process.env.MILAD_AUDIO_LIVE_APPROVED !== 'true') throw error('provider_not_configured', 'Direct Astra is blocked until a dedicated server credential and explicit server-side live policy are configured.', 503);
       const consent = input.consentReceipt || {};
       const externalAtMs = typeof consent.externalConfirmedAt === 'string' ? Date.parse(consent.externalConfirmedAt) : NaN;
       const paidAtMs = typeof consent.paidConfirmedAt === 'string' ? Date.parse(consent.paidConfirmedAt) : NaN;
@@ -407,6 +408,9 @@ async function createAudioAnalysis(req, res, user) {
       operation.costStatus = 'reserved_estimate_not_actual';
       operation.consentReceipt = { version: consent.version, actorId: user.id, projectId, audioVersionId, assetId, sourceSha256: asset.sourceSha256, externalConfirmedAt: consent.externalConfirmedAt, paidConfirmedAt: consent.paidConfirmedAt, allowExternalAudioTransfer: true, allowPaidInference: true, approvedMaxCostUsd: input.budget.maxCostUsd, budget: input.budget, estimate: { rateCardRevision: estimate.rateCardRevision, rateDate, inputTokens: estimate.inputTokens, outputTokens: estimate.outputTokens, estimatedTotalCostUsd: estimate.estimatedTotalCostUsd } };
       dispatch = { asset, operation, mode };
+      // Keep the secret outside serializable operation and dispatch objects.
+      providerKey = audioGrants.consume(session(req),projectId) || process.env.MILAD_OPENAI_RESPONSES_API_KEY;
+      if (!providerKey) throw error('grant_expired','Audio authorization expired.',403);
     } else if (mode === 'mock') {
       operation.status = 'completed_mock'; operation.provider = 'deterministic-mock'; operation.responsesRequestsUsed = 0;
     } else if (mode === 'manual_work_codex') {
@@ -434,7 +438,7 @@ async function createAudioAnalysis(req, res, user) {
   try {
     if (dispatch.asset.durationSec > Audio.LIMITS.secondsPerFile || dispatch.asset.segments.length !== 1 || dispatch.asset.segments[0].estimatedDecodedBytes > Audio.LIMITS.decodedBytesPerRequest) throw error('audio_segmentation_dispatch_unavailable', 'This recording requires segmented analysis; this provider adapter currently blocks dispatch rather than dropping timestamp offsets.', 422, { plannedSegments: dispatch.asset.segments.length });
     const binding = { projectId, audioVersionId, assetId, sourceSha256: dispatch.asset.sourceSha256, modelId: Audio.MODEL_ID, durationSec: dispatch.asset.durationSec };
-    const result = await runAstraAudioAnalysis({ apiKey: process.env.MILAD_OPENAI_RESPONSES_API_KEY, filePath: storedPath, mimeType: dispatch.asset.mimeType, filename: dispatch.asset.filename, binding });
+    const result = await runAstraAudioAnalysis({ apiKey: providerKey, filePath: storedPath, mimeType: dispatch.asset.mimeType, filename: dispatch.asset.filename, binding });
     const completed = await withWriteLock(async () => {
       const x = loadDb(); const op = x.db.audioOperations.find(o => o.id === dispatch.operation.id);
       if (!op || op.status !== 'submitted') throw error('audio_operation_state_conflict', 'Operation state changed before the provider result was saved.', 409);
@@ -556,6 +560,7 @@ function privateLogin(req,res,logout){
   if(!secure&&!local)return json(res,403,{error:'tls_required'});
   if(!logout&&(!OWNER_TOKEN||!secureEqual(bearer(req),OWNER_TOKEN)))return json(res,401,{error:'unauthorized'});
   for(const [k,exp] of sessions)if(exp<=Date.now())sessions.delete(k);
+  audioGrants.revoke(session(req));
   sessions.delete(session(req));
   if(!logout&&sessions.size>=32)return json(res,429,{error:'session_limit'});
   const sid=crypto.randomBytes(32).toString('hex');
@@ -642,6 +647,26 @@ async function api(req, res) {
     return studio(req,res,{role:'device',id:'device:'+digest.slice(0,16),digest});
   }
   const user = authenticate(req, res); if (!user) return;
+  if (p === '/api/v1/miladpass/audio' && req.method === 'POST') {
+    const sid=session(req);
+    const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    if (!sid || PUBLIC_DEMO_MODE || SYNTHETIC_MODE || user.synthetic || user.role!=='owner' ||
+        (!req.socket.encrypted && !local) || req.headers['x-miladpass']!=='audio' ||
+        req.headers['sec-fetch-site']!=='same-origin') throw error('forbidden','Private owner only.',403);
+    requireScope(user,SCOPES.audio);
+    const data=await readJsonBody(req);
+    if (data.revoke===true) audioGrants.revoke(sid);
+    else {
+      if(process.env.MILAD_AUDIO_LIVE_APPROVED!=='true'||fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch')))
+        throw error('live_disabled','Live policy disabled.',403);
+      const project=safeId(data.project,'projectId');
+      const {db}=loadDb();
+      if(db.emergencyStop||!db.projects.some(x=>x.id===project&&x.kind==='music')||!audioGrants.put(sid,project,data.token))
+        throw error('invalid_grant','Grant rejected.',422);
+    }
+    res.setHeader('cache-control','no-store');
+    return json(res,200,{ok:true});
+  }
   if (!PUBLIC_DEMO_MODE && (p === '/api/v1/production-outputs' || p.startsWith('/api/v1/production-outputs/'))) {
     if (user.role !== 'owner' && !user.synthetic) throw error('forbidden', 'Owner access is required.', 403);
     return outputs(req, res, url);
@@ -677,7 +702,7 @@ async function api(req, res) {
   if (p.startsWith('/api/v1/music/persian-intelligence')) { const handled = await persianMusicApi.handle(req, res, user, p, url); if (handled) return; }
   const taskPatchMatch = p.match(/^\/api\/v1\/tasks\/([A-Za-z0-9][A-Za-z0-9_-]{0,79})$/);
   if (req.method === 'PATCH' && taskPatchMatch) return updateTask(req, res, user, taskPatchMatch[1]);
-  if (p === '/api/v1/music/audio/capabilities' && req.method === 'GET') { requireScope(user, SCOPES.audio); return json(res, 200, audioProviderConfiguration()); }
+  if (p === '/api/v1/music/audio/capabilities' && req.method === 'GET') { requireScope(user, SCOPES.audio); return json(res, 200, audioProviderConfiguration(req)); }
   if (p === '/api/v1/music/audio/assets' && req.method === 'POST') return createAudioAsset(req, res, user);
   if (p === '/api/v1/music/audio/assets' && req.method === 'GET') { requireScope(user, SCOPES.audio); const x = loadDb(); const projectId = url.searchParams.get('projectId') ? safeId(url.searchParams.get('projectId'), 'projectId') : null; return json(res, 200, { revision: x.db.revision, assets: x.db.audioAssets.filter(a => !projectId || a.projectId === projectId) }); }
   const audioContentMatch = p.match(/^\/api\/v1\/music\/audio\/assets\/([A-Za-z0-9_-]+)\/content$/);

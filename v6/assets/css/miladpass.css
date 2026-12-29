@@ -1,0 +1,76 @@
+@font-face{font-family:Vazir;src:url(../fonts/Vazirmatn.ttf)}
+*{box-sizing:border-box;min-width:0}
+[hidden],output:empty,#pins:empty{display:none}
+:root{color-scheme:dark;--gold:#f7ce77;--line:#414144;font:15px Vazir,Tahoma,sans-serif;background:#09090b;color:#faf9f6}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 22% 0,#29231d,transparent 49%)}
+main,header{max-width:1510px;margin:auto;padding:16px 3vw}
+header,.row,nav,footer,#pins{display:flex;align-items:center;gap:10px}
+header{border-bottom:1px solid var(--line);flex-wrap:wrap}
+strong{margin-right:auto;font:bold 29px Arial;letter-spacing:-1px}
+strong i{float:left;font:bold 55px/.88 Arial;letter-spacing:-5px;margin-right:17px;background:linear-gradient(125deg,#ac6718,#ffecb2,#bd7921);background-clip:text;color:transparent}
+small{display:block;font-size:13px;color:#c6c5c4;overflow-wrap:anywhere}
+strong small{color:var(--gold);font-size:10px;letter-spacing:4px;margin-top:5px}
+button,input,select,a,code{border-radius:11px;border:1px solid var(--line);font:inherit;background:linear-gradient(#252528,#161618);padding:9px 14px;color:inherit;text-decoration:none;min-height:44px}
+button,a,select{cursor:pointer}
+button:hover,a:hover,:focus-visible{border-color:var(--gold);outline:1px solid var(--gold)}
+.gold,#add{font-weight:800;background:linear-gradient(150deg,#e2a137,#ffeba7 46%,#c78721);border-color:#ffdea0;color:#211401;box-shadow:inset 0 1px #fff8,0 3px 9px #0007}
+section,article,dialog,#gate,.seed{border:1px solid #464548;border-radius:21px;background:linear-gradient(145deg,#242426,#101012 75%);box-shadow:inset 0 1px #ffffff0e,0 12px 28px #0006}
+section{background:#080809 url(../brand/miladpass.webp) left 48%/cover no-repeat;padding:22px 4%;display:grid;align-content:center;height:clamp(120px,13vw,186px);margin-bottom:20px}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3.3vw,50px);color:#fff1d1}
+#status,#lock,.star,footer a,h2{color:var(--gold)}
+p,#status{font-size:14px;line-height:2;color:#d4c8b1}
+#gate,dialog{width:min(440px,96%);margin:auto;padding:25px}
+#gate{margin:4vh auto}
+form,label{display:grid;gap:14px}
+label{gap:5px;flex:1}
+input,code{background:#0d0d0f;width:100%}
+input[type=checkbox]{width:22px;min-height:20px;accent-color:var(--gold)}
+label:has([type=checkbox]){display:flex;align-items:center}
+nav,#pins,footer{flex-wrap:wrap;margin:16px 0}
+#q{flex:1;min-width:260px}
+#pins button{font-size:13px;border-color:#876637;color:#ffe1a4}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;padding-bottom:48px}
+#cards>p{grid-column:1/-1}
+.seed{padding:32px;font:bold 20px Arial;color:#ffdf9e}
+article{padding:18px;display:grid;align-content:start;gap:15px;overflow-wrap:anywhere}
+article:hover{border-color:#a88b56}
+.info,h2,code{flex:1}
+.info b{font:bold 21px/1.5 Arial}
+.logo{display:grid;place-items:center;flex:none;width:64px;height:64px;background:radial-gradient(ellipse at bottom,#594021,#0c0c0e 78%);border:1px solid #dca94e99;border-radius:17px;box-shadow:0 0 15px #ffce6a23,inset 0 1px 8px #ffffff18;color:var(--gold);font:bold 22px Arial}
+.logo img{width:68%;height:68%;object-fit:contain;filter:drop-shadow(0 0 4px #fff6)}
+article button,footer a{padding:7px 10px}
+.star,footer button,footer a,.row button:not(.gold){background:none;border-color:transparent}
+.star,.row button.gold{font-size:21px}
+code{font:16px/24px monospace;white-space:nowrap;overflow:auto;scrollbar-width:thin}
+footer{margin:0;border-top:1px solid #ffffff17;gap:5px}
+footer a{margin-left:auto;font-size:13px}
+mark{color:#ffbd91;background:none}
+dialog{margin:0 auto 0 0;max-height:100dvh;height:100dvh;max-width:100%;border-radius:0}
+dialog::backdrop{background:#000a;backdrop-filter:blur(5px)}
+form .row{gap:6px;margin:4px 0}
+output,#edit:after{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:12px 20px;border-radius:15px;color:#201608;background:#ffe2a1;z-index:10}
+@media(min-width:1050px){
+ #cards.list{grid-template-columns:1fr}
+ .list article{grid-template-columns:1fr 1fr .8fr;align-items:center}
+ .list footer{border:0}
+}
+@media(max-width:1180px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:780px){
+ #cards{grid-template-columns:1fr;gap:12px}
+ .list article{gap:4px;padding:9px}.list .logo{height:42px;width:42px}
+ header{gap:6px}strong{font-size:20px}strong i{font-size:38px;margin-right:9px}strong small{font-size:7px;letter-spacing:2px}
+ button,input,select,a{padding:8px;font-size:13px}nav{gap:6px}#q{flex-basis:100%}
+ article{padding:12px}.row{gap:5px}.logo{width:52px;height:52px}.info b{font-size:18px}
+ #status{font-size:11px;max-width:54%}#tools{order:5}dialog{padding:14px}
+}
+/* Service marks from Simple Icons 13.21.0 (CC0), trademarks belong to their owners. */
+.logo.brand0{border-color:#47ecaf88;background:url(data:image/svg+xml;base64,PHN2ZyBmaWxsPSJ3aGl0ZSIgcm9sZT0iaW1nIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPk9wZW5BSTwvdGl0bGU+PHBhdGggZD0iTTIyLjI4MTkgOS44MjExYTUuOTg0NyA1Ljk4NDcgMCAwIDAtLjUxNTctNC45MTA4IDYuMDQ2MiA2LjA0NjIgMCAwIDAtNi41MDk4LTIuOUE2LjA2NTEgNi4wNjUxIDAgMCAwIDQuOTgwNyA0LjE4MThhNS45ODQ3IDUuOTg0NyAwIDAgMC0zLjk5NzcgMi45IDYuMDQ2MiA2LjA0NjIgMCAwIDAgLjc0MjcgNy4wOTY2IDUuOTggNS45OCAwIDAgMCAuNTExIDQuOTEwNyA2LjA1MSA2LjA1MSAwIDAgMCA2LjUxNDYgMi45MDAxQTUuOTg0NyA1Ljk4NDcgMCAwIDAgMTMuMjU5OSAyNGE2LjA1NTcgNi4wNTU3IDAgMCAwIDUuNzcxOC00LjIwNTggNS45ODk0IDUuOTg5NCAwIDAgMCAzLjk5NzctMi45MDAxIDYuMDU1NyA2LjA1NTcgMCAwIDAtLjc0NzUtNy4wNzI5em0tOS4wMjIgMTIuNjA4MWE0LjQ3NTUgNC40NzU1IDAgMCAxLTIuODc2NC0xLjA0MDhsLjE0MTktLjA4MDQgNC43NzgzLTIuNzU4MmEuNzk0OC43OTQ4IDAgMCAwIC4zOTI3LS42ODEzdi02LjczNjlsMi4wMiAxLjE2ODZhLjA3MS4wNzEgMCAwIDEgLjAzOC4wNTJ2NS41ODI2YTQuNTA0IDQuNTA0IDAgMCAxLTQuNDk0NSA0LjQ5NDR6bS05LjY2MDctNC4xMjU0YTQuNDcwOCA0LjQ3MDggMCAwIDEtLjUzNDYtMy4wMTM3bC4xNDIuMDg1MiA0Ljc4MyAyLjc1ODJhLjc3MTIuNzcxMiAwIDAgMCAuNzgwNiAwbDUuODQyOC0zLjM2ODV2Mi4zMzI0YS4wODA0LjA4MDQgMCAwIDEtLjAzMzIuMDYxNUw5Ljc0IDE5Ljk1MDJhNC40OTkyIDQuNDk5MiAwIDAgMS02LjE0MDgtMS42NDY0ek0yLjM0MDggNy44OTU2YTQuNDg1IDQuNDg1IDAgMCAxIDIuMzY1NS0xLjk3MjhWMTEuNmEuNzY2NC43NjY0IDAgMCAwIC4zODc5LjY3NjVsNS44MTQ0IDMuMzU0My0yLjAyMDEgMS4xNjg1YS4wNzU3LjA3NTcgMCAwIDEtLjA3MSAwbC00LjgzMDMtMi43ODY1QTQuNTA0IDQuNTA0IDAgMCAxIDIuMzQwOCA3Ljg3MnptMTYuNTk2MyAzLjg1NThMMTMuMTAzOCA4LjM2NCAxNS4xMTkyIDcuMmEuMDc1Ny4wNzU3IDAgMCAxIC4wNzEgMGw0LjgzMDMgMi43OTEzYTQuNDk0NCA0LjQ5NDQgMCAwIDEtLjY3NjUgOC4xMDQydi01LjY3NzJhLjc5Ljc5IDAgMCAwLS40MDctLjY2N3ptMi4wMTA3LTMuMDIzMWwtLjE0Mi0uMDg1Mi00Ljc3MzUtMi43ODE4YS43NzU5Ljc3NTkgMCAwIDAtLjc4NTQgMEw5LjQwOSA5LjIyOTdWNi44OTc0YS4wNjYyLjA2NjIgMCAwIDEgLjAyODQtLjA2MTVsNC44MzAzLTIuNzg2NmE0LjQ5OTIgNC40OTkyIDAgMCAxIDYuNjgwMiA0LjY2ek04LjMwNjUgMTIuODYzbC0yLjAyLTEuMTYzOGEuMDgwNC4wODA0IDAgMCAxLS4wMzgtLjA1NjdWNi4wNzQyYTQuNDk5MiA0LjQ5OTIgMCAwIDEgNy4zNzU3LTMuNDUzN2wtLjE0Mi4wODA1TDguNzA0IDUuNDU5YS43OTQ4Ljc5NDggMCAwIDAtLjM5MjcuNjgxM3ptMS4wOTc2LTIuMzY1NGwyLjYwMi0xLjQ5OTggMi42MDY5IDEuNDk5OHYyLjk5OTRsLTIuNTk3NCAxLjQ5OTctMi42MDY3LTEuNDk5N1oiLz48L3N2Zz4=) center/62% no-repeat,radial-gradient(ellipse at bottom,#47ecaf44,#09090d 80%);box-shadow:0 0 16px #47ecaf32,inset 0 0 12px #47ecaf20}
+.logo.brand1{border-color:#779aff88;background:url(data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjOGFhNmZmIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+R29vZ2xlIEdlbWluaTwvdGl0bGU+PHBhdGggZD0iTTExLjA0IDE5LjMyUTEyIDIxLjUxIDEyIDI0cTAtMi40OS45My00LjY4Ljk2LTIuMTkgMi41OC0zLjgxdDMuODEtMi41NVEyMS41MSAxMiAyNCAxMnEtMi40OSAwLTQuNjgtLjkzYTEyLjMgMTIuMyAwIDAgMS0zLjgxLTIuNTggMTIuMyAxMi4zIDAgMCAxLTIuNTgtMy44MVExMiAyLjQ5IDEyIDBxMCAyLjQ5LS45NiA0LjY4LS45MyAyLjE5LTIuNTUgMy44MWExMi4zIDEyLjMgMCAwIDEtMy44MSAyLjU4UTIuNDkgMTIgMCAxMnEyLjQ5IDAgNC42OC45NiAyLjE5LjkzIDMuODEgMi41NXQyLjU1IDMuODEiLz48L3N2Zz4=) center/62% no-repeat,radial-gradient(ellipse at bottom,#779aff44,#09090d 80%);box-shadow:0 0 16px #779aff32,inset 0 0 12px #779aff20}
+.logo.brand2{border-color:#f4804f88;background:url(data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjZmY4NjUyIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+Q2xhdWRlPC90aXRsZT48cGF0aCBkPSJtNC43MTQ0IDE1Ljk1NTUgNC43MTc0LTIuNjQ3MS4wNzktLjIzMDctLjA3OS0uMTI3NWgtLjIzMDdsLS43ODkzLS4wNDg2LTIuNjk1Ni0uMDcyOS0yLjMzNzUtLjA5NzEtMi4yNjQ2LS4xMjE0LS41NzA3LS4xMjE1LS41MzQzLS43MDQyLjA1NDYtLjM1MjIuNDc5Ny0uMzIxOC42ODYuMDYwOCAxLjUxNzkuMTAzMiAyLjI3NjcuMTU3OCAxLjY1MTQuMDk3MiAyLjQ0NjguMjU1aC4zODg2bC4wNTQ2LS4xNTc5LS4xMzM2LS4wOTcxLS4xMDMyLS4wOTcyTDYuOTczIDkuODM1NmwtMi41NS0xLjY4NzktMS4zMzU2LS45NzE0LS43MjI1LS40OTE4LS4zNjQzLS40NjE0LS4xNTc4LTEuMDA3OC42NTU3LS43MjI1Ljg4MDMuMDYwNy4yMjQ2LjA2MDcuODkyNS42ODYgMS45MDY0IDEuNDc1NCAyLjQ4OTMgMS44MzM2LjM2NDMuMzAzNS4xNDU3LS4xMDMyLjAxODItLjA3MjgtLjE2NC0uMjczMy0xLjM1MzktMi40NDY3LTEuNDQ1LTIuNDg5My0uNjQzNS0xLjAzMi0uMTctLjYxOTRjLS4wNjA3LS4yNTUtLjEwMzItLjQ2NzQtLjEwMzItLjcyODVMNi4yODcuMTMzNSA2LjY5OTcgMGwuOTk1Ny4xMzM2LjQxOS4zNjQyLjYxOTIgMS40MTQ3IDEuMDAxOCAyLjIyODIgMS41NTQzIDMuMDI5Ni40NTUzLjg5ODUuMjQyOS44MzE4LjA5MS4yNTVoLjE1Nzl2LS4xNDU3bC4xMjc1LTEuNzA2LjIzNjgtMi4wOTQ3LjIzMDctMi42OTU3LjA3ODktLjc1ODkuMzc2NC0uOTEwNy43NDY4LS40OTE4LjU4MjguMjc5My40Nzk3LjY4Ni0uMDY2OC40NDMzLS4yODUzIDEuODUxNy0uNTU4NiAyLjkwMjEtLjM2NDMgMS45NDI5aC4yMTI1bC4yNDI5LS4yNDI5Ljk4MzUtMS4zMDUzIDEuNjUxNC0yLjA2NDMuNzI4Ni0uODE5Ni44NS0uOTA0Ni41NDY0LS40MzExaDEuMDMyMWwuNzU5IDEuMTI5My0uMzQgMS4xNjU3LTEuMDYyNSAxLjM0NzgtLjg4MDQgMS4xNDE0LTEuMjYyOCAxLjctLjc4OTMgMS4zNi4wNzI5LjEwOTMuMTg4Mi0uMDE4MyAyLjg1MzUtLjYwNyAxLjU0MjEtLjI3OTQgMS44Mzk2LS4zMTU3LjgzMTguMzg4Ni4wOTEuMzk0Ni0uMzI3OC44MDc1LTEuOTY3LjQ4NTctMi4zMDcyLjQ2MTQtMy40MzY0LjgxMzYtLjA0MjUuMDMwNC4wNDg2LjA2MDcgMS41NDgyLjE0NTcuNjYxOC4wMzY0aDEuNjIxbDMuMDE3NS4yMjQ3Ljc4OTIuNTIyLjQ3MzYuNjM3Ni0uMDc5LjQ4NTctMS4yMTQyLjYxOTMtMS42MzkzLS4zODg2LTMuODI1LS45MTA3LTEuMzExMy0uMzI3OWgtLjE4MjJ2LjEwOTNsMS4wOTI5IDEuMDY4NiAyLjAwMzUgMS44MDkyIDIuNTA3NSAyLjMzMTQuMTI3NS41NzY4LS4zMjE4LjQ1NTQtLjM0LS4wNDg2LTIuMjAzOS0xLjY1NzUtLjg1LS43NDY4LTEuOTI0Ni0xLjYyMWgtLjEyNzV2LjE3bC40NDMyLjY0OTYgMi4zNDM2IDMuNTIxNC4xMjE0IDEuMDgwNy0uMTcuMzUyMS0uNjA3MS4yMTI1LS42Njc5LS4xMjE0LTEuMzcyMS0xLjkyNDZMMTQuMzggMTcuOTU5bC0xLjE0MTQtMS45NDI4LS4xMzk3LjA3OS0uNjc0IDcuMjU1Mi0uMzE1Ni4zNzAzLS43Mjg2LjI3OTMtLjYwNzEtLjQ2MTQtLjMyMTgtLjc0NjguMzIxOC0xLjQ3NTMuMzg4Ni0xLjkyNDYuMzE1Ny0xLjUzLjI4NTMtMS45MDA0LjE3LS42MzE0LS4wMTIxLS4wNDI1LS4xMzk3LjAxODItMS40MzI4IDEuOTY3Mi0yLjE3OTYgMi45NDQ2LTEuNzI0MyAxLjg0NTYtLjQxMjguMTY0LS43MTY0LS4zNzA0LjA2NjctLjY2MTguNDAwOC0uNTg4OSAyLjM4Ni0zLjAzNTcgMS40Mzg5LTEuODgyLjkyOS0xLjA4NjgtLjAwNjItLjE1NzloLS4wNTQ2bC02LjMzODUgNC4xMTY0LTEuMTI5My4xNDU3LS40ODU3LS40NTU0LjA2MDgtLjc0NjcuMjMwNy0uMjQyOSAxLjkwNjQtMS4zMTE0WiIvPjwvc3ZnPg==) center/62% no-repeat,radial-gradient(ellipse at bottom,#f4804f44,#09090d 80%);box-shadow:0 0 16px #f4804f32,inset 0 0 12px #f4804f20}
+.logo.brand3{border-color:#aa86ff88;background:url(data:image/svg+xml;base64,PHN2ZyBmaWxsPSJ3aGl0ZSIgcm9sZT0iaW1nIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkdpdEh1YjwvdGl0bGU+PHBhdGggZD0iTTEyIC4yOTdjLTYuNjMgMC0xMiA1LjM3My0xMiAxMiAwIDUuMzAzIDMuNDM4IDkuOCA4LjIwNSAxMS4zODUuNi4xMTMuODItLjI1OC44Mi0uNTc3IDAtLjI4NS0uMDEtMS4wNC0uMDE1LTIuMDQtMy4zMzguNzI0LTQuMDQyLTEuNjEtNC4wNDItMS42MUM0LjQyMiAxOC4wNyAzLjYzMyAxNy43IDMuNjMzIDE3LjdjLTEuMDg3LS43NDQuMDg0LS43MjkuMDg0LS43MjkgMS4yMDUuMDg0IDEuODM4IDEuMjM2IDEuODM4IDEuMjM2IDEuMDcgMS44MzUgMi44MDkgMS4zMDUgMy40OTUuOTk4LjEwOC0uNzc2LjQxNy0xLjMwNS43Ni0xLjYwNS0yLjY2NS0uMy01LjQ2Ni0xLjMzMi01LjQ2Ni01LjkzIDAtMS4zMS40NjUtMi4zOCAxLjIzNS0zLjIyLS4xMzUtLjMwMy0uNTQtMS41MjMuMTA1LTMuMTc2IDAgMCAxLjAwNS0uMzIyIDMuMyAxLjIzLjk2LS4yNjcgMS45OC0uMzk5IDMtLjQwNSAxLjAyLjAwNiAyLjA0LjEzOCAzIC40MDUgMi4yOC0xLjU1MiAzLjI4NS0xLjIzIDMuMjg1LTEuMjMuNjQ1IDEuNjUzLjI0IDIuODczLjEyIDMuMTc2Ljc2NS44NCAxLjIzIDEuOTEgMS4yMyAzLjIyIDAgNC42MS0yLjgwNSA1LjYyNS01LjQ3NSA1LjkyLjQyLjM2LjgxIDEuMDk2LjgxIDIuMjIgMCAxLjYwNi0uMDE1IDIuODk2LS4wMTUgMy4yODYgMCAuMzE1LjIxLjY5LjgyNS41N0MyMC41NjUgMjIuMDkyIDI0IDE3LjU5MiAyNCAxMi4yOTdjMC02LjYyNy01LjM3My0xMi0xMi0xMiIvPjwvc3ZnPg==) center/62% no-repeat,radial-gradient(ellipse at bottom,#aa86ff44,#09090d 80%);box-shadow:0 0 16px #aa86ff32,inset 0 0 12px #aa86ff20}
+.logo.brand4{border-color:#ff4fbe88;background:url(data:image/svg+xml;base64,PHN2ZyBmaWxsPSJ3aGl0ZSIgcm9sZT0iaW1nIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPlN1bm88L3RpdGxlPjxwYXRoIGQ9Ik0xNi41IDBDMjAuNjQyIDAgMjQgNS4zNzMgMjQgMTJoLTljMCA2LjYyNy0zLjM1OCAxMi03LjUgMTJDMy4zNTggMjQgMCAxOC42MjcgMCAxMmg5YzAtNi42MjcgMy4zNTgtMTIgNy41LTEyWiIvPjwvc3ZnPg==) center/62% no-repeat,radial-gradient(ellipse at bottom,#ff4fbe44,#09090d 80%);box-shadow:0 0 16px #ff4fbe32,inset 0 0 12px #ff4fbe20}
+.logo.brand5{border-color:#349aff88;background:url(data:image/svg+xml;base64,PHN2ZyBmaWxsPSJ3aGl0ZSIgcm9sZT0iaW1nIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkVsZXZlbkxhYnM8L3RpdGxlPjxwYXRoIGQ9Ik00LjYwMzUgMHYyNGg0LjkzMTdWMHptOS44NjEzIDB2MjRoNC45MzE3VjB6Ii8+PC9zdmc+) center/62% no-repeat,radial-gradient(ellipse at bottom,#349aff44,#09090d 80%);box-shadow:0 0 16px #349aff32,inset 0 0 12px #349aff20}
+article .info .name{font:bold 21px/1.45 Arial;padding:0;min-height:30px;overflow-wrap:anywhere;text-align:left}
+.name:hover{color:var(--gold)}
+#edit .info{overflow-wrap:anywhere}
+@media(max-width:480px){.info .name{font-size:17px!important}#filter{max-width:42%}#edit .row:has(select){flex-wrap:wrap}#edit .row:has(select) input{flex:1;min-width:95px}}

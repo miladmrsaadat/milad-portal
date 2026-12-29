@@ -2,3 +2,5 @@ Run python3 release/resume.py and compare the actual integration HEAD with PR7 a
 
 
 Accounting addition: keep PR7 integration branch and all historical RC4 acceptance. In owner acceptance panel review 31.1–31.5 and #/accounting after previous open items. Run node server/test-accounting.js; a real weekly bank PDF, approved private agent/OCR, visual/device checks and accounting backup/restore remain open. No private financial data in Git; do not rebuild/mark RC4 accepted until final payload is tested.
+
+MiladPass: review 32.1–32.3 using synthetic credentials only. Local Chromium and node server/test-miladpass.js evidence in v6/docs/MILADPASS-FA.md. Private live server, security review, updated installer/portable payload, device checks remain open. No real keys, provider calls, tag or release.

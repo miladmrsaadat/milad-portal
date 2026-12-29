@@ -57,6 +57,7 @@ function readLedger(dir = path.join(__dirname, '..', 'release')) {
     throw Error('Invalid acceptance history');
   }
   const items = clauses.map(row => {
+    if (row.id.startsWith('32.')) return { ...row, route:'miladpass.html', destination:'MiladPass' };
     const target = MODULE_LINK[row.id.split('.')[0]];
     return { ...row, ...(target ? { route: '#/' + target[0], destination: target[1] } : {}) };
   });
