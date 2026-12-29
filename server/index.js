@@ -144,6 +144,7 @@ function servePublicDemoIndex(res, target) {
       .replace('<script src="assets/js/accounting.js"></script>', '')
       .replace('<link rel="stylesheet" href="assets/css/accounting.css">', '')
       .replace(/<a href="#\/accounting" data-v7-nav="accounting">.*?<\/a>/, '')
+      .replace(/<a href="kami.html".*?<\/a>/, '')
       .replaceAll('assets/brand/logo-256.png', 'assets/public-demo/portal-mark.svg')
       .replaceAll('assets/brand/logo.png', 'assets/public-demo/portal-mark.svg')
       .replace('<body class="route-home">', '<body class="route-home"><div class="public-demo-banner" role="status">دموی عمومی Portal V7 · همهٔ رکوردها ساختگی‌اند · تغییرات فقط در حافظهٔ موقت این صفحه می‌مانند · آپلود و تماس بیرونی غیرفعال است.</div>')
@@ -547,6 +548,7 @@ const persianMusicApi = createPersianMusicApi({ AUDIO_DIR, loadDb, withWriteLock
 
 const studio=require('./studio').createStudio({runtime:RUNTIME,loadDb,persistDb,withWriteLock,readJsonBody,requireIdempotency,expectedRevision,
   stringField,safeId,json,error,now,id,sha,audit,receipt,validateTaskInput,validateProjectInput});
+const kami=require('./kami')(RUNTIME,()=>PUBLIC_DEMO_MODE||SYNTHETIC_MODE||fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch'))||!!loadDb().db.emergencyStop);
 const sessions=new Map();
 const sara=require('./sara')({loadDb,persistDb,withWriteLock,readJsonBody,requireIdempotency,validateTaskInput,validateTaskPatch,receipt,sha,id,now,json,error});
 function session(req) {
@@ -647,6 +649,17 @@ async function api(req, res) {
     return studio(req,res,{role:'device',id:'device:'+digest.slice(0,16),digest});
   }
   const user = authenticate(req, res); if (!user) return;
+  if (p === '/api/v1/kami') {
+    const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    if(PUBLIC_DEMO_MODE||SYNTHETIC_MODE||user.role!=='owner'||!session(req)||(!local&&!req.socket.encrypted)||
+       req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-kami']!=='1'||!['GET','POST'].includes(req.method))
+      return json(res,403,{error:'private_owner_required'});
+    if(req.method==='POST'){
+      const input=await readJsonBody(req);
+      try{kami.action(input)}catch{return json(res,422,{error:'invalid_input_or_state'})}
+    }
+    return json(res,200,kami.view());
+  }
   if (p === '/api/v1/miladpass/audio' && req.method === 'POST') {
     const sid=session(req);
     const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
@@ -974,6 +987,11 @@ function start() {
       timer.unref();
       server.once('close',()=>clearInterval(timer));
     });
+  }
+  if(!PUBLIC_DEMO_MODE&&!SYNTHETIC_MODE&&process.env.KAMI_ENABLED==='1'){
+    const timer=setInterval(()=>kami.tick().catch(()=>console.warn('Kami worker unavailable')),10000);
+    timer.unref();
+    server.once('close',()=>clearInterval(timer));
   }
   if(!PUBLIC_DEMO_MODE)sara.attach(server);
   if(process.env.MILAD_MANAGED==='1'&&require.main===module){
