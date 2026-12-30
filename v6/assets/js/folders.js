@@ -306,6 +306,7 @@ window.createFolders = function({state,api,request,esc,rail,fa,download,toast,sa
         <a class="btn btn--small btn--ghost" href="#/gallery?project=${encodeURIComponent(p.id)}">گالری پروژه</a>
         <a class="btn btn--small btn--ghost" href="#/output-import?project=${encodeURIComponent(p.id)}${['music','film'].includes(p.kind)?'&amp;source='+p.kind:''}">ثبت خروجی</a>
         <a class="btn btn--small btn--ghost" href="#/google-studios?project=${encodeURIComponent(p.id)}">مرکز گوگل</a>
+        ${['film','music'].includes(p.kind)?`<a class="btn btn--small btn--ghost" href="#/atelier?project=${encodeURIComponent(p.id)}">Gemini Studio v2</a>`:''}
       </nav>
       ${noteForm()}
       ${p.catalogId?`<a class="btn btn--solid" href="#/prompt-hub?item=${encodeURIComponent(p.catalogId)}">پروندهٔ سارا و گزارش‌ها</a>`:''}

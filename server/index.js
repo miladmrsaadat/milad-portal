@@ -142,6 +142,7 @@ function servePublicDemoIndex(res, target) {
       .replace('<script src="assets/js/data.js"></script>', '<script src="assets/js/public-demo-data.js"></script>')
       .replace('<script src="assets/js/production-outputs.js"></script>', '')
       .replace('<script src="assets/js/accounting.js"></script>', '')
+      .replace('<script src="assets/js/atelier-bridge.js"></script>', '')
       .replace('<link rel="stylesheet" href="assets/css/accounting.css">', '')
       .replace(/<a href="#\/accounting" data-v7-nav="accounting">.*?<\/a>/, '')
       .replace(/<a href="kami.html".*?<\/a>/, '')
@@ -616,6 +617,7 @@ const toopBox = require('./toop-box').createToopBox({ runtime: RUNTIME, readJson
 const outputs = require('./production-outputs').createOutputs({
   runtime: RUNTIME, loadDb, persistDb, withWriteLock, json, error, now, id, safeId, receipt
 });
+const atelierBridge = require('./atelier-bridge').createAtelierBridge({loadDb,json});
 const accounting = require('./accounting').createAccounting({runtime:RUNTIME,readJsonBody,json,error,withWriteLock});
 const acceptance = require('./acceptance').createAcceptance({ loadDb, persistDb, withWriteLock, readJsonBody, json, error });
 const stickers = require('./stickers').createStickerBoard({
@@ -679,6 +681,11 @@ async function api(req, res) {
     }
     res.setHeader('cache-control','no-store');
     return json(res,200,{ok:true});
+  }
+  if (p.startsWith('/api/v1/atelier/')) {
+    if (PUBLIC_DEMO_MODE) return json(res,404,{error:'not_found'});
+    if (user.role !== 'owner' && !user.synthetic) return json(res,403,{error:'private_owner_required'});
+    return atelierBridge(req,res,p);
   }
   if (!PUBLIC_DEMO_MODE && (p === '/api/v1/production-outputs' || p.startsWith('/api/v1/production-outputs/'))) {
     if (user.role !== 'owner' && !user.synthetic) throw error('forbidden', 'Owner access is required.', 403);
@@ -865,6 +872,15 @@ openapi.paths['/api/v1/music/persian-intelligence/preflights/{id}/export-v0.1'] 
 
 openapi.components.securitySchemes.ownerSession={type:'apiKey',in:'cookie',name:'portal_session'};
 const outputSecurity = [{ownerSession:[]},{ownerBearer:[]}];
+openapi.paths['/api/v1/atelier/projects/{id}'] = {
+  get:{
+    summary:'Read live Music and Music Video status for an explicitly linked local Atelier project',
+    security:outputSecurity,
+    parameters:[{in:'path',name:'id',required:true,schema:{type:'string'}}],
+    responses:{200:{description:'Connection state and optional project status'},401:errorResponses['401'],
+      403:errorResponses['403'],404:{description:'Eligible portal project not found'},503:{description:'Atelier unavailable or credentials rejected'}}
+  }
+};
 openapi.paths['/api/v1/production-outputs'] = {
   get:{summary:'Private project media index and production totals',security:outputSecurity,responses:{200:{description:'Registry output metadata and aggregate counts'},403:{description:'Owner access required'}}},
   post:{
