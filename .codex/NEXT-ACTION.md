@@ -7,3 +7,4 @@ MiladPass: review 32.1–32.3 using synthetic credentials only. Local Chromium a
 
 
 Kami Factory 33.1: see v6/docs/KAMI-FA.md. Keep worker off pending private provider approval, budget and isolated repository workflow. Verify browser, recovery, CI, real Drive permissions and updated packaging. Local HTTP and mock tests only.
+Team chat (PR7): /team-chat.html in private portal and Kami, /api/v1/team-chat and local CLI. See v6/docs/TEAM-CHAT-FA.md. Run node server/test-team-chat.js and node server/test-owner-session.js. Local tests with ephemeral keys only. Verify a real two-agent exchange on the private installation, agent adapter availability, backup and release packaging before claiming live integration. No Muse credentials or transcripts in Git. Existing acceptance rows unchanged.

@@ -146,6 +146,7 @@ function servePublicDemoIndex(res, target) {
       .replace('<link rel="stylesheet" href="assets/css/accounting.css">', '')
       .replace(/<a href="#\/accounting" data-v7-nav="accounting">.*?<\/a>/, '')
       .replace(/<a href="kami.html".*?<\/a>/, '')
+      .replace(/<a href="team-chat.html".*?<\/a>/, '')
       .replaceAll('assets/brand/logo-256.png', 'assets/public-demo/portal-mark.svg')
       .replaceAll('assets/brand/logo.png', 'assets/public-demo/portal-mark.svg')
       .replace('<body class="route-home">', '<body class="route-home"><div class="public-demo-banner" role="status">دموی عمومی Portal V7 · همهٔ رکوردها ساختگی‌اند · تغییرات فقط در حافظهٔ موقت این صفحه می‌مانند · آپلود و تماس بیرونی غیرفعال است.</div>')
@@ -624,6 +625,11 @@ const stickers = require('./stickers').createStickerBoard({
   loadDb, persistDb, withWriteLock, readJsonBody, json, error, now,
   createTask: (db, input, key, actor, onCreate) => createRegistryRecord(db, 'task', input, key, actor, onCreate),
 });
+const teamChat = require('./team-chat')({
+  runtime:RUNTIME, session, secureEqual, bearer, withWriteLock, readJsonBody,
+  requireIdempotency, error, json,
+  stopped:()=>fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch')) || loadDb().db.emergencyStop
+});
 async function api(req, res) {
   const url = new URL(req.url, `http://${HOST}:${PORT}`); const p = url.pathname;
   if (PUBLIC_DEMO_MODE && req.method !== 'GET') { res.setHeader('allow', 'GET'); req.resume(); return json(res, 405, { error: 'demo_read_only', message: 'This public demo is read-only; no data is submitted or stored.' }); }
@@ -637,6 +643,10 @@ async function api(req, res) {
   if (p === '/api/v1/auth/session' && req.method === 'POST') { if (!SYNTHETIC_MODE || !SYNTHETIC_TOKEN) throw error('auth_not_configured', 'Synthetic sessions are disabled. Configure explicit development mode for tests.', 503); const input = await readJsonBody(req); if (input.purpose !== 'automated-test' || req.headers['x-milad-synthetic'] !== '1') throw error('synthetic_auth_proof_required', 'Synthetic authentication requires an explicit test proof header and purpose.', 401); return json(res, 200, { token: SYNTHETIC_TOKEN, user: { id: 'synthetic-tester', role: 'synthetic-tester', scopes: [SCOPES.read, SCOPES.write, SCOPES.mission, SCOPES.stop, SCOPES.audio, SCOPES.covers] }, expiresIn: 900, synthetic: true }); }
   if(!PUBLIC_DEMO_MODE&&!SYNTHETIC_MODE&&req.method==='POST'&&['/api/v1/auth/login','/api/v1/auth/logout'].includes(p))
     return privateLogin(req,res,p.endsWith('logout'));
+  if (p === '/api/v1/team-chat') {
+    if(PUBLIC_DEMO_MODE || SYNTHETIC_MODE) return json(res,404,{error:'not_found'});
+    return teamChat(req,res);
+  }
   const deviceToken=bearer(req);
   if(!PUBLIC_DEMO_MODE&&p==='/api/v1/sara'){
     const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
