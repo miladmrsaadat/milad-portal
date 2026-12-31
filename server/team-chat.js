@@ -7,11 +7,6 @@ const {randomUUID} = require('node:crypto');
 module.exports = function teamChat({runtime, session, secureEqual, bearer, withWriteLock,
     readJsonBody, requireIdempotency, error, json, stopped}) {
   const file = path.join(runtime, 'team-chat-v1.json');
-  const names = ['kami','mani','sara','manouch','jb'];
-  const keys = names.map(name => process.env['TEAM_CHAT_'+name.toUpperCase()] || '');
-  const enabled = names.filter((_,i) => /^[a-f0-9]{64}$/.test(keys[i]) &&
-    keys.filter(k => k===keys[i]).length===1 &&
-    ![process.env.MILAD_OWNER_TOKEN,process.env.MILAD_AUTH_TOKEN].includes(keys[i]));
   function check(ok, code='invalid_message', status=422) {
     if (!ok) throw error(code, code, status);
   }
@@ -34,6 +29,10 @@ module.exports = function teamChat({runtime, session, secureEqual, bearer, withW
   return async (req,res) => {
     const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
     check(local || req.socket.encrypted,'private_tls_required',403);
+    const roster=require('./council').roster(runtime);
+    const names=roster.map(a=>a.id);
+    const enabled=roster.filter(a=>a.configured).map(a=>a.id);
+    const keys=names.map(name=>process.env['TEAM_CHAT_'+name.toUpperCase()]||'');
     const token=bearer(req);
     const actor=token ? enabled.find(n=>secureEqual(token,keys[names.indexOf(n)])) :
       (req.headers['sec-fetch-site']==='same-origin' && req.headers['x-team-chat']==='1'
@@ -42,7 +41,7 @@ module.exports = function teamChat({runtime, session, secureEqual, bearer, withW
     const visible=m=>actor==='owner'||m.to===actor||m.from===actor;
     if(req.method==='GET') {
       const rows=read().filter(visible);
-      return json(res,200,{actor,enabled,messages:rows.map(publicMessage)});
+      return json(res,200,{actor,enabled,roster,messages:rows.map(publicMessage)});
     }
     check(req.method==='POST','method_not_allowed',405);
     const body=await readJsonBody(req);

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>اتاق مشورت | تیم میلاد</title>
+<style>
+@font-face{font-family:v;src:url(assets/fonts/Vazirmatn.ttf);font-display:swap}
+:root{color-scheme:dark;--ink:#f2f7ff;--muted:#a9bad1;--a:#75efde;--line:#283850;--panel:#0d1929}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#405776 transparent}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 85% -20%,#183f4b,transparent 56%),radial-gradient(ellipse at 15% 0,#222449,transparent 38%),#060e19;font:14px/1.8 v,Tahoma,sans-serif;min-height:100dvh}
+main{max-width:1500px;margin:auto;padding:18px clamp(12px,3vw,48px)}
+header,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.spread{justify-content:space-between}
+h1,h2,p{margin:0;overflow-wrap:anywhere}h1{font-size:24px}h2{font-size:16px}
+.en{font:600 10px/1.6 Arial;letter-spacing:.21em;color:var(--a)}
+small,time,.hint,#sync{color:var(--muted);font-size:12px}
+button,input,textarea,select,a{color:inherit;font:inherit;border-radius:11px;padding:6px 12px;min-width:0;max-width:100%;border:1px solid #354660;background:#101f32}
+input,textarea,select{background:#081221}
+button,a{cursor:pointer;transition:.18s;text-decoration:none}
+button:hover,a:hover,button[aria-pressed=true]{border-color:var(--a);background:#153847}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid #ffcf7b;outline-offset:2px}
+.primary{color:#07262a;background:var(--a);border-color:transparent;font-weight:bold}
+.primary:hover{background:#acfff3}
+.banner{margin:18px 0 10px}
+#desks{display:flex;flex-wrap:nowrap;gap:10px;overflow-x:auto;padding:4px 3px 10px}
+.desk{flex:1 0 155px;position:relative;isolation:isolate;text-align:right;padding:10px 12px;border-radius:18px;background:linear-gradient(130deg,#14253c,#0b192a);border-color:#2a4058;overflow:hidden}
+.desk:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--tone) 24%,transparent),transparent 65%),repeating-linear-gradient(90deg,transparent 0 29px,#ffffff04 29px 30px)}
+.desk[aria-pressed=true],.desk:hover{border-color:var(--tone);box-shadow:inset 0 -3px var(--tone)}
+.desk svg{height:92px;width:100%;display:block;color:var(--tone)}
+.desk small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:162px}
+.desk strong{font-size:16px}
+.badge{color:var(--tone,var(--a));background:#05101c99;border-radius:10px;padding:0 7px;font-size:12px}
+.board{display:grid;grid-template-columns:minmax(218px,23%) minmax(0,1fr) minmax(220px,23%);gap:12px}
+section,aside,dialog{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:16px;min-width:0}
+section,aside{display:flex;flex-direction:column;gap:12px;height:max(490px,calc(100dvh - 365px))}
+#list,#feed,#minutes{overflow:auto;flex:1;min-height:0}
+#list button{display:block;text-align:right;width:100%;margin-bottom:8px;overflow-wrap:anywhere}
+#list small{display:block}
+#chat{border-color:#345466;background:linear-gradient(160deg,#102338,#0c1726 60%)}
+#topic{font-size:18px}
+#filters{gap:5px}
+#filters button,.tiny{font-size:12px;padding:4px 9px}
+#feed,#minutes{border-top:1px solid var(--line)}
+article{padding:12px 2px;border-bottom:1px solid var(--line)}
+article p{white-space:pre-wrap;margin:7px 0}
+article[data-type=decision]{border-right:3px solid var(--a);padding-right:10px}
+article[data-type=critique] .badge,#error,.warn{color:#ffc278}
+label{display:grid;gap:5px}
+textarea{display:block;width:100%;resize:vertical;max-height:27vh;min-height:60px;margin-bottom:8px}
+#post .row{gap:6px}
+#post select{max-width:45%}
+#post button{margin-right:auto}
+#reply{overflow-wrap:anywhere;color:var(--a)}
+.empty{color:var(--muted);padding:28px 5px;text-align:center;line-height:2}
+#metrics{display:flex;gap:6px;flex-wrap:wrap}
+#metrics span{padding:4px 9px;background:#15263b;border-radius:10px;font-size:12px}
+dialog{width:min(430px,93vw);color:inherit}
+dialog::backdrop{background:#020712b8;backdrop-filter:blur(6px)}
+dialog form{display:grid;gap:14px}
+#compare{width:min(920px,94vw)}
+#pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#pair article{background:#15263b;padding:12px;border-radius:12px}
+#error:not(:empty){background:#412a20;padding:8px 12px;border-radius:10px;margin:6px 0}
+[hidden]{display:none!important}
+@media(max-width:1040px){.board{grid-template-columns:235px minmax(0,1fr)}#summary{grid-column:1/-1;height:auto;max-height:440px}section,aside{height:max(530px,calc(100dvh - 385px))}.desk{flex-basis:142px}.desk svg{height:70px}}
+@media(max-width:720px){main{padding:12px}.desk{flex-basis:135px}.desk svg{height:64px}.banner{margin:10px 0 4px}.board{display:flex;flex-direction:column}header nav{gap:6px}a,button,input,select{padding:6px 9px}aside,section{padding:12px;gap:8px}#queue{height:auto}#list{display:flex;flex:auto;gap:8px;max-height:150px}#list button{flex:0 0 190px;margin-bottom:0}#chat{height:max(490px,75dvh)}#pair{grid-template-columns:1fr}#sync{width:100%}h1{font-size:21px}}
+@media(min-width:1041px){section,aside{height:max(480px,calc(100dvh - var(--top,380px) - 20px))}}
+@media(min-width:900px) and (orientation:portrait){#desks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-height:460px}.desk svg{height:96px}}
+</style>
+<main>
+<header><div><div class="en">MILAD AI TEAM &nbsp; / &nbsp; COUNCIL</div><h1>اتاق مشورت</h1></div>
+<nav><span id="sync" role="status">در حال اتصال…</span><button id="loadMeeting">ورود دستور جلسه</button><input hidden type="file" accept=".json" id="meeting"><a href="#chat">میز بحث</a><button id="refresh">تازه‌سازی</button><a id="privateLink" href="/team-chat.html">گفت‌وگوی خصوصی</a><a href="/">پورتال ←</a></nav></header>
+<p id="error" role="alert"></p>
+<div class="row spread banner"><h2>میز اعضای تیم</h2><div class="row"><button id="review" class="warn">کارهای نیازمند تأیید میلاد</button><button id="kami">کارهای کامی</button><button id="add">＋ عضو جدید</button></div></div>
+<nav id="desks" aria-label="نمای اتاق و میزهای اختصاصی"></nav>
+<div class="board">
+<aside id="queue"><div class="row spread"><h2 id="deskName">کارهای تیم</h2><button class="primary" id="new">＋ کار تازه</button></div>
+<input id="search" type="search" placeholder="جست‌وجوی عنوان یا شناسه" aria-label="جست‌وجوی کار">
+<select id="state" aria-label="فیلتر وضعیت"><option value="">همهٔ وضعیت‌ها</option></select>
+<div id="list"></div></aside>
+<section id="chat">
+<div class="row spread"><div><h2 id="topic">میز مشترک</h2><small id="meta"></small></div><select hidden id="status" aria-label="تغییر وضعیت"></select></div>
+<nav class="row" id="filters" aria-label="نوع پیام"></nav>
+<div id="feed" tabindex="0" aria-label="گفت‌وگوی مشورت"></div>
+<form id="post" hidden><div id="reply"></div><textarea id="text" required maxlength="4800" rows="2" dir="auto" aria-label="پیام" placeholder="ایده، سؤال یا جمع‌بندی را برای اعضای اتاق بنویس…"></textarea>
+<div class="row"><select id="type" aria-label="نوع مشارکت"></select><small>از طرف میلاد</small><button class="primary">ثبت در اتاق</button></div></form>
+</section>
+<aside id="summary"><h2>جمع‌بندی میز</h2><div id="metrics"></div>
+<button id="compareBtn" disabled>مقایسهٔ دو دیدگاه</button>
+<small>برای مقایسه، دو پیام را از گفتگو انتخاب کن.</small>
+<div class="row spread"><h2>صورت‌جلسه</h2><button id="decide" class="tiny">ثبت تصمیم</button></div>
+<div id="minutes"></div>
+<small>پیام‌ها برای اعضای متصل اتاق قابل مشاهده‌اند. اطلاعات محرمانه را اینجا وارد نکن.</small>
+</aside></div>
+</main>
+<dialog id="editor"><form id="create">
+<h2 id="editorTitle"></h2>
+<label>شناسهٔ یکتا<input id="identity" dir="ltr" required maxlength="64" autocomplete="off"></label>
+<label id="titleLabel">عنوان<input id="title" required maxlength="140"></label>
+<label id="roleLabel">نقش<input id="role" maxlength="120"></label>
+<label id="ownerLabel">مسئول<select id="owner"></select></label>
+<p id="notice" class="hint"></p><p class="warn" id="problem" role="alert"></p>
+<div class="row spread"><button class="primary">ثبت</button><button type="button" data-close>انصراف</button></div>
+</form></dialog>
+<dialog id="compare"><div class="row spread"><h2>مقایسهٔ دیدگاه‌ها</h2><button data-close>بستن</button></div><div id="pair"></div></dialog>
+<script src="assets/js/council.js"></script>
+</html>

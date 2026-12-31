@@ -915,7 +915,7 @@
   }
   function homeHTML() {
     return `<div class="landing-page">
-      <nav class="home-quick-nav" aria-label="دسترسی سریع">${window.__PORTAL_PUBLIC_DEMO__?"":'<a href="miladpass.html" style="background:linear-gradient(#ffe8a6,#d59931);color:#211402;font-weight:900;box-shadow:0 2px 14px #ecb34e40">⚿ MiladPass</a>'}<a href="#/dashboard">داشبورد</a><a href="#/sara">سارا</a><a href="#/news"><i class="ph ph-newspaper"></i> خبرها</a><a href="#/music">موسیقی</a><a href="#/film"><i class="ph ph-film-strip"></i> فیلم</a></nav>
+      <nav class="home-quick-nav" aria-label="دسترسی سریع">${window.__PORTAL_PUBLIC_DEMO__?"":'<a href="council.html" style="color:#95ffe8;background:#14364c;border:1px solid #48897e;border-radius:12px;padding:6px 12px">◈ اتاق مشورت</a> <a href="miladpass.html" style="background:linear-gradient(#ffe8a6,#d59931);color:#211402;font-weight:900;box-shadow:0 2px 14px #ecb34e40">⚿ MiladPass</a>'}<a href="#/dashboard">داشبورد</a><a href="#/sara">سارا</a><a href="#/news"><i class="ph ph-newspaper"></i> خبرها</a><a href="#/music">موسیقی</a><a href="#/film"><i class="ph ph-film-strip"></i> فیلم</a></nav>
       <section class="constellation" aria-label="تیم میلاد">
         <div class="ridge-mist">${horizon()}</div><div class="luna"></div><i class="meteor" aria-hidden="true"></i>
         <div class="team-brand"><img src="${window.__PORTAL_PUBLIC_DEMO__?'assets/public-demo/portal-mark.svg':'assets/brand/logo-256.png'}" alt="">${window.__PORTAL_PUBLIC_DEMO__?'PORTAL V7':'MILAD AI TEAM'}</div>

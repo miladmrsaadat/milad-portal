@@ -3,7 +3,7 @@
   const $=id=>document.getElementById(id);
   const label={owner:'میلاد',mani:'مانی',kami:'کامی',sara:'سارا',manouch:'مَنوچ',jb:'جی‌بی'};
   const clock=new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
-  let rows=[],agents=[],task='',reply=null,busy=false,stamp='',fetching=false,attempt=null;
+  let rows=[],agents=[],task=new URLSearchParams(location.search).get('task')||'',reply=null,busy=false,stamp='',fetching=false,attempt=null;
   function el(tag,text) {
     const node=document.createElement(tag);
     if(text!==undefined)node.textContent=text;
@@ -91,6 +91,8 @@
       const next=JSON.stringify(data);
       if(stamp!==next){
         const wasFirst=!stamp;
+        for(const a of data.roster||[]) label[a.id]=a.name;
+        $('topic').textContent=task||'همهٔ پیام‌ها';
         rows=data.messages;agents=data.enabled;stamp=next;
         const old=reply?.from||$('to').value;
         $('to').replaceChildren(...agents.map(n=>new Option(label[n],n)));
