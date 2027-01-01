@@ -169,3 +169,11 @@
 .cp-stage{padding:12px;min-height:120px}
 .cp-stage h4{margin:0 0 8px;font-size:.95rem}
 @media (max-width:640px){.cp-grid{grid-template-columns:1fr}}
+
+/* --- Reference panel tiles (landing) --- */
+.ref-panels{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;max-width:760px;margin:26px auto 10px;padding:0 12px}
+.ref-tile{background:transparent;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;color:#dbe4ff;font-family:inherit;font-size:.85rem;padding:6px;border-radius:16px;transition:transform .25s ease}
+.ref-tile img{width:100%;max-width:150px;aspect-ratio:1;object-fit:cover;border-radius:18px;box-shadow:0 10px 34px rgba(90,60,255,.35)}
+.ref-tile:hover,.ref-tile:focus-visible{transform:translateY(-5px) scale(1.03);outline:none}
+.ref-tile span{text-shadow:0 2px 10px rgba(0,0,0,.7)}
+@media (max-width:640px){.ref-panels{grid-template-columns:repeat(2,1fr)}}

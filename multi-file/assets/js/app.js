@@ -366,6 +366,16 @@ ROUTES[''] = () => {
       <button class="ag-orb-btn" id="ag-enter" data-snd="1" aria-label="مدیریت ایجنت‌ها"><span class="ao-stage"><span class="ao-core"><i></i></span>${agentOrbits()}</span><span class="ao-label"><b>مدیریت ایجنت‌ها</b><small>Agents Command Center</small></span></button>
     </div>
     <div class="hint">پورتال شخصی و اجرایی میلاد سعادت</div>
+    <div class="ref-panels" aria-label="پنل‌های پورتال">
+      <button class="ref-tile" data-go="conference"><img src="${ASSET('icons/ref-orb.png')}" alt=""><span>میز کنفرانس</span></button>
+      <button class="ref-tile" data-go="factory"><img src="${ASSET('icons/ref-cube.png')}" alt=""><span>کارخانه تولید دیجیتال</span></button>
+      <button class="ref-tile" data-go="registry"><img src="${ASSET('icons/ref-gallery.png')}" alt=""><span>رجیستری پروژه‌ها</span></button>
+      <button class="ref-tile" data-go="connections"><img src="${ASSET('icons/ref-link.png')}" alt=""><span>ماتریس اتصال‌ها</span></button>
+      <button class="ref-tile" data-go="brain"><img src="${ASSET('icons/ref-frame.png')}" alt=""><span>Portable Brain</span></button>
+      <button class="ref-tile" data-go="diagnostics"><img src="${ASSET('icons/ref-globe.png')}" alt=""><span>عیب‌یابی</span></button>
+      <button class="ref-tile" data-go="music-studio"><img src="${ASSET('icons/ref-film.png')}" alt=""><span>استودیو موسیقی</span></button>
+      <button class="ref-tile" data-go="daily"><img src="${ASSET('icons/ref-calendar.png')}" alt=""><span>امور روزانه</span></button>
+    </div>
   </section>`;
   const land = $('.landing');
   $('#enter').onclick = () => {
@@ -388,6 +398,7 @@ ROUTES[''] = () => {
     const w = $('#warp'); w.classList.remove('on', 'gold', 'violet'); w.classList.add('agents'); void w.offsetWidth; w.classList.add('on');
     setTimeout(() => { w.classList.remove('agents'); go('agents'); }, 1150);
   };
+  $$('.ref-tile').forEach(el => el.addEventListener('click', () => { SFX.unlock(); SFX.click(); go(el.dataset.go); }));
   mountCrewOrbit('#crewOrbitHome', { radius: 0.27 });
 };
 function agentOrbits() {
