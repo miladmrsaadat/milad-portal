@@ -1,5 +1,7 @@
 """Browser checks for private acceptance votes and the sticker board."""
 import json
+from pathlib import Path
+snapshot = json.loads((Path(__file__).resolve().parents[2]/"release/ledger-v1.json").read_text())
 import os
 import shutil
 from playwright.sync_api import sync_playwright
@@ -16,7 +18,7 @@ with sync_playwright() as pw:
     p.goto(BASE + '#/acceptance', wait_until='domcontentloaded')
     panel = p.locator('.acc')
     panel.locator('.acc-row').first.wait_for()
-    assert panel.locator('.acc-row').count() == 147
+    assert panel.locator('.acc-row').count() == len(snapshot['statuses'])
     first = panel.locator('.acc-row.is-current')
     first.focus()
     first.press('Enter')
@@ -29,7 +31,8 @@ with sync_playwright() as pw:
     with p.expect_download() as grab:
         panel.get_by_role('button', name='دانلود دفتر و رأی‌ها').click()
     exported = json.loads(grab.value.path().read_bytes())
-    assert len(exported['legacy']) == 957
+    assert len(exported['legacy']) == snapshot['legacyCount']
+    assert {row['id']:row['status'] for row in exported['items']} == snapshot['statuses']
     assert exported['votes']['01.2']['feedback'] == 'یادداشت مشترک آزمایشی'
     assert next(item for item in exported['items'] if item['id'] == '01.2')['status'] == 'verified'
 

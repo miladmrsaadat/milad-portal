@@ -11,7 +11,17 @@ const { csv, readLedger } = require('./acceptance');
 async function main() {
   assert.deepEqual(csv('\uFEFFid,note\r\n1,"comma, quote "" and\nline"\r\n'), [{ id: '1', note: 'comma, quote " and\nline' }]);
   const ledger = readLedger();
-  assert.equal(ledger.items.length, 147);
+  const snapshot = require('../release/ledger')();
+  assert.deepEqual(ledger.items.map(item => item.id), Object.keys(snapshot.statuses));
+  assert.deepEqual(csv('\uFEFFid,note\r\n1,"رأی\r\nمالک"\r\n'), [{id:'1',note:'رأی\r\nمالک'}]);
+  assert.throws(() => csv('id,status\n\n'), /columns/);
+  const bad = fs.mkdtempSync(path.join(os.tmpdir(),'ledger-'));
+  try {
+    fs.copyFileSync(path.join(__dirname,'../release/legacy.csv'),path.join(bad,'legacy.csv'));
+    const record = '01.1,P0,verified,الف,ب';
+    fs.writeFileSync(path.join(bad,'acceptance.csv'), ['id,priority,status,action,acceptance',record,record].join('\n'));
+    assert.throws(() => readLedger(bad), /Invalid acceptance/);
+  } finally { fs.rmSync(bad, {recursive:true}); }
   assert.equal(ledger.legacy.length, 957);
   assert.ok(ledger.items.every(item => !Object.hasOwn(item, 'verdict')));
   const pending = csv(fs.readFileSync(path.join(__dirname, '../release/open.csv'), 'utf8'));
