@@ -218,6 +218,7 @@ $('#menu').addEventListener('click', e => {
     toast('CSV پروژه‌ها ذخیره شد', 'ok');
   } else if (act === 'recycle') go('recycle');
   else if (act === 'health') go('health');
+  else if (act === 'goto') go(a.dataset.go || '');
   else if (act === 'review') go('review');
   else if (act === 'assist') go('assist');
   else if (act === 'knowledge') go('knowledge');

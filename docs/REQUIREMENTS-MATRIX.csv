@@ -1,0 +1,36 @@
+﻿Requirement ID,Project,Page,Component,Reference image,Expected behavior,Current behavior,Implementation file,Priority,Test result,Evidence,Status
+REQ-01,Portal,Landing,ورود/مالی/روزانه/ایجنت,موجود در کد (لندینگ),کلیک هر دکمه به مسیر درست,هر ۴ دکمه کار می‌کند,app.js ROUTES[''],P0,Playwright کلیک+اسکرین‌شات,evidence/multi-01-home.png,Verified
+REQ-02,Portal,Dashboard,داشبورد اصلی,موجود,نمایش پروژه‌ها و دسته‌ها,کار می‌کند,app.js ROUTES['dashboard'],P1,Playwright #/dashboard,evidence3/r-dashboard.png,Verified
+REQ-03,Portal,Daily,امور روزانه,موجود,هفته/تسک/بانک تسک,کار می‌کند,daily.js,P1,Playwright #/daily,evidence2/route-daily.png,Verified
+REQ-04,Portal,Finance,امور مالی,موجود,نمایش تراکنش‌های سید داخلی,کار می‌کند؛ داده مالی واقعی در Portal-Milad.html است و دست نخورده,finance.js,P0,Playwright #/finance,evidence2/route-finance.png,Verified
+REQ-05,Portal,Agents,مرکز ایجنت‌ها,موجود,کارت/کانبان/جدول/مقایسه,کار می‌کند (۱۵ ایجنت: ۱۰ Grok + ۵ بیرونی),agents.js,P1,Playwright #/agents,evidence2/route-agents.png,Verified
+REQ-06,Portal,Agent page,صفحه هر ایجنت,موجود,تسک‌ها، تاریخچه، نمودار,کار می‌کند,agents.js renderAgent,P1,Playwright #/agent/nexo,evidence3/r-agent-nexo.png,Verified
+REQ-07,Portal,Checklist,چک‌لیست,موجود,کارها و پیشرفت,کار می‌کند,app.js ROUTES['checklist'],P1,Playwright #/checklist,evidence2/route-checklist.png,Verified
+REQ-08,Portal,Inbox,صندوق ورودی,موجود,ثبت و ارسال به پروژه/روز/ایجنت,کار می‌کند + ماندگاری پس از reload تست شد,extras.js renderInbox,P0,Playwright ثبت+reload,evidence3/results.json inbox_persistence,Verified
+REQ-09,Portal,Plan,برنامه صبح/مرور شب,موجود,سه کار مهم و مرور,کار می‌کند,extras.js renderPlan,P1,Playwright #/plan,evidence3/r-plan.png,Verified
+REQ-10,Portal,Health,سلامت سیستم,موجود,پشتیبان/حجم ذخیره/سطل بازیافت,کار می‌کند,offline.js,P0,Playwright #/health,evidence3/r-health.png,Verified
+REQ-11,Portal,Music100,آثار صوتی,موجود,فهرست آثار,کار می‌کند,app.js ROUTES['music100'],P1,Playwright #/music100,evidence3/r-music100.png,Verified
+REQ-12,Portal,Category pages,صفحات دسته (ai/music/company/personal/running),موجود,فهرست پروژه‌های دسته,کار می‌کند (#/music تست شد),app.js renderCatPage,P1,Playwright #/music,evidence3/r-music.png,Verified
+REQ-13,Portal,Routing,مسیرهای #/projects #/settings #/reports,—,نباید به لندینگ برگردند,قبلاً برمی‌گشتند؛ اصلاح شد: projects→dashboard، settings/reports→health,completion.js,P0,Playwright hash نهایی,evidence3/results.json,Verified
+REQ-14,Portal,Conference,میز کنفرانس,تصویر مرجع یافت نشد,کاراکترها، کلیک، ۳ پیام آخر، تاریخچه، تسک فعال، منتظر پاسخ,صفحه جدید از داده واقعی agents ساخته شد؛ پیام‌ها از entries/تسک‌های واقعی، نه مکالمه جعلی؛ وضعیت Manual/View Only,completion.js renderConference,P1,Playwright #/conference + اسکرین‌شات,evidence3/r-conference.png,Partial
+REQ-15,Portal,Factory,کارخانه تولید دیجیتال,تصویر مرجع یافت نشد,مسیر ۱۱ مرحله‌ای متصل به Registry,ستون‌های ۱۱گانه از پروژه‌های واقعی پر می‌شود؛ ورودی از Inbox وصل است؛ تولید/انتشار شبیه‌سازی نشده,completion.js renderFactory,P1,Playwright #/factory,evidence3/r-factory.png,Partial
+REQ-16,Portal,Registry,رجیستری پروژه‌ها,—,فهرست کامل پروژه‌ها با شناسه و لینک,جدول زنده از S.projects,completion.js renderRegistry,P1,Playwright #/registry,evidence3/r-registry.png,Verified
+REQ-17,Portal,Connections,ماتریس اتصال‌ها,—,وضعیت واقعی هر اتصال با شاهد,۱۶ اتصال با وضعیت صادقانه (View Only/Not Configured/Blocked...),completion.js CAPS,P1,Playwright #/connections,evidence3/r-connections.png,Verified
+REQ-18,Portal,Brain,Portable Brain,—,تصمیم‌ها/قوانین/درس‌ها با منبع,جدید: ذخیره در mss_brain_v1 + ماندگاری پس از reload تست شد,completion.js renderBrain,P1,Playwright ثبت+reload,evidence3/results.json brain_persistence,Verified
+REQ-19,Portal,Diagnostics,عیب‌یابی,—,اطلاعات زنده نشست و مسیرها,جدید,completion.js renderDiagnostics,P2,Playwright #/diagnostics,evidence3/r-diagnostics.png,Verified
+REQ-20,Portal,Studios,Music/Film/Barbverse Studio,تصویر مرجع یافت نشد,گالری/نسخه/قفل خطوط/A-B/کاور/Stem/میکس/استوری‌بورد,صفحه مستقل وجود ندارد؛ صفحه وضعیت صادقانه Blocked ساخته شد و به مسیرهای واقعی لینک می‌دهد؛ هیچ پخش/تولید جعلی,completion.js studio(),P1,Playwright #/music-studio #/film-studio,evidence3/r-music-studio.png,Blocked
+REQ-21,Portal,Menu,منوی تنظیمات ⚙,—,دسترسی به صفحات جدید,۶ ورودی جدید + شاخه goto در app.js,index.html + app.js,P1,Playwright کلیک منو→conference,evidence3/menu-goto-conference.png,Verified
+REQ-22,Portal,Responsive,موبایل,—,نمایش مناسب موبایل,لندینگ موبایل تست شد؛ conference موبایل اسکرین‌شات گرفته شد,CSS موجود + completion,P2,Playwright 390px,evidence3/conference-mobile.png,Verified
+REQ-23,Portal,Persistence,ذخیره‌سازی محلی,—,ماندگاری داده پس از reload,Inbox و Brain تست شدند؛ بقیه ماژول‌ها از قبل STORE داشتند,extras.js/completion.js,P0,Playwright reload,evidence3/results.json,Verified
+REQ-24,Portal,Backup,پشتیبان JSON/CSV/رمزگذاری‌شده,—,خروجی پشتیبان,از قبل در منو بود؛ بدون تغییر حفظ شد,app.js/offline.js,P0,بررسی کد+وجود دکمه (کلیک دانلود در تست خودکار اجرا نشد),evidence/evidence probe buttons,Partial
+REQ-25,Portal,PWA,نصب آفلاین (multi-file),—,Service Worker روی http/https,sw.js به v12 به‌روز و completion.js اضافه شد,sw.js,P2,بررسی فایل (ثبت SW در مرورگر تست نیازمند https/localhost است),sw.js,Partial
+REQ-26,Portal,Single-file,Portal-Milad.html تک‌فایل,—,نسخه تک‌فایل همگام با multi-file,هنوز همگام نشده؛ rebuild تک‌فایل در این نشست انجام نشد,Portal-Milad.html,P0,مقایسه فایل‌ها,—,Missing
+REQ-27,Portal,Shareable,Portal-Milad-shareable.html,—,نسخه اشتراکی بدون داده مالی,داده مالی در هر دو فایل دست نخورده باقی ماند (تأیید با diff),—,P0,diff بایت اول,گزارش بازیابی,Verified
+REQ-28,MILAD COMMAND,Bridge,قرارداد /v1/snapshot و /v1/capture,—,تبادل امن با رسید SHA-256,قرارداد موجود و مستند شد؛ تست زنده نیازمند serve.py+کد جفت‌سازی خارج مرورگر,milad_command/bridge + docs/portal-contract.md,P1,بررسی کد bridge (بدون اجرای زنده در این نشست),docs/portal-contract.md,Partial
+REQ-29,TOOP,Integration,اتصال TOOP,—,اتصال واقعی به مخزن Toop,مخزن خصوصی؛ Blocked. فقط قرارداد آماده شد,docs/portal-contract.md,P1,تلاش clone ناموفق (نیازمند دسترسی),—,Blocked
+REQ-30,Agent Wall,Contract,قرارداد مشترک Agent Wall,—,نسخه دوم ساخته نشود؛ فقط قرارداد,رعایت شد؛ قرارداد portal-contract/1 مستند شد,docs/portal-contract.md,P1,بررسی,docs/portal-contract.md,Verified
+REQ-31,Portal,Roster mapping,نگاشت نام‌های مأموریت به کد,—,تطبیق ۱۲ نام مأموریت با تیم کد,شاهدی یافت نشد؛ هر دو فهرست در کنفرانس نمایش و Unmapped علامت خورد؛ نیازمند تأیید میلاد,completion.js MISSION_NAMES,P1,بررسی agents.js/agents.json,evidence3/r-conference.png,Blocked
+REQ-32,Portal,Drive,پوشه رسمی Drive و اتصال Drive,—,ساختار تحویل ۰۱ تا ۰۸ در Drive,کانکتور Google در این نشست در دسترس نبود؛ پوشه ساخته نشد,—,P1,—,—,Blocked
+REQ-33,Portal,Refs,تصاویر مرجع تأییدشده صفحات,یافت نشد در مخزن/دیسک,تطبیق بصری هر صفحه با مرجع,هیچ تصویر مرجعی در مخزن بازیابی‌شده نبود؛ طراحی موجود دست نخورده ماند,—,P1,جست‌وجو در فایل‌ها,—,Blocked
+REQ-34,Portal,GitHub,شاخه/PR تحویل,—,کامیت روی شاخه معتبر + PR,شاخه completion/final-recovery-20270101 ساخته و کامیت شد؛ push/PR نیازمند کانکتور GitHub (در این نشست فعال نیست),git branch,P0,git log,—,Partial
+REQ-35,Portal,Security,عدم ثبت کلید/داده خصوصی در مخزن,—,بدون داده ورود در سورس,رعایت شد؛ داده مالی موجود دست نخورده و کلید جدیدی اضافه نشد,—,P0,بررسی diff,—,Verified
