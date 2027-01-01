@@ -188,13 +188,15 @@ with tempfile.TemporaryDirectory() as tmp:
             assert not errors, errors
             browser.close()
         import zipfile, io
-        def batch(preview=True, filename='song.wav', corrupt=False, actor='owner', approved=True):
+        def batch(preview=True, filename='song.wav', corrupt=False, actor='owner', approved=True, compress=False):
             raw = io.BytesIO()
             rows=[]
             with zipfile.ZipFile(raw,'w',compression=zipfile.ZIP_DEFLATED) as z:
                 for n,(name,audio) in enumerate([(filename,tone),('next.wav',next_tone)]):
                     content=audio.read_bytes()
-                    z.writestr(zipfile.ZipInfo(name),content)
+                    entry=zipfile.ZipInfo(name)
+                    if compress: entry.compress_type=zipfile.ZIP_DEFLATED
+                    z.writestr(entry,content)
                     rows.append(dict(filename=name,artifactId='qa_take'+str(n),workId='qa_work',type='music',
                                      version=n+1,parentArtifactId='qa_take0' if n else None,variant='final' if n else 'draft',
                                      qa='approved',mime='audio/wav',size=len(content),
@@ -221,6 +223,8 @@ with tempfile.TemporaryDirectory() as tmp:
         stop(server)
         server=start()
         code,raw=batch(False)
+        assert code==200 and json.loads(raw)['receiptId']==saved['receiptId'],raw
+        code,raw=batch(False,compress=True)
         assert code==200 and json.loads(raw)['receiptId']==saved['receiptId'],raw
         assert len(inventory()['items'])==before+2
         print('BATCH',saved['receiptId'],saved['items'][1]['checksum'])

@@ -1661,3 +1661,10 @@ body.route-v7 #app:has(.sound-room,#productionOutputs) {
   #productionOutputs .out-rows li>div {flex-basis:65%}
   #productionOutputs .out-rows li>.btn {flex:1}
 }
+
+/* Prevent a long RTL shortcut row from sizing the entire home grid. */
+body.route-home > #app { width:100%; max-width:100vw; box-sizing:border-box; }
+@media (max-width:600px) {
+  .route-home .home-quick-nav { flex-wrap:wrap; justify-content:center; gap:4px; }
+  .route-home .home-quick-nav a { flex:0 1 auto; font-size:11px; }
+}

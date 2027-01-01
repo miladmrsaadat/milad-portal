@@ -107,7 +107,7 @@ def distribute(out,bundle,build,pin):
     drive.mkdir()
     with archive.open('rb') as stream:
         n=0
-        while piece:=stream.read(102000000):
+        while piece:=stream.read(32 * 1024 * 1024):
             n+=1
             (drive/f'MILAD-RC5.part{n:02d}').write_bytes(piece)
     parts=sorted(drive.glob('*.part*'))

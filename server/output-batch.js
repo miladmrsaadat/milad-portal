@@ -56,12 +56,15 @@ module.exports = function createBatch({root, loadDb,persistDb,withWriteLock,json
     const valid=s=>typeof s==='string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(s);
     if(schema!==1||!valid(projectId)||projectId!==req.headers['x-project-id']||!Object.hasOwn(sources,sourcePanel)||
        !Array.isArray(items)||items.length!==files.size) fail('invalid_output_manifest');
+    // ZIP timestamps and compression can change on retry. The manifest
+    // binds every filename, length and content digest, verified again below.
+    const manifestHash=digest(JSON.stringify(manifest));
     function context(db) {
       if(db.emergencyStop)fail('emergency_stop',423);
       const project=db.projects.find(p=>p.id===projectId);
       if(!project || (sourcePanel==='barbod'&&!/باربد|barbod/i.test(project.title)))fail('project_not_found',404);
       const previous=db.productionOutputs||[];
-      const saved=previous.filter(x=>x.batchHash===hash);
+      const saved=previous.filter(x=>x.batchHash===hash||x.manifestHash===manifestHash);
       if(saved.length){
         if(saved.length!==items.length || saved.some(x=>x.projectId!==projectId))fail('batch_conflict',409);
         return saved;
@@ -69,6 +72,7 @@ module.exports = function createBatch({root, loadDb,persistDb,withWriteLock,json
       const seen=[...previous];
       for(const row of items){
         if(!row||!valid(row.artifactId)||!valid(row.workId)||!sources[sourcePanel].includes(row.type)||
+          !/^[a-zA-Z0-9_-]+$/.test(row.type)||
           !['draft','final'].includes(row.variant)||!['pending','approved','rejected'].includes(row.qa)||
           [row.parentArtifactId,row.originalVersionId,row.promptVersionId,row.jobId].some(v=>v!=null&&!valid(v))||
           !Number.isSafeInteger(row.version)||row.version<1)fail('invalid_output_metadata');
@@ -84,6 +88,10 @@ module.exports = function createBatch({root, loadDb,persistDb,withWriteLock,json
     const verified=[];
     for(const row of items) {
       const bytes=files.get(row.filename);
+      const mimeBySuffix={wav:'audio/wav',flac:'audio/flac',mp3:'audio/mpeg',ogg:'audio/ogg',m4a:'audio/mp4',
+        mp4:'video/mp4',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',vtt:'text/vtt'};
+      const ext=String(row.filename).split('.').pop().toLowerCase();
+      if(!(ext==='webm'?['audio/webm','video/webm'].includes(row.mime):mimeBySuffix[ext]===row.mime))fail('invalid_output_media');
       if(!bytes||bytes.length!==row.size||digest(bytes)!==row.hash||typeof row.mime!=='string'||!row.mime.startsWith(types[row.type]))fail('invalid_output_media');
       files.delete(row.filename);
       if(row.type==='subtitle'){
@@ -110,7 +118,7 @@ module.exports = function createBatch({root, loadDb,persistDb,withWriteLock,json
         }
         if(prior)return {receiptId:prior[0].receiptId,items:prior,replayed:true};
         const records=items.map((r,i)=>({
-          projectId,sourcePanel,batchHash:hash,id:r.artifactId,workId:r.workId,type:r.type,
+          projectId,sourcePanel,batchHash:hash,manifestHash,id:r.artifactId,workId:r.workId,type:r.type,
           title:r.filename,filename:r.filename,version:r.version,parentArtifactId:r.parentArtifactId,
           originalVersionId:r.originalVersionId,promptVersionId:r.promptVersionId,externalJobId:r.jobId,
           qa:r.qa,variant:r.variant,mimeType:r.mime,checksum:r.hash,sizeBytes:r.size,
