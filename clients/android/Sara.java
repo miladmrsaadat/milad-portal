@@ -52,7 +52,10 @@ public class Sara extends Activity {
       v.setPadding(edges.left,edges.top,edges.right,edges.bottom);return insets;
     });
     body.setPadding(38,20,38,40);
-    label("سارا  /  MILAD AI TEAM");status=label("اتصال خصوصی به میزبان");
+    label("سارا  /  MILAD AI TEAM");
+    try { label(getPackageManager().getPackageInfo(getPackageName(),0).versionName); }
+    catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+    status=label("اتصال خصوصی به میزبان");
     host=input("https://نشانی خصوصی");host.setText(prefs.getString("host",""));host.setEnabled(!prefs.contains("token")&&!prefs.contains("pending"));
     code=input("کد یک‌بارمصرف پورتال");code.setInputType(129);code.setSaveEnabled(false);
     button("جفت‌سازی",()->send("exchange"));button("دریافت گفتگو و نتیجه",()->send("read"));

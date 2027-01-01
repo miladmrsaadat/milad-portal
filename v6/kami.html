@@ -9,6 +9,12 @@
 <main><section><h2>۰۱　ایدهٔ تازه</h2>
 <form id="newJob"><label>نام پروژه<input required id="title" maxlength="100" placeholder="مثلاً استودیوی باربد"></label>
 <label>ایده رو به زبان خودت بنویس<textarea required id="idea" rows="5" maxlength="12000" placeholder="چی بسازیم؟ برای کی؟ از کجا بفهمیم آماده‌ست؟"></textarea></label>
+<details><summary>حافظهٔ همین ایده</summary>
+<label>انتخاب یادداشت متنی برای بازبینی<input id="noteFile" type="file" accept=".txt,.md"></label>
+<label>پیش‌نمایش و ویرایش<textarea id="note" rows="4" maxlength="8000"></textarea></label>
+<label><input id="shareNote" type="checkbox"> ارسال یادداشت به تحلیلگر هنگام اجرای مجاز</label>
+<label><input id="includeHost" type="checkbox"> افزودن متن تنظیم‌شدهٔ میزبان به تحلیل</label>
+<small>تحلیل چند زاویه توسط یک مدل انجام می‌شود. محتوای لینک‌ها دریافت نمی‌شود.</small></details>
 <label>لینک رفرنس‌ها، هرکدوم در یک خط<textarea id="refs" rows="2" dir="ltr" placeholder="https://…"></textarea></label>
 <label>تا ۸ تصویر، مجموعاً ۱٫۳ مگابایت<input id="images" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
 <label>مخزن گیت‌هاب<input dir="ltr" id="repo" placeholder="owner/repository"></label>
@@ -20,6 +26,12 @@
 <script>
 const $=id=>document.getElementById(id),board=$('board'),states={draft:'پیش‌نویس',plan:'تحلیل با آسترا',package:'ساخت بسته',ready:'آمادهٔ تحویل',dispatch:'در صف اجرا',waiting:'منتظر گزارش',review:'نقد گزارش',record:'ثبت نتیجه',attention:'نیاز به بررسی',blocked:'مسدود',uncertain:'ارسال نامشخص؛ بررسی مقصد لازم است',done:'پایان بر اساس گزارش و کامیت و آزمون خودکار'};
 let state,last,selected;
+$('noteFile').onchange=async()=>{
+ const file=$('noteFile').files[0];if(!file)return;
+ if(file.size>32000||!/[.](txt|md)$/i.test(file.name))return message('فقط متن کوتاه مجاز است.');
+ const note=await file.text();if(note.length>8000)return message('حداکثر ۸۰۰۰ نویسه');
+ $('note').value=note;$('shareNote').checked=false;
+};
 function message(t){$('notice').textContent=t}
 function el(tag,t,parent=board){const n=document.createElement(tag);n.textContent=t;parent.append(n);return n}
 function options(id,items){const s=$(id),old=s.value;s.replaceChildren(...items.map(([v,t])=>new Option(t,v)));if(items.some(([v])=>v===old))s.value=old}
@@ -44,6 +56,9 @@ function render(){
  el('b',(j.paused?'مکث · ':'')+states[j.phase]+'　/　دور '+j.round);
  if(j.next>Date.now())el('p','بررسی بعدی به وقت تهران '+new Date(j.next).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'}));
  if(j.error&&['blocked','uncertain'].includes(j.phase))el('p','خطا '+j.error+' · تنظیمات سرویس و گزارش رو بررسی کن.');
+ if(j.memory)fold('یادداشت و مجوز',j.memory.note+' · '+(j.memory.share?'ارسال مجاز':'محلی'));
+ if(j.provenance)fold('اثر انگشت مراجع',JSON.stringify(j.provenance,null,2));
+ if(j.reportHistory)fold('سابقهٔ شواهد',j.reportHistory.map(x=>x.round+' · '+x.hash).join('\n'));
  el('article',j.idea);fold('منابع و مخزن',[j.repo,...j.refs,...j.images].join('\n'));
  if(j.phase==='draft')btn('تحلیل و ساخت بسته در Drive',act('prepare'),active&&state.ai&&state.drive,true);
  if(j.phase==='draft')btn('تحلیل و اجرای خودکار با Codex',act('auto'),active&&state.ai&&state.drive&&state.git&&state.repo===j.repo,true);
@@ -64,7 +79,7 @@ function render(){
 $('newJob').onsubmit=run(async()=>{
  const files=[...$('images').files];if(files.length>8||files.reduce((n,f)=>n+f.size,0)>1350000)throw Error('تعداد یا حجم عکس‌ها زیاده.');
  const attachments=await Promise.all(files.map(f=>new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve({name:f.name,src:r.result});r.onerror=reject;r.readAsDataURL(f)})));
- await load({op:'create',id:crypto.randomUUID(),attachments,...Object.fromEntries(['title','idea','refs','repo'].map(k=>[k,$(k).value.trim()]))});$('newJob').reset()
+ await load({op:'create',note:$('note').value,shareNote:$('shareNote').checked,includeHost:$('includeHost').checked,id:crypto.randomUUID(),attachments,...Object.fromEntries(['title','idea','refs','repo'].map(k=>[k,$(k).value.trim()]))});$('newJob').reset()
 });
 $('add').onsubmit=run(async()=>{await load({op:'agent',url:$('url').value});$('add').reset()});
 $('jobs').onchange=render;run(()=>load())();setInterval(run(()=>load()),8000)

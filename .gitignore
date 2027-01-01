@@ -7,3 +7,5 @@ v6/assets/media/art-mode.mp3
 
 clients/host/bin/
 clients/host/obj/
+
+__pycache__/

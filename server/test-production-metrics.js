@@ -1,0 +1,11 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {counts,periods}=require('./production-outputs');
+const f={workId:'a',projectId:'x',version:1,checksum:'a',available:true,type:'music',status:'archived',variant:'draft'};
+const newer={...f,variant:'final',qa:'approved',version:2,checksum:'b'};
+assert.deepEqual(counts([f,newer,{...f,workId:'b',projectId:'y'}]),{projects:2,works:2,finalWorks:1,drafts:2,versions:3,files:2,stems:0});
+assert.equal(counts([{...newer,available:false}, {...newer,qa:'pending'}]).finalWorks,0);
+assert.equal(counts([]).works,0);
+assert.deepEqual(periods('2026-12-31T20:30:00Z'),{week:'2027-01-01',month:'2027-01'});
+assert.deepEqual(periods('2026-12-31T20:29:59Z'),{week:'2026-12-25',month:'2026-12'});
+console.log('PASS distinct works, drafts, finals, availability, Tehran week and month');

@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ir.milad.portal.companion" android:versionCode="4" android:versionName="1.0-rc4">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ir.milad.portal.companion" android:versionCode="5" android:versionName="1.0-rc5">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
@@ -16,6 +16,10 @@
     <data android:mimeType="text/plain"/>
    </intent-filter>
   </activity>
+  <receiver android:name=".SaraWidget" android:exported="false" android:label="سارا · ثبت سریع">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/sara_widget"/>
+  </receiver>
   <service android:name=".Orb" android:exported="false" android:foregroundServiceType="specialUse">
    <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User enabled floating shortcut to the current private project"/>
   </service>

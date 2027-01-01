@@ -71,7 +71,12 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
     if (taxonomy.isCategoryId(fields.categoryId)) fields = { ...fields, category: taxonomy.titleOf(fields.categoryId, taxonomyStore.list()) };
     const items = load();
     const same = items.find(x => !x.deleted && x.sha256 === fields.sha256);
+    const provenance = fields.importProvider && {source:fields.importProvider,sha256:fields.sha256,at:new Date().toISOString()};
     if (same) {
+      if(provenance){
+        same.provenance={...same.provenance,[fields.importProvider]:provenance};
+        save(items);
+      }
       if (fields.file && !same.file) {
         same.file = fields.file;
         same.kind = fields.kind;
@@ -80,16 +85,17 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
       }
       return { item: same, duplicate: true };
     }
+    if(provenance) fields.provenance={[fields.importProvider]:provenance};
     const item = { id: 'toop_' + crypto.randomBytes(9).toString('hex'), createdAt: new Date().toISOString(), thumb: '', deleted: false, progress: null, priority: 'normal', favorite: false, tags: [], source: 'manual', checklist: [], prompt: '', linkedProjectId: null, linkedProjectTitle: '', convertedTaskId: null, progressFromChecklist: false, ...fields };
     items.push(item); save(items);
     return { item, duplicate: false };
   }
   function providerWithImportEvidence(provider, items) {
     if (provider.mode !== 'import') return provider;
-    const matching = items.filter(item => item.importProvider === provider.id);
+    const matching = items.filter(item => item.importProvider === provider.id || item.provenance?.[provider.id]);
     const fileCount = matching.filter(item => item.file).length;
     if (!matching.length) return { ...provider, state: 'import_only', stateLabel: 'فقط واردکردنی', reason: 'no_import_recorded', totalImported: 0, fileCount: 0, itemCount: null, lastSyncAt: null, lastImportAt: null };
-    const at = matching.at(-1).createdAt;
+    const at = matching.map(x=>x.provenance?.[provider.id]?.at||x.createdAt).sort().at(-1);
     return { ...provider, state: 'import_only', stateLabel: 'واردات ثبت شده', reason: 'import_recorded', totalImported: matching.length, fileCount, itemCount: matching.length, lastSyncAt: null, lastImportAt: at };
   }
   function receiveFile(req) {
@@ -296,8 +302,8 @@ function createToopBox({ runtime, readJsonBody, json, error, portal = null, conf
       }
       const conversions = loadConversions();
       // Idempotent: converting twice returns the first record instead of duplicating it.
-      if (mode === 'task' && item.convertedTaskId) return json(res, 200, { item, task: conversions.tasks.find(x => x.id === item.convertedTaskId) || { id: item.convertedTaskId }, duplicate: true });
-      if (mode === 'project' && item.linkedProjectId && conversions.projects.some(x => x.id === item.linkedProjectId)) return json(res, 200, { item, project: conversions.projects.find(x => x.id === item.linkedProjectId), duplicate: true });
+      if (mode === 'task' && item.convertedTaskId) return json(res, 200, { item, local:true, task: conversions.tasks.find(x => x.id === item.convertedTaskId) || { id: item.convertedTaskId }, duplicate: true });
+      if (mode === 'project' && item.linkedProjectId && conversions.projects.some(x => x.id === item.linkedProjectId)) return json(res, 200, { item, local:true, project: conversions.projects.find(x => x.id === item.linkedProjectId), duplicate: true });
       let record;
       if (mode === 'task') {
         const draft = { title, projectId: item.linkedProjectId || null, kind: 'task', category: item.category, categoryId: item.categoryId, priority: item.priority || 'normal', source: 'quick_capture', status: 'draft', notes, toopItemId: item.id };

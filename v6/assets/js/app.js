@@ -999,7 +999,7 @@
     return `<div class="dashboard-page"><div class="dashboard-caption"><a href="#/">${ICON.home} خانه</a>${noticeHTML()}</div>
     <section class="dashboard-entry">
       <div class="dashboard-entry__copy"><strong lang="en" dir="ltr">MILAD AI TEAM</strong><h2>داشبورد مدیریت پروژه‌ها</h2>
-      <div class="dashboard-entry__links"><a class="btn btn--small btn--solid" href="#/registry">اطلس پروژه‌ها</a><a class="btn btn--small btn--ghost" href="#/stickers">دیوار یادداشت</a></div></div>
+      <div class="dashboard-entry__links">${window.__PORTAL_PUBLIC_DEMO__?'':'<a class="btn btn--small btn--ghost" href="council.html">اتاق مشورت</a>'}<a class="btn btn--small btn--solid" href="#/registry">اطلس پروژه‌ها</a><a class="btn btn--small btn--ghost" href="#/stickers">دیوار یادداشت</a></div></div>
       <div class="dashboard-entry__activity">${summaryDials()}</div>
     </section>${moduleNavHTML()}
     <div class="desk-grid">${dashboardToolsHTML()}${quickHTML()}
@@ -2278,7 +2278,7 @@ function renderRegistry(selectedAgent = '') {
         <label>گفتگو<select id="sharedThread"></select></label>
         <form data-create><input required maxlength="120" placeholder="عنوان گفتگوی تازه" aria-label="عنوان گفتگوی تازه"><button>گفتگوی تازه</button></form>
         <label>مسیر پیشنهادی<select id="sharedRoute"><option value="local">محلی</option><option value="gemini">Gemini</option><option value="gpt">GPT</option></select></label>
-        <small>این مسیر در تاریخچه ثبت می‌شود. فراخوانی مدل و صدای زنده غیرفعال است.</small>
+        <small>ثبت پیام محلی است. ارسال به مدل فقط با تأیید جداگانهٔ همان پیام انجام می‌شود. صدای زنده خاموش است.</small>
         <details><summary>جفت‌سازی و مجوزها</summary><select aria-label="نوع دستگاه" id="sharedDevice"><option value="windows">Windows</option><option value="android">Android</option><option value="command">Command</option></select>
         <button data-pair>کد یک‌بارمصرف</button><code dir="ltr"></code><div data-devices></div></details>
       </section><section>
@@ -2358,7 +2358,27 @@ function renderRegistry(selectedAgent = '') {
       await pendingDelivery('clear',pending);last=null;await readPending();
     };
     function renderMessages(){
-      q('[data-stream]').innerHTML=current(data.messages).map(m=>`<article><small>${esc(m.route)} · ${esc(new Date(m.at).toLocaleString('fa-IR'))}</small><p dir="auto">${esc(m.text)}</p>${(m.attachments||[]).map(a=>`<a data-capture-download href="/api/v1/studio/file/${esc(a.sha256)}" download="${esc(a.name)}">${esc(a.name)} ↓</a> `).join('')}${m.taskId?`<a href="#/tasks?focus=${encodeURIComponent(m.taskId)}">مشاهده تسک</a>`:''}</article>`).join('')||'گفتگو را بسازید یا انتخاب کنید.';
+      function providerControl(m){
+        const c=data.providers?.[m.route], r=m.inference;
+        if(m.route==='local'||m.state!=='recorded')return '';
+        if(r)return '<small>'+esc(r.model)+' · '+esc(r.state)+' · '+esc(r.tokens??'—')+' توکن · '+esc(r.elapsedMs??'—')+' ms · هزینه نامشخص</small><p dir="auto">'+esc(r.answer||'')+'</p>';
+        if(!c?.remaining||m.actor!==data.actor)return '<small>ارسال به مدل در دسترس نیست</small>';
+        return '<button data-infer="'+esc(m.operationId)+'">ارسال به '+esc(c.model)+' · هزینه نامشخص</button>';
+      }
+      q('[data-stream]').onclick=async e=>{
+        const b=e.target.closest('[data-infer]');if(!b)return;
+        const m=data.messages.find(m=>m.operationId===b.dataset.infer);
+        if(!m)return;
+        const model=data.providers[m.route].model;
+        const action=b.dataset.running?'stopInference':'infer';
+        if(action==='infer'&&!confirm('فقط متن همین پیام به '+model+' ارسال شود؟ یک فراخوانی با هزینه نامشخص، حداکثر ۵۱۲ توکن خروجی.'))return;
+        b.dataset.running='1';b.textContent='توقف درخواست';
+        try{
+          await v7Api('/api/v1/sara',{method:'POST',body:JSON.stringify({action,model,operationId:m.operationId,threadId:m.threadId,projectId:m.projectId,consent:true,acceptUnknownCost:true})});
+        }catch{notice.textContent='نتیجهٔ درخواست مدل تأیید نشد.'}
+        await refresh(thread.value,true);
+      };
+      q('[data-stream]').innerHTML=current(data.messages).map(m=>`<article><small>${esc(m.route)} · ${esc(new Date(m.at).toLocaleString('fa-IR'))}</small><p dir="auto">${esc(m.text)}</p>${providerControl(m)}${(m.attachments||[]).map(a=>`<a data-capture-download href="/api/v1/studio/file/${esc(a.sha256)}" download="${esc(a.name)}">${esc(a.name)} ↓</a> `).join('')}${m.taskId?`<a href="#/tasks?focus=${encodeURIComponent(m.taskId)}">مشاهده تسک</a>`:''}</article>`).join('')||'گفتگو را بسازید یا انتخاب کنید.';
       q('[data-project-tasks]').innerHTML=mine(data.tasks).slice().reverse().map(task=>`<article>
         <a href="#/tasks?focus=${encodeURIComponent(task.id)}">${esc(task.title)}</a>
         <small>${esc(TASK_STATUS[task.status]?.name||task.status)}</small>

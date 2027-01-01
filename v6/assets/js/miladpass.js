@@ -132,12 +132,13 @@ $('#file').onchange=async e=>{
   const pass=$('#password').value;
   if(pass.length<14)return say('اول رمز پشتیبان را در کادر رمز اصلی بنویس');
   try{
+    if(file.size>16*1024*1024)throw Error();
     const data=await file.text();
     const [k,state]=await decrypt(data,pass);
     if(raw)throw Error();
     await commit(state,k,JSON.parse(data).salt);
     show();
-  }catch{say('رمز یا فایل معتبر نیست. بازیابی فقط در مرورگر خالی انجام می‌شود.')}
+  }catch{say('رمز یا فایل معتبر نیست. بازیابی فقط در مرورگر خالی انجام می‌شود.')}finally{$('#gate').reset()}
 };
 async function init(){
   if(window.top!==window||!isSecureContext||!crypto.subtle)throw Error();
@@ -179,6 +180,7 @@ function badge(url,name,online){
   return node;
 }
 async function copy(value){
+  if(!key||Date.now()>=deadline)return lock();
   try{
     await navigator.clipboard.writeText(value);
     say('کپی شد');
@@ -211,7 +213,7 @@ function editor(old,seed){
   const account=field(old?.account||'شخصی'), group=field(old?.group||'عمومی');
   const manage=field(old?.manage||seed?.[2]||'','text',false);
   const expiry=field(old?.expiry||'','date',false),renew=field(old?.renew||'','date',false);
-  const online=make('input',{type:'checkbox',checked:old?.online??true});
+  const online=make('input',{type:'checkbox',checked:old?.online??false});
   const preview=make('div',{className:'row'});
   function logo(){
     const u=site(url.value);
@@ -303,7 +305,7 @@ function card(i,index){
     make('footer',{},link(i.manage||i.url,i.manage?'مدیریت کلیدها':'ورود به سایت'),
       btn('＋',()=>editor(null,[i.name,i.url,i.manage]),'حساب دیگر'),btn('↑',()=>move(index,index-1),'جلوتر'),btn('↓',()=>move(index,index+1),'عقب‌تر')));
   if(warnings(i))box.append(make('mark',{},warnings(i)));
-  if(site(i.url).hostname==='platform.openai.com'&&i.fields.some(f=>f.type==='API Key'))box.append(btn('مجوز تحلیل صوت',()=>grant(i)));
+  if(site(i.url).hostname==='platform.openai.com'&&i.fields.some(f=>f.type==='API Key'))box.append(btn('مجوز تحلیل صوت',()=>grant()));
   return box;
 }
 function render(){
@@ -339,13 +341,13 @@ async function permission(body){
     modal.close();say(body.revoke?'مجوز لغو شد':'مجوز یک‌بارمصرف برای ۵ دقیقه ثبت شد');
   }catch{say('مجوز صادر یا تغییر نکرد. نشست مالک و سیاست تحلیل صوت را بررسی کن.')}
 }
-function grant(item){
+function grant(){
   const project=field();
-  popup('مجوز یک‌بارمصرف',make('p',{},'کلید این حساب برای یک تحلیل Astra در پروژهٔ مشخص، حداکثر ۵ دقیقه در حافظهٔ سرور خصوصی می‌ماند. قفل صفحه مجوز را لغو نمی‌کند. تأیید ارسال و هزینه در پنل صوت جداست.'),
+  popup('مجوز یک‌بارمصرف',make('p',{},'فقط شناسهٔ پروژه و اجازهٔ یک تحلیل صوت Astra به میزبان خصوصی ارسال می‌شود. کلید گاوصندوق ارسال نمی‌شود. مجوز تا ۵ دقیقه برای کلید صوت از پیش تنظیم‌شده روی میزبان معتبر است. قفل صفحه مجوز را لغو نمی‌کند. تأیید ارسال و هزینه در پنل صوت جداست.'),
     label('شناسهٔ پروژه',project),make('button',{className:'gold',textContent:'اجازه می‌دهم'}));
   form.onsubmit=e=>{
     e.preventDefault();
-    permission({project:project.value,token:item.fields.find(f=>f.type==='API Key').value});
+    permission({project:project.value,scope:'music.audio.analysis'});
   };
 }
 function backup(){

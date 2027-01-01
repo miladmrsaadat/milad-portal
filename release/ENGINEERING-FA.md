@@ -94,3 +94,20 @@ git apply --index /path/MILAD-RC.patch
 روی مسیر /api/v1/sara درخواست POST با مجوز دستگاه، شناسهٔ تکرارناپذیر، action برابر voiceStart و projectId و threadId و consent برابر true و mode برابر local_dictation مجوز موقت صادر می‌کند. در این نسخه تک‌مالک، فقط یک دستگاه در کل میزبان مجاز به دیکته است. کنترل هر دو ثانیه با GET و هدر X-Sara-Voice برابر 1 فقط activeLease را به دارنده بازمی‌گرداند. پایان عادی یا لغو از voiceStop با leaseId استفاده می‌کند. مهلت ویندوز ۲۵ ثانیه و اندروید ۲۹ ثانیه از درخواست است. در صورت قطع اتصال مجوز گیرکرده حداکثر پس از ۴۵ ثانیه منقضی می‌شود. توقف اضطراری مانع درخواست جدید است. پس از انتقال کنترل، دستگاه قبلی نمی‌تواند اجازهٔ دستگاه بعدی را باطل کند.
 
 آزمون‌ها با node server/test-sara-voice.js و node --test clients/connection/test-phone.cjs و dotnet run --project clients/windows/tests/DictationPolicy.csproj اجرا می‌شوند. آزمون واقعی روی دستگاه طبق DEVICE-FA.md انجام می‌شود. ارسال گزارش دیگر متن داخل کادر گفتگو را همراه نمی‌کند. وقفهٔ ذخیره‌سازی موجب تکرار خودکار کارهای محلی در صف پس از ۱، ۲، ۴، ۸، ۱۶ و سپس حداکثر ۳۰ ثانیه می‌شود. آزمون node qa/v7/report-recovery.js نیاز به حساب عادی لینوکس دارد.
+
+### RC5
+برای ساخت خصوصی از یک checkout تمیز، با کش ابزارهای مستقل مستند قبلی، دستور
+`python3 release/package_private.py /path/to/milad-package /new/private/out`
+را اجرا کنید. کنترل بدون اجرا با MILAD_VERIFY_ONLY=1 انجام می‌شود. آزمون‌های ساخت و بازگردانی در پوشهٔ خصوصی‌اند.
+برای بازسازی دفتر فقط پس از بازبینی تغییرات `node release/ledger.js --write` و برای تطبیق `node release/ledger.js` اجرا شود.
+
+ارسال سارا جدا از ثبت پیام است. برای هر سرویس GPT یا GEMINI تنظیمات سرور
+MILAD_SARA_{GPT|GEMINI}_{MODEL|KEY|MAX_CALLS} لازم‌اند. سقف تعداد در تمام عمر دفتر است و تلاش نامشخص را هم می‌شمارد.
+فقط متن همان پیام با اجازهٔ مالک فرستاده می‌شود. تعرفه و سقف مالی باید نزد ارائه‌دهنده تنظیم شوند. در زمان بازیابی ارسال متوقف می‌ماند.
+مجوز صوت فقط با کلید اختصاصی سمت سرور و رضایت جداگانه است.
+
+ورود گروهی در /api/v1/production-outputs/batch/preview و سپس /batch با application/zip، x-project-id و x-library-rights برابر confirmed است.
+برای ثبت x-batch-hash برابر SHA-256 فایل پیش‌نمایش لازم است. ZIP تخت حداکثر ۱۶ فایل و ۸۰ مگابایت، بدون پوشه، رمز یا data descriptor باشد.
+manifest.json دارای schema برابر ۱، projectId، sourcePanel و items است. هر عضو filename، artifactId، workId، type، version، hash، mime، size،
+variant برابر draft یا final، qa برابر pending یا approved یا rejected و به اقتضا parentArtifactId، originalVersionId، jobId و promptVersionId دارد.
+نمونهٔ اجرایی در qa/v7/production-outputs.py است. برچسب QA بسته صرفاً اعلام مالک در ورود مجاز است. شمار آثار نهایی نیازمند دسترسی به فایل و تأیید است.

@@ -1,10 +1,10 @@
 (() => {
   'use strict';
   const base = '/api/v1/production-outputs';
-  const types = { music:'موسیقی', film:'فیلم', animation:'انیمیشن', dubbing:'دوبله و صدا', image:'تصویر', cover:'کاور', stem:'استم' };
+  const types = { subtitle:'زیرنویس', music:'موسیقی', film:'فیلم', animation:'انیمیشن', dubbing:'دوبله و صدا', image:'تصویر', cover:'کاور', stem:'استم' };
   const sources = { music:'استودیوی موسیقی', film:'استودیوی فیلم', google:'مرکز گوگل', barbod:'باربد', manual:'ورود دستی' };
   const statuses = { archived:'آماده در آرشیو', rendering:'در حال رندر', rendered:'رندر محلی آماده', failed:'ناموفق', interrupted:'متوقف‌شده', cancelled:'لغوشده', selected:'انتخاب در مسترینگ', superseded:'انتخاب قبلی' };
-  const icons = { music:'music-notes', film:'film-strip', animation:'play-circle', dubbing:'microphone', image:'image', cover:'vinyl-record', stem:'waveform' };
+  const icons = { subtitle:'subtitles', music:'music-notes', film:'film-strip', animation:'play-circle', dubbing:'microphone', image:'image', cover:'vinyl-record', stem:'waveform' };
   const mime = { wav:'audio/wav', mp3:'audio/mpeg', flac:'audio/flac', ogg:'audio/ogg', m4a:'audio/mp4', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', mp4:'video/mp4', webm:'video/webm' };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
   const format = value => Number(value).toLocaleString('fa-IR');
@@ -33,10 +33,11 @@
   }
 
   function filters(params) {
-    return Object.fromEntries(['project','type','source','status','q','id','metric','month','page'].map(key => [key, params.get(key) || '']));
+    return Object.fromEntries(['project','type','source','status','q','id','metric','month','week','page'].map(key => [key, params.get(key) || '']));
   }
 
   const metricFilter = {
+    drafts: item => item.variant==='draft',
     files: item => item.available,
     stems: item => item.type === 'stem' && item.available,
     finalWorks: item => item.final
@@ -47,7 +48,7 @@
     const visible = data.items.filter(item =>
       (!query.project || item.projectId === query.project) && (!query.type || item.type === query.type) &&
       (!query.source || item.sourcePanel === query.source) && (!query.status || item.status === query.status) &&
-      (!query.id || item.id === query.id) && (!query.month || item.createdAt?.startsWith(query.month)) &&
+      (!query.id || item.id === query.id) && (!query.month || item.month===query.month) && (!query.week || item.week===query.week) &&
       (!Object.hasOwn(metricFilter,query.metric) || metricFilter[query.metric](item)) &&
       (!query.q || [item.title,item.filename,item.id,item.receiptId,projectNames.get(item.projectId)]
         .some(value => String(value || '').toLocaleLowerCase('fa-IR').includes(query.q.toLocaleLowerCase('fa-IR')))));
@@ -72,7 +73,7 @@
           ${filmProjects.map(project => link(projectLink(project.id,{soundtrack:item.id}),project.title)).join('')}</nav></details>` : ''}
         <details><summary>اطلاعات و رسید</summary>
           <dl><dt>تاریخ ثبت</dt><dd>${escape(item.createdAt ? new Date(item.createdAt).toLocaleString('fa-IR') : '—')}</dd>
-          <dt>شناسهٔ اثر</dt><dd dir="ltr">${escape(item.id)}</dd><dt>رسید</dt><dd dir="ltr">${escape(item.receiptId || '—')}</dd>
+          <dt>شناسهٔ اثر</dt><dd dir="ltr">${escape(item.workId)}</dd><dt>شناسهٔ فایل</dt><dd dir="ltr">${escape(item.id)}</dd><dt>رسید</dt><dd dir="ltr">${escape(item.receiptId || '—')}</dd>
           <dt>نوع فایل</dt><dd dir="ltr">${escape(item.mimeType)}</dd>
           ${item.checksum ? `<dt>SHA-256</dt><dd dir="ltr">${escape(item.checksum)}</dd>` : ''}
           ${item.duration ? `<dt>زمان</dt><dd>${format(item.duration)} ثانیه</dd>` : ''}
@@ -95,8 +96,8 @@
       <label>وضعیت<select class="select" name="status">${options([['','همهٔ وضعیت‌ها'], ...Object.entries(statuses)],query.status)}</select></label>
       <button type="submit" class="btn btn--solid">نمایش</button>
       </form>
-      ${query.id || query.metric || query.month ? link(route('gallery',{...query,id:'',metric:'',month:'',page:''}),'نمایش همهٔ نتایج این فیلتر') : ''}
-      <p class="out-count">${format(visible.length)} خروجی</p>
+      ${query.id || query.metric || query.week || query.month ? link(route('gallery',{...query,id:'',metric:'',month:'',week:'',page:''}),'نمایش همهٔ نتایج این فیلتر') : ''}
+      <p class="out-count">${format(visible.length)} خروجی · ${format(new Set(visible.map(x=>x.workId)).size)} اثر · ${format(new Set(visible.map(x=>x.projectId)).size)} پروژه</p>
       <div class="out-grid">${visible.slice((page-1)*size, page*size).map(cell).join('') || '<p class="v7-empty">خروجی مطابق این فیلتر ثبت نشده است.</p>'}</div>
       ${pages > 1 ? `<nav class="out-links" aria-label="صفحه‌بندی">${page > 1 ? link(route('gallery',{...query,page:page-1}),'قبلی') : ''}
        <span>صفحهٔ ${format(page)} از ${format(pages)}</span>${page < pages ? link(route('gallery',{...query,page:page+1}),'بعدی') : ''}</nav>` : ''}`;
@@ -153,7 +154,28 @@
               anchor.click();
               state.textContent = 'دریافت فایل آغاز شد.';
             } else {
+              if(item.type==='subtitle'){state.textContent=await blob.text();return;}
               const tag = item.mimeType.startsWith('image/') ? 'img' : item.mimeType.startsWith('video/') ? 'video' : 'audio';
+              if(tag==='audio'&&blob.size<=8000000&&item.duration>0&&item.duration<=300){
+                // Only decode after a user requests a preview. Never fabricate a waveform.
+                const art=card.querySelector('.out-art');
+                if(!art.querySelector('canvas')&&window.OfflineAudioContext){
+                  const ctx=new OfflineAudioContext(1,1,12000);
+                  blob.arrayBuffer().then(bytes=>ctx.decodeAudioData(bytes)).then(audio=>{
+                    if(!art.isConnected||art.querySelector('canvas'))return;
+                    const samples=audio.getChannelData(0);
+                    const canvas=document.createElement('canvas');canvas.width=600;canvas.height=120;
+                    canvas.setAttribute('aria-label','شکل موج فایل پخش‌شده');
+                    const pen=canvas.getContext('2d');pen.fillStyle='#64efd5';
+                    for(let n=0;n<150;n++){
+                      let peak=0;
+                      for(let j=Math.floor(n*samples.length/150);j<(n+1)*samples.length/150;j++)peak=Math.max(peak,Math.abs(samples[j]));
+                      pen.fillRect(n*4,60-peak*59,3,Math.max(1,peak*118));
+                    }
+                    art.prepend(canvas);
+                  }).catch(()=>{});
+                }
+              }
               const media = document.createElement(tag);
               media.src = url;
               if (tag === 'img') media.alt = item.title;
@@ -176,11 +198,14 @@
     const projects = data.projects.map(p => [p.id, p.title]);
     const allowedBarbod = new Set(data.projects.filter(p => /باربد|barbod/i.test(p.title)).map(p => p.id));
     const from = google ? 'google' : (Object.hasOwn(sources, query.source) ? query.source : 'manual');
-    const studioPanels = Object.entries(data.googlePanels).map(([type, url]) => `<li><div><b>${types[type]}</b><small>${url ? 'نشانی اختصاصی ثبت شده' : 'نشانی اختصاصی ثبت نشده'}</small></div>
+    const onHost=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+    const studioPanels = Object.entries(data.googlePanels).map(([type, configured]) => {
+      const url=configured && (onHost || !['localhost','127.0.0.1','[::1]'].includes(new URL(configured).hostname)) ? configured : null;
+      return `<li>${icon(icons[type])}<div><b>${types[type]}</b><small>${url ? 'نشانی اختصاصی ثبت شده' : 'نشانی اختصاصی ثبت نشده'}</small></div>
       ${url ? `<a class="btn btn--small btn--solid" href="${escape(url)}" rel="noopener noreferrer" target="_blank">ورود</a>` : ''}
-      ${link(route('gallery',{source:'google',type,project:query.project}),'گالری')}</li>`).join('');
+      ${link(route('gallery',{source:'google',type,project:query.project}),'گالری')}</li>`}).join('');
     root.innerHTML = `${google ? `<section class="out-box"><div class="out-hub-top"><div><h3><span dir="ltr">Google AI Studio</span> مستقل</h3><p>نشست مستقل است. روی رایانهٔ میزبان، Start-Studio.cmd را اجرا کنید.</p></div>
-      <a class="btn btn--small btn--solid" href="http://localhost:3971/" target="_blank" rel="noopener noreferrer">باز کردن استودیو</a></div>
+      ${onHost?'<a class="btn btn--small btn--solid" href="http://localhost:3971/" target="_blank" rel="noopener noreferrer">باز کردن استودیو</a>':'<span>استودیوی محلی را روی میزبان باز کنید.</span>'}</div>
       <p>اگر نشانی در دسترس نیست یا 403 برمی‌گرداند، دسترسی همان استودیو را بررسی کنید. خروجی ذخیره‌شده را می‌توانید از فرم پایین وارد کنید.</p></section>
       <section class="out-box"><h3>پنل‌های تولید</h3><ul class="out-rows">${studioPanels}</ul></section>` : ''}
       <div class="out-links">${link(route('gallery', {project:query.project,source:google?'google':query.source}),'گالری خروجی‌ها')}
@@ -188,9 +213,9 @@
       <section class="out-box"><h3>ورود خروجی و ثبت رسید</h3>
       ${projects.length ? `<form class="out-form">
         <label>پروژه<select class="select" required name="project">${options([['','انتخاب پروژه'], ...projects],query.project)}</select></label>
-        <label>نوع خروجی<select class="select" required name="type">${options([['','انتخاب نوع'], ...Object.entries(types)],query.type)}</select></label>
+        <label>نوع خروجی<select class="select" required name="type">${options([['','انتخاب نوع'], ...Object.entries(types).filter(([type])=>type!=='subtitle')],query.type)}</select></label>
         ${google ? '' : `<label>پنل مبدأ<select class="select" name="source">${options(Object.entries(sources).filter(([source])=> source !== 'barbod' || allowedBarbod.size),from)}</select></label>`}
-        <label>فایل خروجی<input class="input" name="file" type="file" accept="audio/*,video/*,image/png,image/jpeg,image/webp" required></label>
+        <label>فایل خروجی یا بسته ZIP<input class="input" name="file" type="file" accept=".zip,audio/*,video/*,image/png,image/jpeg,image/webp" required></label>
         <details><summary>پیوندها و شناسه‌های اختیاری</summary>
          <label>شناسهٔ اجرای بیرونی<input class="input" name="job" maxlength="120" pattern="[a-zA-Z0-9_\\-]+" dir="ltr"></label>
          <label>شناسهٔ نسخهٔ پرامپت تأییدشده<input class="input" name="prompt" maxlength="80" dir="ltr"></label>
@@ -221,6 +246,19 @@
           report.textContent = 'پرونده‌ای از باربد برای این پروژه پیدا نشد.';
           return;
         }
+        if (/\.zip$/i.test(file.name)) {
+          const headers={'content-type':'application/zip','x-project-id':fields.get('project'),'x-library-rights':'confirmed'};
+          const send = async suffix => (await fetcher(base+'/batch'+suffix,{method:'POST',headers,body:file})).json();
+          const preview=await send('/preview');
+          if(preview.sourcePanel!==source){report.textContent='پنل انتخابی با بسته متفاوت است.';return;}
+          if(!confirm('ثبت گروهی در '+preview.projectId+'؟\n'+preview.items.map(x=>x.filename+' · '+x.variant+' · '+x.qa).join('\n'))){
+            report.textContent='ثبت نشد.';return;
+          }
+          headers['x-batch-hash']=preview.hash;
+          const saved=await send('');
+          report.innerHTML=escape(saved.receiptId)+' '+link(route('gallery',{project:preview.projectId}),'دیدن فایل‌های پروژه',true);
+          return;
+        }
         const fileMime = mime[file.name.split('.').at(-1).toLowerCase()] || file.type;
         const normalizedMime = type === 'dubbing' && fileMime === 'video/webm' ? 'audio/webm' : fileMime;
         if (!file.size || file.size > (normalizedMime.startsWith('image/') ? 12 : 64) * 1024 * 1024) {
@@ -245,19 +283,20 @@
 
   function analytics(root, data) {
     const totals = data.analytics;
-    const metrics = [['finalWorks','آثار آماده'],['works','کل آثار'],['versions','نسخه‌ها'],['files','فایل‌ها'],['stems','استم‌ها']];
+    const metrics = [['projects','پروژه‌ها'],['drafts','آثار پیش‌نویس'],['finalWorks','آثار آماده'],['works','کل آثار'],['versions','نسخه‌ها'],['files','فایل‌ها'],['stems','استم‌ها']];
     const lists = [
       ['تولید بر اساس نوع','type',types,totals.byType],
       ['وضعیت تولید در هر پنل','source',sources,totals.bySource],
       ['وضعیت خروجی‌ها','status',statuses,totals.byStatus]
     ];
-    const months = [...new Set(data.items.map(item => item.createdAt?.slice(0,7)).filter(Boolean))].sort().reverse().slice(0,12);
+    const months = [...new Set(data.items.map(item => item.month).filter(Boolean))].sort().reverse().slice(0,12);
     const chart = (title,key,entries) => `<section class="out-box"><h3>${title}</h3><ul class="out-rows out-bars">${entries.map(([value,label,count]) => `<li><a href="${escape(route('gallery',{[key]:value}))}">
         <span>${escape(label)}</span><meter min="0" max="${Math.max(1,...entries.map(row => row[2]))}" value="${count}" aria-label="${escape(label)}"></meter>
         <b>${format(count)}</b></a></li>`).join('') || '<li>داده‌ای ثبت نشده است.</li>'}</ul></section>`;
     root.innerHTML = `<div class="out-kpis">${metrics.map(([key,label]) => `<a href="${route('gallery',{metric:Object.hasOwn(metricFilter,key)?key:''})}"><span>${label}</span><b>${format(totals[key])}</b></a>`).join('')}</div>
       ${lists.map(([title,key,labels,values]) => chart(title,key,Object.entries(labels).map(([value,label])=>[value,label,values[value]?.works || 0]))).join('')}
-      ${chart('روند ثبت خروجی‌ها','month',months.map(month => [month,new Date(month+'-01T12:00:00Z').toLocaleDateString('fa-IR-u-ca-gregory',{year:'numeric',month:'long'}),data.items.filter(item => item.createdAt?.startsWith(month)).length]))}
+      ${chart('آثار یکتا در ماه · تهران','month',months.map(month => [month,new Date(month+'-01T12:00:00Z').toLocaleDateString('fa-IR-u-ca-gregory',{year:'numeric',month:'long'}),totals.byMonth[month].works]))}
+      <details class="out-box"><summary>آثار هفتگی · از جمعه به وقت تهران</summary>${chart('تاریخ شروع هفته','week',Object.entries(totals.byWeek).sort().reverse().map(([date,t])=>[date,date,t.works]))}</details>
       <div class="out-links">${link('#/gallery','گالری همهٔ تولیدها',true)}${link('#/acceptance','پنل پذیرش مالک')}</div>`;
   }
 

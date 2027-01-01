@@ -1,8 +1,9 @@
 'use strict';
 // All writes, including device writes, use the portal registry transaction.
 const crypto=require('node:crypto');
-module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdempotency,validateTaskInput,validateTaskPatch,receipt,sha,id,now,json,error}){
+module.exports=function({blocked,loadDb,persistDb,withWriteLock,readJsonBody,requireIdempotency,validateTaskInput,validateTaskPatch,receipt,sha,id,now,json,error}){
   const fail=(code,status=422)=>{throw error(code,code,status)};
+  const live=require('./sara-provider').liveProvider({blocked,loadDb,persistDb,withWriteLock,json,fail,now});
   const secret=()=>crypto.randomBytes(32).toString('hex');
   const lookup=(list,key)=>list.find(x=>x.id===key)||fail('not_found',404);
   const store=db=>db.sara??={schema:'milad.sara/1',devices:[],codes:[],threads:[],messages:[],memory:[],requests:{},files:[]};
@@ -73,6 +74,7 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
     const get=req.method==='GET';
     if(!get&&req.method!=='POST')fail('method',405);
     const x=get?{}:await readJsonBody(req);
+    if(['infer','stopInference'].includes(x?.action))return live.handle(x,user,res);
     if(!x||typeof x!=='object'||Array.isArray(x))fail('invalid_request');
     return withWriteLock(()=>{
       const {db}=loadDb(),s=store(db),time=Date.now();
@@ -97,7 +99,7 @@ module.exports=function({loadDb,persistDb,withWriteLock,readJsonBody,requireIdem
           return json(res,200,{activeLease});
         }
         const projects=db.projects.filter(p=>!device||p.id===device.projectId).map(({id,title})=>({id,title}));
-        return json(res,200,{schema:s.schema,actor,projects,revision:db.revision,
+        return json(res,200,{schema:s.schema,actor,projects,providers:device||user.synthetic?{}:live.status(s),revision:db.revision,
           activeLease:!db.emergencyStop&&s.voice?.actor===actor&&s.voice.expires>time?s.voice.id:null,
           devices:device?[]:s.devices.map(({digest,...d})=>d),memory:device?[]:s.memory,
           threads:s.threads.filter(allowed),messages:s.messages.filter(allowed),

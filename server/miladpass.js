@@ -1,6 +1,6 @@
 'use strict';
 // Session hashes only. Never put grant data in the project DB, logs or receipts.
-module.exports = function grants(now=Date.now) {
+module.exports = function grants(now=()=>Date.now()) {
   const pending=new Map();
   function revoke(id){
     clearTimeout(pending.get(id)?.timer);

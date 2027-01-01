@@ -1,13 +1,13 @@
 Unicode true
-Name "MILAD AI TEAM 1.0 RC4"
+Name "MILAD AI TEAM 1.0 RC5"
 OutFile "${TARGET}"
-InstallDir "$LOCALAPPDATA\MiladPortal\App"
+InstallDir "$LOCALAPPDATA\MiladPortal\App-RC5"
 RequestExecutionLevel user
-VIProductVersion "1.0.0.4"
+VIProductVersion "1.0.0.5"
 VIAddVersionKey "ProductName" "MILAD AI TEAM"
-VIAddVersionKey "ProductVersion" "1.0.0-rc.4"
-VIAddVersionKey "FileVersion" "1.0.0.4"
-VIAddVersionKey "FileDescription" "MILAD AI TEAM RC4 Private Setup"
+VIAddVersionKey "ProductVersion" "1.0.0-rc.5"
+VIAddVersionKey "FileVersion" "1.0.0.5"
+VIAddVersionKey "FileDescription" "MILAD AI TEAM RC5 Private Setup"
 SetCompressor zlib
 Page instfiles
 UninstPage uninstConfirm
@@ -16,17 +16,17 @@ Section
   SetOutPath "$INSTDIR"
   File /r "${SOURCE}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$DESKTOP\MILAD Portal RC.lnk" "$INSTDIR\Windows\MiladHost.exe"
-  CreateShortcut "$DESKTOP\MILAD Sara RC.lnk" "$INSTDIR\Windows\MiladCompanion.exe"
-  CreateShortcut "$DESKTOP\MILAD Command RC.lnk" "$INSTDIR\Start-Command.cmd"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiladPortalRC" "DisplayName" "MILAD AI TEAM RC4"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiladPortalRC" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
+  CreateShortcut "$DESKTOP\MILAD Portal RC5.lnk" "$INSTDIR\Start-MILAD.cmd"
+  CreateShortcut "$DESKTOP\MILAD Sara RC5.lnk" "$INSTDIR\Start-Sara.cmd"
+  CreateShortcut "$DESKTOP\MILAD Command RC5.lnk" "$INSTDIR\Start-Command.cmd"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiladPortalRC5" "DisplayName" "MILAD AI TEAM RC5"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiladPortalRC5" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
 SectionEnd
 Section "Uninstall"
-  Delete "$DESKTOP\MILAD Portal RC.lnk"
-  Delete "$DESKTOP\MILAD Sara RC.lnk"
-  Delete "$DESKTOP\MILAD Command RC.lnk"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiladPortalRC"
+  Delete "$DESKTOP\MILAD Portal RC5.lnk"
+  Delete "$DESKTOP\MILAD Sara RC5.lnk"
+  Delete "$DESKTOP\MILAD Command RC5.lnk"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiladPortalRC5"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "MiladPortalHost"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "MiladPortalCompanion"
   !include "${CLEANUP}"

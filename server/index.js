@@ -553,7 +553,7 @@ const studio=require('./studio').createStudio({runtime:RUNTIME,loadDb,persistDb,
   stringField,safeId,json,error,now,id,sha,audit,receipt,validateTaskInput,validateProjectInput});
 const kami=require('./kami')(RUNTIME,()=>PUBLIC_DEMO_MODE||SYNTHETIC_MODE||fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch'))||!!loadDb().db.emergencyStop);
 const sessions=new Map();
-const sara=require('./sara')({loadDb,persistDb,withWriteLock,readJsonBody,requireIdempotency,validateTaskInput,validateTaskPatch,receipt,sha,id,now,json,error});
+const sara=require('./sara')({blocked:()=>SYNTHETIC_MODE||fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch')),loadDb,persistDb,withWriteLock,readJsonBody,requireIdempotency,validateTaskInput,validateTaskPatch,receipt,sha,id,now,json,error});
 function session(req) {
   const match=/(?:^|; *)portal_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||'');
   if(match&&sessions.get(sha(match[1]))>Date.now())return sha(match[1]);
@@ -627,6 +627,7 @@ const stickers = require('./stickers').createStickerBoard({
   createTask: (db, input, key, actor, onCreate) => createRegistryRecord(db, 'task', input, key, actor, onCreate),
 });
 const teamOptions = {
+  projects:()=>loadDb().db.projects.map(({id,title})=>({id,title})),
   runtime:RUNTIME, session, secureEqual, bearer, withWriteLock, readJsonBody,
   requireIdempotency, error, json,
   stopped:()=>fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch')) || loadDb().db.emergencyStop
@@ -683,13 +684,16 @@ async function api(req, res) {
         req.headers['sec-fetch-site']!=='same-origin') throw error('forbidden','Private owner only.',403);
     requireScope(user,SCOPES.audio);
     const data=await readJsonBody(req);
+    if (!data || typeof data!=='object' || Object.keys(data).some(k=>!['revoke','project','scope'].includes(k)))
+      throw error('invalid_grant','Only scoped permission metadata is accepted.',422);
     if (data.revoke===true) audioGrants.revoke(sid);
     else {
       if(process.env.MILAD_AUDIO_LIVE_APPROVED!=='true'||fs.existsSync(path.join(RUNTIME,'reconcile-before-dispatch')))
         throw error('live_disabled','Live policy disabled.',403);
       const project=safeId(data.project,'projectId');
       const {db}=loadDb();
-      if(db.emergencyStop||!db.projects.some(x=>x.id===project&&x.kind==='music')||!audioGrants.put(sid,project,data.token))
+      if(data.scope!=='music.audio.analysis'||db.emergencyStop||!db.projects.some(x=>x.id===project&&x.kind==='music')||
+          !audioGrants.put(sid,project,process.env.MILADPASS_AUDIO_KEY))
         throw error('invalid_grant','Grant rejected.',422);
     }
     res.setHeader('cache-control','no-store');
@@ -710,6 +714,8 @@ async function api(req, res) {
   }
   if (p === '/api/v1/accounting') {
     if (PUBLIC_DEMO_MODE || (user.role !== 'owner' && !user.synthetic)) throw error('forbidden', 'Owner access is required.', 403);
+    const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    if(SYNTHETIC_MODE||user.synthetic||(!local&&!req.socket.encrypted))throw error('forbidden','Private owner only.',403);
     return accounting(req,res,url);
   }
   if (!PUBLIC_DEMO_MODE && p === '/api/v1/acceptance') {
@@ -894,6 +900,16 @@ openapi.paths['/api/v1/atelier/projects/{id}'] = {
       403:errorResponses['403'],404:{description:'Eligible portal project not found'},503:{description:'Atelier unavailable or credentials rejected'}}
   }
 };
+for(const preview of [true,false]){
+  const required=['x-project-id','x-library-rights'];
+  if(!preview)required.push('x-batch-hash');
+  openapi.paths['/api/v1/production-outputs/batch'+(preview?'/preview':'')]={post:{
+    security:outputSecurity,summary:preview?'Inspect a flat ZIP and its schema 1 manifest':'Archive a reviewed ZIP with one receipt',
+    parameters:required.map(name=>({in:'header',name,required:true,schema:{type:'string'}})),
+    requestBody:{required:true,content:{'application/zip':{schema:{type:'string',format:'binary'}}}},
+    responses:{200:{description:'Preview or existing receipt'},201:{description:'Batch committed'},409:{description:'Conflict'},422:{description:'Invalid ZIP, media or manifest'}}
+  }};
+}
 openapi.paths['/api/v1/production-outputs'] = {
   get:{summary:'Private project media index and production totals',security:outputSecurity,responses:{200:{description:'Registry output metadata and aggregate counts'},403:{description:'Owner access required'}}},
   post:{
@@ -1022,7 +1038,10 @@ function start() {
     timer.unref();
     server.once('close',()=>clearInterval(timer));
   }
-  if(!PUBLIC_DEMO_MODE)sara.attach(server);
+  if(!PUBLIC_DEMO_MODE){
+    server.once('close',require('./runtime-guard').advertise(RUNTIME,'host'));
+    sara.attach(server);
+  }
   if(process.env.MILAD_MANAGED==='1'&&require.main===module){
     process.stdin.on('data',b=>{if(b.toString().trim()==='stop')server.close(()=>process.exit(0))});
     process.stdin.on('end',()=>server.close(()=>process.exit(0)));

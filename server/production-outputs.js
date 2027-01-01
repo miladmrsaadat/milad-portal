@@ -6,12 +6,13 @@ const library = require('./library');
 const { persist } = require('./film-source');
 
 const types = {
+  subtitle: 'text/vtt',
   music: 'audio/', film: 'video/', animation: 'video/', dubbing: 'audio/',
   image: 'image/', cover: 'image/', stem: 'audio/'
 };
 const sources = {
   music: ['music', 'cover', 'stem'],
-  film: ['film', 'animation', 'dubbing', 'cover', 'stem'],
+  film: ['subtitle', 'film', 'animation', 'dubbing', 'cover', 'stem'],
   google: Object.keys(types),
   barbod: Object.keys(types),
   manual: Object.keys(types)
@@ -19,11 +20,11 @@ const sources = {
 const base = '/api/v1/production-outputs';
 const checksum = /^[a-f0-9]{64}$/;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const isFinal = item => item.available && !['cover','stem'].includes(item.type) && (item.status === 'archived' ||
+const isFinal = item => item.available && !['subtitle','cover','stem'].includes(item.type) && ((item.status === 'archived' && item.variant === 'final' && item.qa === 'approved') ||
   (item.status === 'rendered' && item.variant === 'final'));
 
 function googlePanels(env) {
-  return Object.fromEntries(Object.keys(types).filter(type => type !== 'stem').map(type => {
+  return Object.fromEntries(Object.keys(types).filter(type => !['stem','subtitle'].includes(type)).map(type => {
     let url = null;
     try {
       const target = new URL(env['MILAD_GOOGLE_STUDIO_' + type.toUpperCase() + '_URL']);
@@ -77,6 +78,8 @@ function counts(items) {
     if (item.thumbnailAvailable) hashes.add(item.thumbnailChecksum);
   }
   return {
+    projects: new Set(items.map(item=>item.projectId)).size,
+    drafts: new Set(items.filter(item=>item.variant==='draft').map(item=>item.workId)).size,
     works: new Set(items.map(item => item.workId)).size,
     finalWorks: new Set(items.filter(isFinal).map(item => item.workId)).size,
     versions: new Set(items.map(item => item.workId + ':' + item.version)).size,
@@ -91,12 +94,21 @@ function group(items, field) {
   ]));
 }
 
+function periods(createdAt) {
+  if(!Number.isFinite(Date.parse(createdAt)))return {};
+  const date = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran'}).format(new Date(createdAt));
+  const friday = new Date(date+'T00:00:00Z');
+  friday.setUTCDate(friday.getUTCDate()-(friday.getUTCDay()+2)%7);
+  return {month:date.slice(0,7),week:friday.toISOString().slice(0,10)};
+}
+
 function createOutputs({ runtime, loadDb, persistDb, withWriteLock, json, error, now, id, safeId, receipt }) {
   const root = path.join(runtime, 'film-assets');
   const fail = (code, status = 422) => { throw error(code, code, status); };
   const localFile = (hash, storage = 'film-assets') => checksum.test(hash || '') ? path.join(runtime, storage, hash + '.blob') : null;
   const exists = file => file && fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true;
 
+  const batch = require('./output-batch')({root, loadDb,persistDb,withWriteLock,json,fail,now,id,receipt,sources,types});
   async function upload(req, res) {
     const headers = req.headers;
     const projectId = safeId(headers['x-project-id'], 'projectId');
@@ -106,7 +118,7 @@ function createOutputs({ runtime, loadDb, persistDb, withWriteLock, json, error,
     const jobId = headers['x-output-job'];
     const mime = headers['x-library-mime'];
     if (headers['content-type'] !== 'application/octet-stream' || !Object.hasOwn(sources, sourcePanel) ||
-        !sources[sourcePanel].includes(type) || !mime?.startsWith(types[type]) ||
+        type==='subtitle' || !sources[sourcePanel].includes(type) || !mime?.startsWith(types[type]) ||
         !checksum.test(headers['x-library-sha256'] || '') ||
         (jobId != null && !/^[a-zA-Z0-9_-]{1,120}$/.test(jobId))) fail('invalid_output_metadata');
 
@@ -206,6 +218,8 @@ function createOutputs({ runtime, loadDb, persistDb, withWriteLock, json, error,
   }
 
   return async function route(req, res, url) {
+    if (req.method === 'POST' && [base+'/batch',base+'/batch/preview'].includes(url.pathname))
+      return batch(req,res,url.pathname.endsWith('/preview'));
     if (req.method === 'POST' && url.pathname === base) return upload(req, res);
     if (req.method !== 'GET') fail('method', 405);
     const { db } = loadDb();
@@ -220,15 +234,15 @@ function createOutputs({ runtime, loadDb, persistDb, withWriteLock, json, error,
     }
     const view = items.map(({ storage, ...item }) => {
       const available = !!exists(localFile(item.checksum, storage));
-      return { ...item, available, final: isFinal({ ...item, available }),
+      return { ...item, ...periods(item.createdAt), available, final: isFinal({ ...item, available }),
         thumbnailAvailable: !!exists(localFile(item.thumbnailChecksum)) };
     }).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const projects = db.projects.map(({ id, title, kind }) => ({ id, title, kind }));
     return json(res, 200, {
       items: view, projects, googlePanels: googlePanels(process.env),
-      analytics: { ...counts(view), byType: group(view, 'type'), bySource: group(view, 'sourcePanel'), byStatus: group(view, 'status') }
+      analytics: { ...counts(view), byMonth: group(view,'month'), byWeek: group(view,'week'), byType: group(view, 'type'), bySource: group(view, 'sourcePanel'), byStatus: group(view, 'status') }
     });
   };
 }
 
-module.exports = { createOutputs };
+module.exports = { createOutputs, periods, counts };

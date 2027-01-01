@@ -187,6 +187,43 @@ with tempfile.TemporaryDirectory() as tmp:
             assert page.locator(".out-art img").evaluate("image => image.complete && image.naturalWidth > 0")
             assert not errors, errors
             browser.close()
+        import zipfile, io
+        def batch(preview=True, filename='song.wav', corrupt=False, actor='owner', approved=True):
+            raw = io.BytesIO()
+            rows=[]
+            with zipfile.ZipFile(raw,'w',compression=zipfile.ZIP_DEFLATED) as z:
+                for n,(name,audio) in enumerate([(filename,tone),('next.wav',next_tone)]):
+                    content=audio.read_bytes()
+                    z.writestr(zipfile.ZipInfo(name),content)
+                    rows.append(dict(filename=name,artifactId='qa_take'+str(n),workId='qa_work',type='music',
+                                     version=n+1,parentArtifactId='qa_take0' if n else None,variant='final' if n else 'draft',
+                                     qa='approved',mime='audio/wav',size=len(content),
+                                     hash='a'*64 if n and corrupt else hashlib.sha256(content).hexdigest()))
+                z.writestr(zipfile.ZipInfo('manifest.json'),json.dumps(dict(schema=1,projectId='qa_output',sourcePanel='google',items=rows)))
+            body=raw.getvalue()
+            headers={'x-project-id':'qa_output','content-type':'application/zip','x-library-rights':'confirmed'}
+            if approved: headers['x-batch-hash']=hashlib.sha256(body).hexdigest()
+            return call(endpoint+'/batch'+('/preview' if preview else ''),actor=actor,headers=headers,body=body)
+        before=len(inventory()['items'])
+        assert batch(actor='service')[0]==403
+        assert batch(filename='../song.wav')[0]==422
+        assert batch(filename='song.exe')[0]==422
+        assert batch(False,corrupt=True)[0]==422
+        assert batch(False,approved=False)[0]==409
+        code,raw=batch()
+        assert code==200,raw
+        assert len(inventory()['items'])==before
+        code,raw=batch(False)
+        assert code==201,raw
+        saved=json.loads(raw)
+        assert {r['receiptId'] for r in saved['items']}=={saved['receiptId']}
+        assert call(endpoint+'/qa_take1/download')[1]==next_tone.read_bytes()
+        stop(server)
+        server=start()
+        code,raw=batch(False)
+        assert code==200 and json.loads(raw)['receiptId']==saved['receiptId'],raw
+        assert len(inventory()['items'])==before+2
+        print('BATCH',saved['receiptId'],saved['items'][1]['checksum'])
     finally:
         stop(server)
 print("PASS owner-only archive, replay, versions, media integrity, return links and five browser viewports")

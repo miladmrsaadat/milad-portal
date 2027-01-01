@@ -1,8 +1,6 @@
 'use strict';
 (()=>{
  const $=id=>document.getElementById(id);
- const fit=()=>document.documentElement.style.setProperty("--top",Math.ceil(document.querySelector(".board").getBoundingClientRect().top+scrollY)+"px");
- for(const n of document.querySelectorAll("header,.banner,#desks,#error"))new ResizeObserver(fit).observe(n);
  const states={queued:'در صف',accepted:'پذیرفته شد',working:'در حال اجرا',blocked:'دارای مانع',review:'تأیید میلاد',done:'انجام شد'};
  const kinds={idea:'ایده',opinion:'نظر',critique:'نقد',report:'گزارش',decision:'تصمیم',reply:'پاسخ',agree:'توافق',differ:'اختلاف'};
  const palette=['#93a9ff','#ef9bda','#6cf1df','#f7b772','#bfabff','#85d7ff','#ff9dad','#c6e88a'];
@@ -19,38 +17,56 @@
  }
  const options=(id,obj)=>Object.entries(obj).forEach(([key,text])=>$(id).add(new Option(text,key)));
  options('type',kinds);options('state',states);options('status',states);
- function art(i){
-   const symbol=['M53 39h14','M52 40l4 4 5-10 6 8','M53 39h14m-7-7v14','M51 43l9-9 9 9','M52 34l16 10m-16 0 16-10','M51 39q9-14 18 0q-9 14-18 0','M52 35h16m-12 8h8','M52 35l8 8 8-8'][i%8];
-   const n=el('div');
-   n.innerHTML='<svg viewBox="0 0 120 90" aria-hidden="true" fill="none" stroke="currentColor"><ellipse cx="60" cy="71" rx="53" ry="12" opacity=".4"/><ellipse cx="60" cy="69" rx="43" ry="8" fill="currentColor" opacity=".25"/>'+
-   (i===0?'<g fill="#101e34"><path d="M18 40v22a42 15 0 0 0 84 0V40"/><ellipse cx="60" cy="43" rx="42" ry="16"/><ellipse cx="60" cy="43" rx="25" ry="9" fill="currentColor" opacity=".2"/><path d="M60 41V18m-10 18V25m20 11V25m-30 9v-5m40 5v-5" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="26" r="5"/><circle cx="100" cy="26" r="5"/><circle cx="60" cy="72" r="5"/></g>':
-   '<circle cx="60" cy="37" r="33" opacity=".33" stroke-dasharray="5 4"/><path fill="#182940" d="M32 67q0-20 28-20t28 20q-28 11-56 0Z"/><rect x="36" y="15" width="48" height="41" rx="'+(9+i%4*4)+'" fill="#17263e"/><path d="M39 31q5-15 24-12" stroke-width="3" opacity=".5"/><rect x="40" y="27" width="40" height="23" rx="10" fill="#07111d"/><path d="'+symbol+'" stroke-linecap="round" stroke-width="3"/><path d="M33 33v10m54-10v10" stroke-width="4" stroke-linecap="round"/><path d="M36 61h48l-4 17H40Z" fill="#0c1a2a"/><circle cx="60" cy="69" r="2" fill="currentColor"/>')+'</svg>';
-   return n.firstChild;
+ let page=0;
+ const main=document.querySelector('main');
+ function pane(id){
+   main.dataset.pane=id;
+   document.querySelectorAll('#panes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pane===id)));
  }
+ document.querySelectorAll('#panes button').forEach(b=>b.onclick=()=>pane(b.dataset.pane));
+ $('focus').onclick=()=>{
+   pane('chat');$('focus').setAttribute('aria-pressed',String(main.classList.toggle('focus')));
+ };
+ function art(a){
+   const n=el('span',null,'medal');
+   if(a.id==='sara'){
+     const img=el('img');img.src='assets/media/sara-night.webp';img.alt='';n.append(img);
+   }else if(!a.id){
+     n.innerHTML='<svg viewBox="0 0 80 80" fill="none" stroke="currentColor" aria-hidden="true"><ellipse cx="40" cy="42" rx="29" ry="15" fill="#17283c"/><ellipse cx="40" cy="42" rx="21" ry="9"/><circle cx="40" cy="21" r="3"/><circle cx="40" cy="63" r="3"/><circle cx="17" cy="26" r="3"/><circle cx="63" cy="26" r="3"/><circle cx="17" cy="58" r="3"/><circle cx="63" cy="58" r="3"/></svg>';
+   }else n.textContent=a.id.slice(0,2).toUpperCase();
+   return n;
+ }
+ const capacity=()=>innerWidth<=1040?2:innerHeight>innerWidth?7:6;
+ $('prev').onclick=()=>{page--;rooms();};
+ $('next').onclick=()=>{page++;rooms();};
+ window.addEventListener('resize',rooms);
  function rooms(){
-   const agents=[{id:'',name:'اتاق کنفرانس',role:'همهٔ همکاران'},...data.agents];
-   const old=$('desks').scrollLeft;
+   const size=capacity(),pages=Math.max(1,Math.ceil(data.agents.length/size));
+   page=Math.min(pages-1,Math.max(page,0));
+   $('prev').disabled=page===0;$('next').disabled=page===pages-1;
+   $('page').textContent=format(page+1)+' از '+format(pages);
+   const agents=[{id:'',name:'اتاق کنفرانس',role:'همهٔ همکاران'},...data.agents.slice(page*size,(page+1)*size)];
    $('desks').replaceChildren(...agents.map((a,i)=>{
-     const b=button('',()=>choose(a.id,''),desk===a.id);b.className='desk';b.style.setProperty('--tone',palette[i%palette.length]);
+     const b=button('',()=>{choose(a.id,'');pane('queue');},desk===a.id);b.className='desk';b.style.setProperty('--tone',palette[i%palette.length]);
      const row=el('div',null,'row spread'),count=data.tasks.filter(t=>(!a.id||a.id===t.owner)&&t.status!=='done').length;
      row.append(el('strong',a.name),el('span',format(count)+' باز','badge'));
      const role=el('small',a.role);role.title=a.role;
-     b.append(art(i),row,role,el('small',a.id?(a.configured?'کلید تنظیم شده':'بدون اتصال'):'نمای کل تیم'));return b;
+     b.title=a.name+' · '+a.role;
+     b.append(art(a),row,role,el('small',a.id?(a.configured?'کلید تنظیم شده':'بدون اتصال'):'نمای کل تیم'));return b;
    }));
-   $('desks').scrollLeft=old;
    $('review').textContent='کارهای نیازمند تأیید میلاد · '+format(data.tasks.filter(t=>t.status==='review').length);
    $('kami').disabled=!data.agents.some(a=>a.id==='kami');
  }
  function listed(){
    const query=$('search').value.toLowerCase().trim();
    return data.tasks.filter(t=>(!desk||t.owner===desk)&&(!$('state').value||t.status===$('state').value)&&
-     (t.title+' '+t.id).toLowerCase().includes(query)).reverse();
+     (t.title+' '+t.id+' '+(t.projectTitle||'')+' '+(t.projectId||'')).toLowerCase().includes(query)).reverse();
  }
  function list(){
    $('deskName').textContent=desk?'میز '+name(desk):'کارهای تیم';
    const entries=listed().map(t=>{
-     const b=button('',()=>choose(desk,t.id),active===t.id);
-     b.append(el('small',t.id),el('b',t.title),el('small',name(t.owner)+' · '+states[t.status]));return b;
+     const b=button('',()=>{choose(desk,t.id);pane('chat');},active===t.id);
+     b.append(el('small',t.projectTitle||'مشترک · نیازمند تطبیق'),el('small',t.id),el('b',t.title),el('small',name(t.owner)+' · '+states[t.status]));return b;
    });
    $('list').replaceChildren(...entries.length?entries:[el('p','کاری با این مشخصات نیست.','empty')]);
  }
@@ -88,6 +104,31 @@
    $('privateLink').href='/team-chat.html'+(t?'?task='+encodeURIComponent(t.id):'');
    $('topic').textContent=t?.title||'اتاق کنفرانس';
    $('meta').textContent=t?t.id+' · مسئول '+name(t.owner):'برای شروع گفتگو یک کار بساز یا انتخاب کن.';
+   $('edit').disabled=!t;
+   const card=$('fileCard');card.replaceChildren();
+   if(t){
+     card.append(el('b',t.projectTitle||'مشترک · نیازمند تطبیق'));
+     for(const [label,value] of [
+       ['شناسهٔ پروژه',t.projectId],['اولویت',t.priority],['مجری',name(t.executorId)],['قدم بعد',t.nextAction],
+       ['وابستگی',t.dependencies],['شخصیت و مرجع',t.characters],['صورت‌جلسه',t.minutes],
+       ['آخرین گزارش',all.filter(p=>p.type==='report').at(-1)?.text],['نسخهٔ فایل',t.fileVersion],
+       ['تأیید',name(t.approvedBy)]]){
+       if(value)card.append(el('small',label+' · '+value));
+     }
+     for(const [label,url] of [['باز کردن مرجع',t.reference],['باز کردن تحویل',t.artifactLink]]){
+       if(!url||!URL.canParse(url)||new URL(url).protocol!=='https:')continue;
+       const link=el('a',label);link.target='_blank';link.href=url;link.rel='noopener noreferrer';card.append(link);
+     }
+     const history=el('details');history.append(el('summary','سابقه · '+format(t.revision)));
+     for(const item of [...t.audit].reverse()){
+       history.append(el('small',[name(item.actor||item.by),item.action,item.version?.title,item.version?.nextAction,
+        item.status,clock.format(new Date(item.at))].filter(Boolean).join(' · ')));
+       if(item.receiptId)history.append(el('code',item.receiptId));
+     }
+     card.append(history);
+     for(const [title,value] of [['شناسهٔ پیگیری',t.correlationId],['رسید',t.receiptId],['SHA-256',t.artifactSha]])
+       if(value)card.append(el('small',title),el('code',value));
+   }
    $('status').hidden=$('post').hidden=$('filters').hidden=!t;
    $('decide').disabled=!t;
    if(t)$('status').value=t.status;
@@ -102,15 +143,21 @@
    $('compareBtn').disabled=compare.length!==2;
  }
  $('compareBtn').onclick=()=>{$('pair').replaceChildren(...posts().filter(p=>compare.includes(p.id)).map(p=>entry(p,false)));$('compare').showModal();};
- $('decide').onclick=()=>{target(null);$('type').value='decision';$('text').focus();};
- $('review').onclick=()=>{
+ $('decide').onclick=()=>{pane('chat');target(null);$('type').value='decision';$('text').focus();};
+ $('review').onclick=()=>{pane('queue');
    if(busy||($('text').value.trim()&&!confirm('متن ارسال‌نشده کنار گذاشته شود؟')))return;
    $('search').value='';$('state').value='review';desk='';$('text').value='';target(null);compare=[];filter='';
    active=listed()[0]?.id||'';rooms();list();discussion(true);
  };
- $('kami').onclick=()=>{choose('kami','');$('desks').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});};
+ $('kami').onclick=()=>{pane('queue');choose('kami','');$('desks').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});};
  $('search').oninput=$('state').onchange=list;
- function editor(agent){
+ const taskFields=['projectId','executorId','priority','dependencies','characters','reference','nextAction',
+     'minutes','artifactSha','artifactLink','fileVersion'];
+ const field=k=>$(k==='minutes'?'minutesInput':k);
+ const projectOptions=()=> (data.projects||[]).map(p=>new Option(p.title+' · '+p.id,p.id));
+ const agentOptions=()=>data.agents.map(a=>new Option(a.name,a.id));
+ let editing;
+ function editor(agent,t=null){
    mode=agent?'agent':'task';$('create').reset();$('problem').textContent='';
    $('editorTitle').textContent=agent?'افزودن عضو':'کار تازه';
    $('identity').pattern=agent?'[a-z][a-z0-9_]{0,31}':'[A-Za-z0-9][A-Za-z0-9._:\\-]{0,63}';
@@ -121,8 +168,42 @@
    $('owner').replaceChildren(...data.agents.map(a=>new Option(a.name,a.id)));
    if(desk)$('owner').value=desk;
    $('notice').textContent=agent?'شناسه را با حرف کوچک انگلیسی شروع کن. اتصال ابزار این عضو به کلید مستقل سرور نیاز دارد.':'ثبت این کار به معنای دریافت یا اجرای آن توسط مسئول نیست.';
+   editing=t;
+   $('taskFields').hidden=agent;
+   $('identity').readOnly=!!t;
+   $('projectId').replaceChildren(new Option('مشترک با تمام اعضا · بدون تطبیق',''),...projectOptions());
+   $('executorId').replaceChildren(new Option('تعیین نشده',''),...agentOptions());
+   $('projectId').disabled=!!t?.projectId;
+   if(t){
+     mode='edit';$('editorTitle').textContent='ویرایش · '+t.id;
+     $('identity').value=t.id;$('title').value=t.title;$('owner').value=t.owner;
+     taskFields.forEach(k=>field(k).value=t[k]||'');
+   }
    $('editor').showModal();
  }
+ $('edit').onclick=()=>editor(false,data.tasks.find(t=>t.id===active));
+ function grants(){
+   $('grants').replaceChildren(...(data.grants||[]).map(g=>{
+     const row=el('div');
+     const expired=Date.parse(g.expiresAt)<=Date.now();
+     row.append(el('small',name(g.actor)+' · '+g.projectId+' · '+(g.revokedAt?'لغو شد':expired?'پایان یافت':clock.format(new Date(g.expiresAt)))));
+     if(!g.revokedAt&&!expired)row.append(button('لغو مجوز',async()=>{
+       if(await run({action:'revoke',projectId:g.projectId,agentId:g.actor}))grants();
+     }));
+     return row;
+   }));
+ }
+ $('access').onclick=()=>{
+   $('grantError').textContent='';
+   $('grantProject').replaceChildren(...projectOptions());$('grantAgent').replaceChildren(...agentOptions());
+   grants();$('permissions').showModal();
+ };
+ $('grantForm').onsubmit=async e=>{
+   e.preventDefault();
+   const input={action:'grant',projectId:$('grantProject').value,agentId:$('grantAgent').value,
+     expiresAt:new Date(Date.now()+Number($('ttl').value)*60000).toISOString()};
+   if(await run(input))grants();
+ };
  $('new').onclick=()=>editor(false);$('add').onclick=()=>editor(true);
  document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
  function apply(d){
@@ -151,16 +232,18 @@
    }catch(e){
      if(ticket!==request)return;
      const msg=({401:'از پورتال دوباره وارد شو.',403:'دسترسی به اتاق مجاز نیست.',409:'شناسه یا وضعیت تکراری است.',422:'شناسه، متن و مسئول را بررسی کن.',423:'ثبت موقتاً متوقف است.'})[e.status]||'اتصال به اتاق برقرار نشد. دوباره تلاش کن.';
-     if(body)$($('editor').open?'problem':'error').textContent=msg;
+     if(body)$($('permissions').open?'grantError':$('editor').open?'problem':'error').textContent=msg;
      $('sync').textContent=msg;
-     if(e.status===401||e.status===403){active=desk='';target(null);compare=[];$('compare').close();$('pair').replaceChildren();$('editor').close();apply({agents:[],tasks:[],posts:[]});}
+     if(e.status===401||e.status===403){active=desk='';target(null);compare=[];$('permissions').close();$('grants').replaceChildren();$('compare').close();$('pair').replaceChildren();$('editor').close();apply({agents:[],tasks:[],posts:[]});}
      return false;
    }finally{if(body){busy=false;document.querySelectorAll('form button,form input,form textarea,form select,#status').forEach(n=>n.disabled=false);}}
  }
  $('create').onsubmit=async e=>{
    e.preventDefault();if($('text').value.trim()&&!confirm('پس از ثبت، پیش‌نویس قبلی کنار گذاشته شود؟'))return;
    const id=$('identity').value.trim(),title=$('title').value.trim(),owner=$('owner').value;
-   if(await run(mode==='agent'?{action:mode,id,name:title,role:$('role').value.trim()}:{action:mode,id,title,owner})){
+   const details=Object.fromEntries(taskFields.map(k=>[k,field(k).value.trim()]));
+   const target=editing?{task:id,revision:String(editing.revision)}:{id};
+   if(await run(mode==='agent'?{action:mode,id,name:title,role:$('role').value.trim()}:{action:mode,...target,title,owner,...details})){
      $('editor').close();$('text').value='';$('state').value=$('search').value='';choose(mode==='agent'?id:owner,mode==='agent'?'':id);
    }
  };
@@ -170,11 +253,11 @@
    const selected=$('type').value;
    const type=selected==='agree'?'opinion':selected==='differ'?'critique':selected;
    const heading=selected!==type?kinds[selected]+' · ':'';
-   if(await run({action:'post',task:active,type,text:heading+prefix+text})){
+   if(await run({action:'post',task:active,type,text:heading+prefix+text,...(reply?{replyTo:reply.id}:{})})){
      $('text').value='';target(null);filter='';discussion(true);
    }
  };
- $('status').onchange=async()=>{if(!await run({action:'status',task:active,status:$('status').value}))discussion();};
+ $('status').onchange=async()=>{if(!await run({action:'status',task:active,status:$('status').value,revision:String(data.tasks.find(t=>t.id===active)?.revision)}))discussion();};
  $('loadMeeting').onclick=()=>$('meeting').click();
  $('meeting').onchange=async e=>{
    const file=e.target.files[0];e.target.value='';
@@ -182,6 +265,7 @@
    try{
      if(file.size>100000)throw Error();
      const rows=JSON.parse(await file.text());
+     if(Array.isArray(rows))for(const r of rows)if(Array.isArray(r)&&r[2]==='jb')r[2]='gp';
      if(!Array.isArray(rows)||!rows.length||rows.length>30||!rows.every(r=>Array.isArray(r)&&r.length===5&&
        r.every(x=>typeof x==='string'&&x.trim())&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(r[0])&&r[1].length<=240&&
        data.agents.some(a=>a.id===r[2])&&['queued','working','review','blocked'].includes(r[3])&&r[4].length<=2000)

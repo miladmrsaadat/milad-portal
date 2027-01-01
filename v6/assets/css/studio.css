@@ -1629,3 +1629,35 @@ body:is(.route-home, .route-dashboard, .route-acceptance) > .sitefoot { display:
   border-color: #2e505e;
 }
 .v7-surface:has(.out-workspace) .v7-kicker { color: #e6c180; }
+
+/* Keep the host navigation reachable while browsing long production lists. */
+body.route-v7:has(#app :is(.sound-room,#productionOutputs)) {
+  height:100dvh; min-height:0; display:flex; flex-direction:column;
+}
+body.route-v7:has(#app :is(.sound-room,#productionOutputs)) > :is(.topbar,.v7-rail,.sitefoot) { flex-shrink:0; }
+body.route-v7 #app:has(.sound-room,#productionOutputs) {
+  min-height:0; flex:1 1 auto; overflow:auto; scroll-padding-block:12px;
+  scrollbar-color:#347e80 #091d27; padding-bottom:20px;
+}
+#productionOutputs .out-rows li { border:1px solid #224350; padding:10px 12px; background:linear-gradient(115deg,#0c2330,#0a1d29); }
+#productionOutputs .out-rows li > i { color:#6fefd8; font-size:1.38rem; padding:8px; border-radius:50%; border:1px solid #36847d; }
+#productionOutputs .out-rows li:focus-within {border-color:#60e6ca}
+#productionOutputs .out-rows .btn {min-height:38px; min-width:72px}
+#productionOutputs .out-rows .btn:active {box-shadow:inset 0 2px 8px #0007}
+#productionOutputs .out-bars li:nth-child(4n+2) meter::-webkit-meter-optimum-value {background:#90b6ee}
+#productionOutputs .out-bars li:nth-child(4n+3) meter::-webkit-meter-optimum-value {background:#e3b875}
+#productionOutputs .out-bars li:nth-child(4n+4) meter::-webkit-meter-optimum-value {background:#bd9de6}
+#productionOutputs .out-art canvas {width:95%; height:60px; grid-column:1/-1}
+#productionOutputs .out-art:has(canvas) {display:grid;justify-items:center;grid-template-columns:auto auto;justify-content:stretch}
+#productionOutputs .out-art:has(canvas) i {display:none}
+#productionOutputs .out-art:has(canvas) span {grid-column:1/-1}
+@media(min-width:850px) {
+  #productionOutputs:has(.out-kpis) { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start }
+  #productionOutputs :is(.out-kpis,.out-links,details.out-box){grid-column:1/-1}
+  #productionOutputs .out-kpis {grid-template-columns:repeat(7,minmax(0,1fr))}
+  #productionOutputs .out-kpis a {padding:10px}
+}
+@media(max-width:600px) {
+  #productionOutputs .out-rows li>div {flex-basis:65%}
+  #productionOutputs .out-rows li>.btn {flex:1}
+}

@@ -206,6 +206,11 @@ window.renderToopBox = function (host, { fetcher, toast }) {
     try {
       result = await api('/item/' + item.id + '/convert', { method: 'POST', body: JSON.stringify({ mode }) });
       projects = null;
+      if(result.local || !result.receipt?.id || result.item?.conversionReceipts?.[mode]!==result.receipt.id){
+        toast(result.local?'فقط محلی ذخیره شد؛ رسید پورتال ندارد.':'پیوند موجود است؛ رسید تبدیل تأیید نشد.','warn');
+        await refresh().catch(()=>toast('فهرست تازه نشد.','warn'));
+        return;
+      }
       toast(result.duplicate ? 'پیوند قبلی بازیابی شد' : mode === 'task' ? 'تسک در پورتال ساخته شد' : 'پروژه در پورتال ساخته و وصل شد');
       await refresh();
     } catch (err) {
@@ -336,7 +341,7 @@ window.renderToopBox = function (host, { fetcher, toast }) {
   }
   function draw() {
     const q = norm(search.value);
-    const views = [['all', 'همه'], ['favorite', '★ علاقه‌مندی‌ها'], ['nearly', 'نزدیک آماده (۷۵ تا ۹۹٪)'], ['high', 'اولویت بالا'], ['vacuum', 'جاروبرقی‌شده‌ها']];
+    const views = [['all', 'همه'], ['ranked','۱۰ پیشنهاد'], ['favorite', '★ علاقه‌مندی‌ها'], ['nearly', 'نزدیک آماده (۷۵ تا ۹۹٪)'], ['high', 'اولویت بالا'], ['vacuum', 'جاروبرقی‌شده‌ها']];
     chips.replaceChildren(...views.map(([key, label]) => {
       const chip = el('button', { type: 'button', className: 'tb-chip' + (view === key ? ' is-on' : ''), textContent: label });
       chip.setAttribute('aria-pressed', String(view === key));
@@ -355,8 +360,18 @@ window.renderToopBox = function (host, { fetcher, toast }) {
       card.onclick = () => { open = open === cat.id ? '' : cat.id; draw(); };
       return card;
     }).filter(Boolean));
-    const inView = x => view === 'all' || (view === 'favorite' && x.favorite) || (view === 'nearly' && x.progress >= 75 && x.progress < 100) || (view === 'high' && x.priority === 'high') || (view === 'vacuum' && x.source === 'vacuum');
-    const list = data.items.filter(x => inView(x) && (!open || x.categoryId === open) && (!q || norm([x.title, x.text, x.prompt, x.link, catOf(x).title, x.linkedProjectTitle, (x.tags || []).join(' '), (x.checklist || []).map(c => c.text).join(' '), x.file && x.file.name].join(' ')).includes(q)));
+    const inView = x => view === 'all' || view === 'ranked' || (view === 'favorite' && x.favorite) || (view === 'nearly' && x.progress >= 75 && x.progress < 100) || (view === 'high' && x.priority === 'high') || (view === 'vacuum' && x.source === 'vacuum');
+    const list = data.items.filter(x => inView(x) && (!open || x.categoryId === open) && (!q || q.split(/\s+/).every(word => norm([x.title, x.text, x.prompt, x.link, catOf(x).title, x.linkedProjectTitle, (x.tags || []).join(' '), (x.checklist || []).map(c => c.text).join(' '), x.file && x.file.name].join(' ')).includes(word))));
+    if(view==='ranked'){
+      const score=x=>(x.favorite?4:0)+(x.priority==='high'?3:0)+(x.progress>=75&&x.progress<100?2:0);
+      list.sort((a,b)=>score(b)-score(a)||String(b.createdAt).localeCompare(String(a.createdAt))||a.id.localeCompare(b.id));
+      rows.replaceChildren(...list.slice(0,10).map(x=>el('section',{},el('small',{textContent:[
+        'امتیاز '+score(x),x.favorite&&'علاقه‌مندی',x.priority==='high'&&'اولویت بالا',
+        x.progress>=75&&x.progress<100&&'نزدیک آماده',new Date(x.createdAt).toLocaleDateString('fa-IR')
+      ].filter(Boolean).join(' · ')}),row(x))));
+      if(!list.length)rows.textContent='داده‌ای برای پیشنهاد نیست.';
+      return;
+    }
     rows.replaceChildren(...(list.length ? list.slice(0, 200).map(row) : [el('p', { className: 'tb-empty', textContent: data.items.length ? 'چیزی پیدا نشد.' : 'توپ هنوز خالی است. اولین چیزت را بینداز داخلش.' })]));
     if (list.length > 200) rows.append(el('p', { textContent: 'فقط ۲۰۰ مورد اول نشان داده شد. با جست‌وجو محدودش کن.' }));
   }

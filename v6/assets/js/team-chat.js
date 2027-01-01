@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
   const $=id=>document.getElementById(id);
-  const label={owner:'میلاد',mani:'مانی',kami:'کامی',sara:'سارا',manouch:'مَنوچ',jb:'جی‌بی'};
+  const label={owner:'میلاد',mani:'مانی',kami:'کامی',sara:'سارا',manouch:'مَنوچ',gp:'جی‌پی'};
   const clock=new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
   let rows=[],agents=[],task=new URLSearchParams(location.search).get('task')||'',reply=null,busy=false,stamp='',fetching=false,attempt=null;
   function el(tag,text) {

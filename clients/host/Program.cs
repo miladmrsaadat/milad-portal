@@ -92,24 +92,32 @@ sealed class HostWindow : Form
         };Add(check);
     }
     public HostWindow(){
-        Text="MILAD AI TEAM · RC4";Font=new Font("Segoe UI",11);ClientSize=new Size(470,Math.Min(710,Screen.PrimaryScreen!.WorkingArea.Height-60));
+        var stamp=typeof(HostWindow).Assembly.GetName().Version!.ToString();
+        var info=System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(HostWindow).Assembly);
+        if(info!=null)stamp=info.InformationalVersion;
+        Text="MILAD AI TEAM · "+stamp.Substring(0,Math.Min(24,stamp.Length));Font=new Font("Segoe UI",11);ClientSize=new Size(470,Math.Min(710,Screen.PrimaryScreen!.WorkingArea.Height-60));
         RightToLeft=RightToLeft.Yes;BackColor=Color.FromArgb(5,24,36);ForeColor=Color.White;
         Controls.Add(stack);Add(health);
+        var tray=new NotifyIcon{Icon=SystemIcons.Application,Text="MILAD AI TEAM",Visible=true};
+        tray.DoubleClick+=(_,_)=>{Show();WindowState=FormWindowState.Normal;Activate();};
+        Resize+=(_,_)=>{if(WindowState==FormWindowState.Minimized){key.UseSystemPasswordChar=true;Hide();}};
+        FormClosed+=(_,_)=>tray.Dispose();
         Add(new Label{Text="کلید مالک این اجرا · فقط برای ورود در همین رایانه"});
         Add(key);
         ButtonFor("نمایش یا پنهان کردن کلید",()=>key.UseSystemPasswordChar=!key.UseSystemPasswordChar);
         ButtonFor("کپی کلید برای ورود · پاک‌سازی پس از ۳۰ ثانیه",CopyKey);
         ButtonFor("خانه پورتال",()=>Open(Url));
         ButtonFor("کامند پس از ورود",()=>Open(Url+"command/index.html"));
-        var companion=Path.Combine(AppContext.BaseDirectory,"MiladCompanion.exe");
+        var companion=Path.Combine(root,"Start-Sara.cmd");
         ButtonFor("گجت سارا و ثبت سریع",()=>Open(companion));
         Add(phone);Add(address);
         phone.Click+=(_,_)=>ToggleBridge();
         FormClosed+=(_,_)=>CloseBridge();
         ButtonFor("شروع میزبان",Launch);
         ButtonFor("توقف میزبان",async()=>await Stop());
-        Startup("MiladPortalHost",Application.ExecutablePath,"شروع میزبان هنگام ورود به ویندوز");
+        Startup("MiladPortalHost",Path.Combine(root,"Start-MILAD.cmd"),"شروع میزبان هنگام ورود به ویندوز");
         Startup("MiladPortalCompanion",companion,"شروع گجت هنگام ورود به ویندوز");
+        Add(new TextBox{ReadOnly=true,Text=stamp,RightToLeft=RightToLeft.No});
         Shown+=(_,_)=>{Launch();timer.Start();};
         timer.Tick+=async(_,_)=>await Check();
         FormClosing+=async(_,e)=>{if(closing||!Running)return;e.Cancel=true;if(stopping)return;
