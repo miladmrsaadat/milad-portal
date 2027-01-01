@@ -1,0 +1,1 @@
+Use release/open.csv for each blocker, owner, required input and next test. Live credentials and test spending require explicit authority. Local browser and build results cannot close hardware gates. Tailscale on the owner PC does not grant this executor access to it.

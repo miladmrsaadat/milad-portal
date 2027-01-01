@@ -1,0 +1,1 @@
+One registry, one Sara and one execution path. A route label is not inference. Private Windows 10 host stays loopback. Phone pairing uses trusted private HTTPS. Owner reports Tailscale installed, connectivity unproven. Standalone Studio retains its own origin and storage. Preserve original team identities. Select tools according to measured gaps, avoid framework replacement.

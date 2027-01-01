@@ -1,0 +1,138 @@
+@font-face {
+  font-family: "Phosphor";
+  src:url("../fonts/Phosphor.woff2") format("woff2");
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+.ph {
+  /* use !important to prevent issues with browser extensions that change fonts */
+  font-family: "Phosphor" !important;
+  speak: never;
+  font-style: normal;
+  font-weight: normal;
+  font-variant: normal;
+  text-transform: none;
+  line-height: 1;
+
+  /* Enable Ligatures ================ */
+  letter-spacing: 0;
+  -webkit-font-feature-settings: "liga";
+  -moz-font-feature-settings: "liga=1";
+  -moz-font-feature-settings: "liga";
+  -ms-font-feature-settings: "liga" 1;
+  font-feature-settings: "liga";
+  -webkit-font-variant-ligatures: discretionary-ligatures;
+  font-variant-ligatures: discretionary-ligatures;
+
+  /* Better Font Rendering =========== */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ph.ph-archive:before {
+  content: "\e00c";
+}
+.ph-arrow-up-left:before {
+  content: "\e090";
+}
+.ph-broadcast:before {
+  content: "\e0f2";
+}
+.ph-calendar:before {
+  content: "\e108";
+}
+.ph-chats:before {
+  content: "\e17c";
+}
+.ph-check-square:before {
+  content: "\e186";
+}
+.ph-code:before {
+  content: "\e1bc";
+}
+.ph-download-simple:before {
+  content: "\e20c";
+}
+.ph-faders:before {
+  content: "\e228";
+}
+.ph-files:before {
+  content: "\e710";
+}
+.ph-film-strip:before {
+  content: "\e792";
+}
+.ph-flask:before {
+  content: "\e79e";
+}
+.ph-folders:before {
+  content: "\e260";
+}
+.ph-headphones:before {
+  content: "\e2a6";
+}
+.ph-heart:before {
+  content: "\e2a8";
+}
+.ph-lightning:before {
+  content: "\e2de";
+}
+.ph-magnifying-glass:before {
+  content: "\e30c";
+}
+.ph-microphone:before {
+  content: "\e326";
+}
+.ph-music-notes:before {
+  content: "\e340";
+}
+.ph-newspaper:before {
+  content: "\e344";
+}
+.ph-pause:before {
+  content: "\e39e";
+}
+.ph-planet:before {
+  content: "\e652";
+}
+.ph-play:before {
+  content: "\e3d0";
+}
+.ph-plus:before {
+  content: "\e3d4";
+}
+.ph-robot:before {
+  content: "\e762";
+}
+.ph-sliders:before {
+  content: "\e432";
+}
+.ph-sparkle:before {
+  content: "\e6a2";
+}
+.ph-speaker-high:before {
+  content: "\e44a";
+}
+.ph-speaker-slash:before {
+  content: "\e45a";
+}
+.ph-squares-four:before {
+  content: "\e464";
+}
+.ph-stop:before {
+  content: "\e46c";
+}
+.ph-target:before {
+  content: "\e47c";
+}
+.ph-terminal-window:before {
+  content: "\eae8";
+}
+.ph-vinyl-record:before {
+  content: "\ecac";
+}
+.ph-waveform:before {
+  content: "\e802";
+}
