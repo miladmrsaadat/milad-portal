@@ -17,9 +17,11 @@ const select = (values,value) => {
 };
 let toast;
 function say(text){
-  $('output').textContent=text;
+  const out=$('output');
+  if(!out)return;
+  out.textContent=text;
   clearTimeout(toast);
-  toast=setTimeout(()=>$('output').textContent='',5500);
+  toast=setTimeout(()=>{out.textContent=''},5500);
 }
 const enc=new TextEncoder(), dec=new TextDecoder();
 const random=n=>crypto.getRandomValues(new Uint8Array(n));
@@ -88,9 +90,18 @@ async function commit(next,k=key,salt=JSON.parse(raw).salt){
     channel.postMessage('changed');
   }finally{busy=false}
 }
-function lock(){
+function clearVault(){
   epoch++; key=vault=null;
+  clearTimeout(timer);clearTimeout(toast);
+  // A queued close event can run between removing the desk and reloading.
+  const dialog=$('dialog');
+  if(dialog)dialog.onclose=null;
+  const editor=$('#edit');
+  if(editor){editor.onsubmit=null;editor.replaceChildren()}
   document.body.replaceChildren();
+}
+function lock(){
+  clearVault();
   location.reload();
 }
 function activity(){
@@ -102,7 +113,7 @@ function activity(){
 }
 for(const e of ['pointerdown','keydown','input','scroll'])document.addEventListener(e,activity,true);
 document.addEventListener('visibilitychange',()=>{if(key&&Date.now()>=deadline)lock()});
-window.addEventListener('pagehide',()=>{epoch++;key=vault=null;document.body.replaceChildren()});
+window.addEventListener('pagehide',clearVault);
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 $('#lock').onclick=lock;
 function show(){
@@ -199,7 +210,12 @@ function popup(title,...elements){
   modal.append($('output'));
   if(!modal.open)modal.showModal();
 }
-modal.onclose=()=>{$("main").append($("output"));form.onsubmit=null;form.replaceChildren()};
+modal.onclose=()=>{
+  if(!modal.isConnected||modal.open)return;
+  const out=$('output'),main=$('main');
+  if(out&&main)main.append(out);
+  form.onsubmit=null;form.replaceChildren();
+};
 const saveButton=()=>make('button',{type:'submit',className:'gold',textContent:'ذخیره'});
 async function save(changes){
   try{

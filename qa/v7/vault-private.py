@@ -44,7 +44,14 @@ with tempfile.TemporaryDirectory() as root, sync_playwright() as pw:
         raw = Path(downloaded.value.path()).read_bytes()
         assert value.encode() not in raw and password.encode() not in raw
         p.keyboard.press("Escape")
-        p.click("#lock")
+        # Reproduce a delayed dialog close callback after the lock cleared the desk.
+        p.evaluate("""() => {
+            const dialog = document.querySelector('dialog');
+            const close = dialog.onclose;
+            document.querySelector('#lock').click();
+            if (dialog.isConnected) throw Error('desk still mounted');
+            close();
+        }""")
         p.locator("#enter:enabled").wait_for()
         assert not p.locator("#cards button").count()
         p.fill("#password",password+"bad")
