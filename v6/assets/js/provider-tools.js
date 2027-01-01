@@ -46,7 +46,6 @@
       <button id="pt-copy">کپی پرامپت</button>
       <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">باز کردن ChatGPT ↗</a>
     </div></section>`;
-  document.body.append(drawer);
   const get = selector => drawer.querySelector(selector);
   const project=get('#pt-project'), task=get('#pt-task'), tool=get('#pt-tool');
   const state=get('#pt-state'), check=get('#pt-check'), stop=get('#pt-stop'), prompt=get('textarea');
@@ -98,9 +97,21 @@
       if (!signal.aborted) state.textContent = 'مسیرها در دسترس نیستند. اتصال و نشست مالک را بررسی کنید.';
     }
   }
-  button.onclick = () => { drawer.showModal(); load(initialProject()); };
+  // The host can own another dialog (e.g. MiladPass). Keep the drawer detached while idle.
+  function openTools() {
+    if (drawer.open) return;
+    document.body.append(drawer);
+    drawer.showModal();
+    load(initialProject());
+  }
+  button.onclick = openTools;
+  if (rail) document.addEventListener('click', event => {
+    if (event.target.closest('[data-open-tools]')) openTools();
+  });
   get('[data-close-tools]').onclick = () => drawer.close();
-  drawer.onclose = reset;
+  drawer.onclose = () => {
+    if (!drawer.open) { reset(); drawer.remove(); }
+  };
   window.addEventListener('hashchange',()=>drawer.close());
   project.onchange = () => load(project.value);
   task.onchange = selectTask;

@@ -30,13 +30,13 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
         errors=[]
         p.on('pageerror',lambda e: errors.append(str(e)))
         for width,height,path,project in [
-            (360,800,'#/music','m14'),(390,844,'#/film','m15'),(1080,1920,'#/ideas','research'),
+            (390,844,'#/','operations'),(360,800,'#/music','m14'),(390,844,'#/film','m15'),(1080,1920,'#/ideas','research'),
             (1440,900,'#/specialty/medical','medical'),(1920,1080,'#/connections','engineering'),
             (390,844,'council.html','operations'),(360,800,'kami.html','operations'),
             (360,800,'team-chat.html','operations'),(390,844,'miladpass.html','operations')]:
             p.set_viewport_size(dict(width=width,height=height))
             p.goto(base+path,wait_until='domcontentloaded')
-            p.click('.pt-trigger')
+            p.click('.pt-trigger:visible')
             p.wait_for_function("id=>document.querySelector('#pt-project').value===id",arg=project)
             assert p.locator('#pt-tool').input_value()
             with p.expect_response('**/provider-registry/preflight') as result:
@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory() as runtime, sync_playwright() as pw:
             assert p.locator('#provider-tools').evaluate('d=>d.scrollWidth<=d.clientWidth+1')
             print(width,path,project,data['providerId'],data['correlationId'],'manual, exact clipboard, replay')
             p.locator('#provider-tools').evaluate('d=>d.scrollTop=0')
-            p.screenshot(path=str(out/('tools-'+str(width)+'-'+path.split('/')[-1]+'.png')))
+            p.screenshot(path=str(out/('tools-'+str(width)+'-'+(path.split('/')[-1] or 'home')+'.png')))
             p.keyboard.press('Escape')
             p.locator('#provider-tools').wait_for(state='hidden')
         assert not errors, errors
