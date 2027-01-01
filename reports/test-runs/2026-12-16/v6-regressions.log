@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: stable project IDs resolve page after filtering and pagination
+ok 1 - stable project IDs resolve page after filtering and pagination
+  ---
+  duration_ms: 40.668598
+  type: 'test'
+  ...
+# Subtest: date-only due dates validate without UTC reinterpretation; zone date keys honor configured zone/DST
+ok 2 - date-only due dates validate without UTC reinterpretation; zone date keys honor configured zone/DST
+  ---
+  duration_ms: 12.392633
+  type: 'test'
+  ...
+# Subtest: backup sanitizer removes credential-like nested keys
+ok 3 - backup sanitizer removes credential-like nested keys
+  ---
+  duration_ms: 3.283016
+  type: 'test'
+  ...
+# Subtest: backup validation rejects partial/corrupt packets and accepts V6 legacy shape
+ok 4 - backup validation rejects partial/corrupt packets and accepts V6 legacy shape
+  ---
+  duration_ms: 2.777327
+  type: 'test'
+  ...
+# Subtest: backup merge preserves higher revision and newer timestamp
+ok 5 - backup merge preserves higher revision and newer timestamp
+  ---
+  duration_ms: 1.463168
+  type: 'test'
+  ...
+# Subtest: Sara assignment uses the declared idempotent PATCH contract and stores stable operation IDs
+ok 6 - Sara assignment uses the declared idempotent PATCH contract and stores stable operation IDs
+  ---
+  duration_ms: 0.400908
+  type: 'test'
+  ...
+# Subtest: sync reconciliation retains local tasks, projects, and history on error or stale server data
+ok 7 - sync reconciliation retains local tasks, projects, and history on error or stale server data
+  ---
+  duration_ms: 0.384145
+  type: 'test'
+  ...
+# Subtest: video playback checks visibility and explicit motion/night gates
+ok 8 - video playback checks visibility and explicit motion/night gates
+  ---
+  duration_ms: 0.371812
+  type: 'test'
+  ...
+# Subtest: Astra UI estimate shows input/output totals, current context and unknown-cost caveat
+ok 9 - Astra UI estimate shows input/output totals, current context and unknown-cost caveat
+  ---
+  duration_ms: 2.227116
+  type: 'test'
+  ...
+# Subtest: binary SHA-256 validation fails closed before restore
+ok 10 - binary SHA-256 validation fails closed before restore
+  ---
+  duration_ms: 15.19689
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 88.343512

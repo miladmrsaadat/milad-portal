@@ -1,0 +1,30 @@
+{
+  "suite": "cover-art-lab-target-v2",
+  "status": "PASS",
+  "pure": {
+    "schema": "milad-cover-art/2",
+    "targetContract": "independent song/provider-account/provider-song/audio-version/asset/hash",
+    "decoder": "valid PNG decoded; truncated PNG rejected"
+  },
+  "gateway": {
+    "status": "PASS",
+    "projects": 2,
+    "songs": 2,
+    "audioVersions": 3,
+    "applications": 4,
+    "activeTargets": 3,
+    "providerCalls": 0,
+    "tests": [
+      "cross-project/version/audio mismatch",
+      "account-scoped target",
+      "target-bound consent and SHA-256",
+      "image/audio hash and missing bytes",
+      "idempotency replay/conflict and duplicate application",
+      "concurrent replacement",
+      "replacement isolated by exact target"
+    ]
+  },
+  "scopes": {
+    "limitedServiceScope": "403 forbidden"
+  }
+}

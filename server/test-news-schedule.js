@@ -1,0 +1,41 @@
+'use strict';
+const assert=require('node:assert/strict');
+const news=require('./news-hub');
+const hosts=['example.org'];
+const at='2026-12-18T19:30:00Z';
+const common={category:'ai',originalUrl:'https://example.org/article',source:'QA',title:'آزمون',summary:'آزمایشی',publishedAt:'2026-12-18T12:00:00Z'};
+const league={season:'2026',region:'fixture',phase:'league',teamCount:4,
+  standings:[4,3,2,1].map(rank=>({rank,played:3,points:10-rank,team:'تیم '+rank,teamId:'id'+rank})),
+  results:[{homeId:'id4',awayId:'id3',home:'تیم چهار',away:'تیم سه',homeGoals:2,awayGoals:1,matchId:'m1',kickoff:'2026-12-18T10:00:00Z'}]};
+const rows=[{...common,category:'epl',league},...[4,1,2].map(priority=>({...common,category:'iran-fixtures',priority,
+  matchId:'m'+priority,competition:'جام آزمایشی',status:priority===2?'tbd':'scheduled',kickoff:'2026-12-19T13:15:00Z'}))];
+const opts={at,rows,hosts,authorized:true};
+const db={};
+assert.equal(news.tick(db,{...opts,authorized:false}),null);
+assert.equal(news.tick(db,{...opts,at:'2026-12-18T19:29:59Z'}),null);
+assert.equal(news.tick(db,{...opts,hosts:[]}).state,'failed');
+assert.equal(news.tick(db,opts),null);
+const resumed=JSON.parse(JSON.stringify(db));
+assert.equal(news.tick(resumed,{...opts,rows:[],at:'2026-12-18T19:35:00Z'}).state,'empty');
+assert.equal(news.tick(resumed,{...opts,at:'2026-12-18T19:50:00Z'}).state,'partial');
+assert.equal(news.tick(resumed,{...opts,at:'2026-12-18T21:50:00Z'}),null);
+assert.equal(resumed.newsReceipts.length,3);
+const find=id=>resumed.newsSnapshot.categories.find(c=>c.id===id);
+assert.deepEqual(find('iran-fixtures').items.map(x=>x.priority),[1,2,4]);
+assert.equal(find('iran-fixtures').items[1].kickoff,null);
+assert.equal(find('epl').league.complete,true);
+assert.deepEqual(find('epl').league.standings.map(t=>t.rank),[1,2,3,4]);
+const next='2026-12-19T19:30:00Z';
+assert.equal(news.tick(resumed,{...opts,at:next,cancelled:true}).state,'cancelled');
+assert.equal(news.tick(resumed,{...opts,at:next}),null);
+assert.equal(news.tick(resumed,{...opts,at:'2026-12-19T23:00:00Z',zone:'UTC',rows:[common]}).state,'partial');
+assert.equal(find('epl').state,'stale');
+assert.equal(find('epl').league.standings.length,4);
+assert.equal(news.current(resumed,'2026-12-22T00:00:00Z').state,'stale');
+assert.throws(()=>news.ingest(resumed,[{...rows[0],league:{...league,phase:'knockout'}}],hosts,at));
+assert(news.ingest(resumed,[{...rows[0],league:{...league,phase:'knockout',standings:[]}}],hosts,at));
+assert.equal(find('epl').league.standings.length,0);
+assert.throws(()=>news.ingest({},[{...rows[1],kickoff:'2026-12-19'}],hosts,at));
+assert.equal(news.SCHEDULE.enabled,false);
+if(require.main===module)console.log('PASS Tehran boundary, retries, restart, cancellation, stale category, fixture ordering and knockout');
+module.exports={rows,hosts};

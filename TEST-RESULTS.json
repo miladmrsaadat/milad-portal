@@ -1,0 +1,1232 @@
+{
+  "ownerReview6": {
+    "productSha": "1c51fb85ff0d61f2152696b230ba3a9b5967459a",
+    "base": "16507a4d7cf1b43d79ca6cf268b473225bbb7028",
+    "scope": "Incremental loopback tests across the review. No live paid or hardware tests. Earlier sections are historical.",
+    "lastExit": {
+      "run": 0,
+      "library": 0,
+      "catalog": 0,
+      "independent": 0,
+      "routes": 0,
+      "affairs": 0,
+      "news": 0,
+      "notes-pilot": 0,
+      "listening": 0,
+      "studio": 0,
+      "panels": 0,
+      "visual": 0,
+      "interaction": 0,
+      "offline": 0,
+      "pages": 0,
+      "toop": 0,
+      "package": 0,
+      "performance": 0
+    },
+    "server": {
+      "test-acoustics": {
+        "exit": 0,
+        "seconds": 1.8
+      },
+      "test-audio-intelligence": {
+        "exit": 0,
+        "seconds": 0.82
+      },
+      "test-audio-responsive": {
+        "exit": 0,
+        "seconds": 9.45
+      },
+      "test-cover-art-responsive": {
+        "exit": 0,
+        "seconds": 20.07
+      },
+      "test-cover-art": {
+        "exit": 0,
+        "seconds": 3.05
+      },
+      "test-dsp": {
+        "exit": 0,
+        "seconds": 1.55
+      },
+      "test-film-source": {
+        "exit": 0,
+        "seconds": 3.18
+      },
+      "test-film": {
+        "exit": 0,
+        "seconds": 4.36
+      },
+      "test-interruption": {
+        "exit": 0,
+        "seconds": 1.03
+      },
+      "test-news-hub": {
+        "exit": 0,
+        "seconds": 0.06
+      },
+      "test-news-schedule": {
+        "exit": 0,
+        "seconds": 0.06
+      },
+      "test-news-worker": {
+        "exit": 0,
+        "seconds": 0.16
+      },
+      "test-owner-session": {
+        "exit": 0,
+        "seconds": 0.17
+      },
+      "test-persian-music-intelligence": {
+        "exit": 0,
+        "seconds": 0.47
+      },
+      "test-preview-route-acceptance": {
+        "exit": 0,
+        "seconds": 34.0
+      },
+      "test-private-news-route": {
+        "exit": 0,
+        "seconds": 0.16
+      },
+      "test-public-demo-browser": {
+        "exit": 0,
+        "seconds": 1.75
+      },
+      "test-public-demo": {
+        "exit": 0,
+        "seconds": 0.17
+      },
+      "test-quality-gate": {
+        "exit": 0,
+        "seconds": 0.77
+      },
+      "test-snapshot": {
+        "exit": 0,
+        "seconds": 0.39
+      },
+      "test-studio": {
+        "exit": 0,
+        "seconds": 0.52
+      },
+      "test-task-update": {
+        "exit": 0,
+        "seconds": 0.26
+      },
+      "test-text-policy": {
+        "exit": 0,
+        "seconds": 0.21
+      },
+      "test-v6-regressions": {
+        "exit": 0,
+        "seconds": 0.11
+      }
+    },
+    "routes": 135,
+    "providerDestinations": 14,
+    "viewports": 5,
+    "axePages": 6,
+    "performanceMs": {
+      "min": 833,
+      "median": 1265,
+      "max": 1930
+    },
+    "reproduce": "bash qa/v7/review.sh /path/to/R3"
+  },
+  "r3Current": {
+    "date": "2026-12-19",
+    "productSha": "790bac1f01e7bead178b84c9e99cbb607fc378cf",
+    "remoteSha": "16507a4d7cf1b43d79ca6cf268b473225bbb7028",
+    "pushed": false,
+    "releaseAccepted": false,
+    "coverage": "qa/v7/acceptance.csv",
+    "suites": {
+      "test-acoustics": {
+        "exit": 0,
+        "seconds": 1.48
+      },
+      "test-audio-intelligence": {
+        "exit": 0,
+        "seconds": 0.67
+      },
+      "test-audio-responsive": {
+        "exit": 0,
+        "seconds": 7.97
+      },
+      "test-cover-art-responsive": {
+        "exit": 0,
+        "seconds": 17.36
+      },
+      "test-cover-art": {
+        "exit": 0,
+        "seconds": 2.49
+      },
+      "test-dsp": {
+        "exit": 0,
+        "seconds": 1.12
+      },
+      "test-film-source": {
+        "exit": 0,
+        "seconds": 2.53
+      },
+      "test-film": {
+        "exit": 0,
+        "seconds": 4.09
+      },
+      "test-interruption": {
+        "exit": 0,
+        "seconds": 0.97
+      },
+      "test-news-hub": {
+        "exit": 0,
+        "seconds": 0.06
+      },
+      "test-news-schedule": {
+        "exit": 0,
+        "seconds": 0.07
+      },
+      "test-owner-session": {
+        "exit": 0,
+        "seconds": 0.17
+      },
+      "test-persian-music-intelligence": {
+        "exit": 0,
+        "seconds": 0.62
+      },
+      "test-preview-route-acceptance": {
+        "exit": 0,
+        "seconds": 24.62
+      },
+      "test-private-news-route": {
+        "exit": 0,
+        "seconds": 0.11
+      },
+      "test-public-demo-browser": {
+        "exit": 0,
+        "seconds": 1.34
+      },
+      "test-public-demo": {
+        "exit": 0,
+        "seconds": 0.16
+      },
+      "test-quality-gate": {
+        "exit": 0,
+        "seconds": 0.72
+      },
+      "test-snapshot": {
+        "exit": 0,
+        "seconds": 0.06
+      },
+      "test-studio": {
+        "exit": 0,
+        "seconds": 0.37
+      },
+      "test-task-update": {
+        "exit": 0,
+        "seconds": 0.26
+      },
+      "test-text-policy": {
+        "exit": 0,
+        "seconds": 0.16
+      },
+      "test-v6-regressions": {
+        "exit": 0,
+        "seconds": 0.22
+      }
+    },
+    "studio": {
+      "times": [
+        [
+          0.609524,
+          false
+        ],
+        [
+          0.928798,
+          false
+        ],
+        [
+          1.19873,
+          false
+        ],
+        [
+          1.495128,
+          false
+        ],
+        [
+          1.717044,
+          false
+        ],
+        [
+          1.988209,
+          false
+        ]
+      ],
+      "tasks": 6,
+      "restart": true,
+      "encryptedRestore": true,
+      "film": {
+        "files": {
+          "movie.mp4": "2fbba1633d4c30b9b6d68fb830ebedc782013d12bead599b30ae3dedad8c7022",
+          "cover.png": "0d3a72fdd175ce8b536f0f852370ca30dcc0777defe44932a4f763a96a64b4d1"
+        },
+        "sourceHashes": [
+          "de2d202d9f726623dba3599752baa114384867db82d9100c159704d3bc0af4b7"
+        ],
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "duration": 7,
+        "audio": true,
+        "audioCodec": "aac",
+        "soundtrackHash": "78cdae322333401df795b4739b40c5b5800ed1431e252434a476519f0901c26c"
+      },
+      "audioSec": 14
+    },
+    "affairs": [
+      {
+        "width": 1920,
+        "count": 9,
+        "dx": 0,
+        "dy": 0,
+        "slots": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "projects": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ],
+        "overflow": 0
+      },
+      {
+        "width": 1440,
+        "count": 9,
+        "dx": 0.015625,
+        "dy": 0,
+        "slots": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "projects": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ],
+        "overflow": 0
+      },
+      {
+        "width": 1080,
+        "count": 9,
+        "dx": 0,
+        "dy": 0,
+        "slots": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "projects": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ],
+        "overflow": 0
+      },
+      {
+        "width": 390,
+        "count": 9,
+        "dx": 0,
+        "dy": 0,
+        "slots": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "projects": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ],
+        "overflow": 0
+      },
+      {
+        "width": 360,
+        "count": 9,
+        "dx": 0,
+        "dy": 0,
+        "slots": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "projects": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ],
+        "overflow": 0
+      }
+    ],
+    "offline": {
+      "V7-QA-online": true,
+      "V7-QA-deferred": true,
+      "V7-QA-refer-offline": true
+    },
+    "visualChecks": 30,
+    "axeDemoChecks": 6,
+    "providerTests": "MOCK ONLY",
+    "native": "NOT_RUN",
+    "previousProductSha": "bb62b316291aa87bff7e3e8724c6a799ba41d7ac",
+    "retainedEvidence": "Incremental runs in this cycle. Notes-pilot results retained from prior cycle. No paid calls.",
+    "listening": {
+      "stereoFiles": 2,
+      "channels": 4,
+      "synthetic": true,
+      "viewports": 5,
+      "rejected": [
+        "stale revision of map",
+        "reverse order",
+        "wrong digest"
+      ],
+      "played": [
+        4,
+        3
+      ],
+      "titleAfterReload": true
+    },
+    "news": [
+      {
+        "width": 1920,
+        "card": [
+          476,
+          594
+        ],
+        "categories": 15
+      },
+      {
+        "width": 1440,
+        "card": [
+          371,
+          594
+        ],
+        "categories": 15
+      },
+      {
+        "width": 1080,
+        "card": [
+          498,
+          594
+        ],
+        "categories": 15
+      },
+      {
+        "width": 390,
+        "card": [
+          364,
+          594
+        ],
+        "categories": 15
+      },
+      {
+        "width": 360,
+        "card": [
+          334,
+          594
+        ],
+        "categories": 15
+      }
+    ],
+    "notes": {
+      "inputSha256": "97d4c098d7a698771edda8ab8ec021bf247de1250e83a3c048587fb6482a0ba3",
+      "calls": 0,
+      "costUSD": 0,
+      "Manus": null,
+      "score": null,
+      "reference": {
+        "passed": 11,
+        "elapsed": 0.3597482940022019,
+        "bytes": 12288
+      },
+      "candidate": {
+        "passed": 11,
+        "elapsed": 0.6640235279992339,
+        "bytes": 2
+      },
+      "childrenPeakKiB": 11904
+    },
+    "routes": [
+      [
+        "gpt",
+        "video",
+        "scenes"
+      ],
+      [
+        "gpt",
+        "storyboard",
+        "storyboard"
+      ],
+      [
+        "gpt",
+        "timeline",
+        "edit"
+      ],
+      [
+        "gpt",
+        "subtitles",
+        "subtitles"
+      ],
+      [
+        "gpt",
+        "fa_dubbing",
+        "fa_dubbing"
+      ],
+      [
+        "gpt",
+        "suno_music",
+        "suno"
+      ],
+      [
+        "gpt",
+        "handoff",
+        "handoff"
+      ],
+      [
+        "gemini",
+        "video",
+        "scenes"
+      ],
+      [
+        "gemini",
+        "storyboard",
+        "storyboard"
+      ],
+      [
+        "gemini",
+        "timeline",
+        "edit"
+      ],
+      [
+        "gemini",
+        "subtitles",
+        "subtitles"
+      ],
+      [
+        "gemini",
+        "fa_dubbing",
+        "fa_dubbing"
+      ],
+      [
+        "gemini",
+        "suno_music",
+        "suno"
+      ],
+      [
+        "gemini",
+        "handoff",
+        "handoff"
+      ]
+    ],
+    "additionalLayouts": 135,
+    "independentPanel": {
+      "ownerExport": "awaiting_export",
+      "crossSiteStorage": "blocked in Chromium",
+      "siblingOriginIsolation": "PASS synthetic hosts only"
+    },
+    "catalog": "PASS synthetic private revision history, review and filters"
+  },
+  "historicalNotice": "Remaining top-level fields refer to the prior milestone",
+  "date": "2026-12-17",
+  "language": "fa",
+  "repository": "miladmrsaadat/milad-portal",
+  "branch": "integration/manus-unified-v7",
+  "verifiedHistoricalCheckpoint": "c43166e30997c8b6f02c7083499e0ba40f0c69d6",
+  "testedBaseCommit": "fddd6524a7d518cfa1f3c5662774bdf5ac1dc0fe",
+  "checkpointCommit": "94822685d940571da7e9397940b16ecb647cdf85",
+  "pushedToRemote": true,
+  "workingTreeChanges": "Committed and pushed to origin/integration/manus-unified-v7; final closeout documentation follows the tested code/evidence commit b6f1ecdf6853c027d168d29a8df40fc9dfda2b15.",
+  "pullRequest": {
+    "number": 7,
+    "url": "https://github.com/miladmrsaadat/milad-portal/pull/7",
+    "state": "OPEN",
+    "draft": true,
+    "base": "main",
+    "merged": false
+  },
+  "environment": {
+    "runtime": "Node.js local synthetic Gateway",
+    "browser": "Headless Chromium 156 over CDP; synthetic-only Preview",
+    "testData": "Synthetic project state and generated image/audio fixtures; no private media uploaded",
+    "providerNetwork": "No live Suno, Astra/OpenAI, Google or other provider request",
+    "providerCalls": 0,
+    "preview": "https://8328-iqnu062bakuhmjqh0mbie-b8c0db24.us5.manus.computer; local target http://127.0.0.1:3000"
+  },
+  "passed": [
+    {
+      "name": "v7-quality-gate",
+      "status": "PASS",
+      "command": "node server/test-quality-gate.js",
+      "checks": 15,
+      "evidence": "reports/test-runs/2026-12-16/quality.log"
+    },
+    {
+      "name": "task-update-api",
+      "status": "PASS",
+      "command": "node server/test-task-update.js",
+      "evidence": "reports/test-runs/2026-12-16/task-update.log"
+    },
+    {
+      "name": "v6-regressions",
+      "status": "PASS",
+      "command": "node server/test-v6-regressions.js",
+      "checks": 10,
+      "evidence": "reports/test-runs/2026-12-16/v6-regressions.log"
+    },
+    {
+      "name": "astra-audio-intelligence",
+      "status": "PASS",
+      "command": "node server/test-audio-intelligence.js",
+      "adapter": "MOCK",
+      "checks": [
+        "synthetic upload/consent/scope/idempotency and fail-closed behavior",
+        "native-shaped input_audio request to mock adapter",
+        "dated model/rate-card calculations and unknown-rate behavior",
+        "usage metadata, insufficient budget rejection and OpenAPI contract",
+        "zero live API calls"
+      ],
+      "costCaveat": "estimateInputCostUsd is input-only; request/UI total estimate also accounts for the configured output ceiling. No estimate is actual billing.",
+      "evidence": "reports/test-runs/2026-12-16/audio-intelligence.log"
+    },
+    {
+      "name": "astra-responsive-ui",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 ASTRA_SCREENSHOT_DIR=reports/astra-audio node server/test-audio-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "horizontalOverflow": false,
+      "liveProviderCalls": 0,
+      "evidence": "reports/test-runs/2026-12-16/audio-responsive.log"
+    },
+    {
+      "name": "cover-art-api-workflow-target-v2",
+      "status": "PASS",
+      "command": "node server/test-cover-art.js",
+      "checks": [
+        "target-bound song/project/provider/account/audio-version/asset identity",
+        "target-bound consent and checksum validation",
+        "per-target approval, apply, history and replacement isolation",
+        "revision/idempotency, upload validation and private asset mode",
+        "zero Suno requests"
+      ],
+      "liveProviderCalls": 0,
+      "evidence": "reports/test-runs/2026-12-16/cover-art-api.log"
+    },
+    {
+      "name": "cover-art-responsive-ui-target-v2",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:4188 COVER_ART_SCREENSHOT_DIR=reports/cover-art-lab node server/test-cover-art-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "horizontalOverflow": false,
+      "liveSunoRequests": 0,
+      "evidence": "reports/test-runs/2026-12-16/cover-art-responsive.log"
+    },
+    {
+      "name": "persian-music-intelligence",
+      "status": "PASS",
+      "command": "node server/test-persian-music-intelligence.js",
+      "checks": 15,
+      "scope": "Local catalog, source/provenance fields, preflight/QA contracts and exact lyric preservation; not live listening or provider execution.",
+      "evidence": "reports/test-runs/2026-12-16/persian-music.log"
+    },
+    {
+      "name": "full-page-visual-captures",
+      "status": "PASS",
+      "command": "node -e manifest validation in reports/screenshots/full-page/manifest.json",
+      "captures": 15,
+      "routes": [
+        "HOME",
+        "DASHBOARD",
+        "MUSIC"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "horizontalOverflow": false,
+      "syntheticStateOnly": true,
+      "acceptance": "Capture/render and width check only; visual owner sign-off NOT ACCEPTED.",
+      "manifest": "reports/screenshots/full-page/manifest.json"
+    },
+    {
+      "name": "syntax-and-diff-check",
+      "status": "PASS",
+      "commands": [
+        "node --check on every changed JavaScript file",
+        "git diff --check"
+      ]
+    },
+    {
+      "name": "preview-health",
+      "status": "PASS",
+      "url": "http://127.0.0.1:4188/api/v1/health",
+      "httpStatus": 200,
+      "schema": "milad-v7-server/2"
+    },
+    {
+      "name": "news-hub-contract",
+      "status": "PASS",
+      "command": "node server/test-news-hub.js",
+      "checks": [
+        "15 fixed categories",
+        "public synthetic fixture separated from private unavailable snapshot",
+        "schedule disabled",
+        "retry cap and idempotency",
+        "source URL allowlist"
+      ]
+    },
+    {
+      "name": "private-news-route-auth-scope",
+      "status": "PASS",
+      "command": "node server/test-private-news-route.js",
+      "checks": [
+        "unauthenticated request 401",
+        "invalid token 401",
+        "authorized private response unavailable with empty categories",
+        "no demo fixture in private response"
+      ]
+    },
+    {
+      "name": "public-demo-backend-boundary",
+      "status": "PASS",
+      "command": "node server/test-public-demo.js",
+      "checks": [
+        "14 mutation methods rejected",
+        "synthetic GET contract",
+        "static asset allowlist",
+        "security headers",
+        "zero persistence"
+      ]
+    },
+    {
+      "name": "public-demo-browser-isolation",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-public-demo-browser.js",
+      "checks": [
+        "no local/session storage reads or writes",
+        "no private canary",
+        "no private assets",
+        "no external/provider requests",
+        "no runtime persistence"
+      ],
+      "evidence": "reports/test-runs/2026-12-17/public-demo-browser.json"
+    },
+    {
+      "name": "preview-route-acceptance",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-preview-route-acceptance.js",
+      "routeViewportCases": 30,
+      "routes": [
+        "home",
+        "dashboard",
+        "news",
+        "news-invalid",
+        "command",
+        "music"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "newsCategories": 15,
+      "newsItems": 45,
+      "horizontalOverflow": false,
+      "keyboardFocusVisible": true,
+      "reducedMotion": true,
+      "externalRequests": 0,
+      "privateAssetsRequested": 0,
+      "evidence": "reports/test-runs/2026-12-17/preview-route-acceptance.json",
+      "screenshots": "reports/preview-acceptance/",
+      "visualOwnerSignoff": "PENDING"
+    },
+    {
+      "name": "cover-art-and-music-intake-responsive",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-cover-art-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "workflowOptions": 2,
+      "revisionHistory": true,
+      "creditCap": 0,
+      "providerRequests": 0
+    },
+    {
+      "name": "astra-responsive-regression",
+      "status": "PASS",
+      "command": "PORTAL_PREVIEW_URL=http://127.0.0.1:3000 node server/test-audio-responsive.js",
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1080x1920",
+        "390x844",
+        "360x800"
+      ],
+      "consentLifecycle": [
+        "storage consent invalidated on file change",
+        "provider consent rejected without asset"
+      ],
+      "providerRequests": 0
+    },
+    {
+      "name": "core-and-music-regressions-2026-12-17",
+      "status": "PASS",
+      "commands": [
+        "node server/test-quality-gate.js",
+        "node server/test-task-update.js",
+        "node server/test-v6-regressions.js",
+        "node server/test-audio-intelligence.js",
+        "node server/test-cover-art.js",
+        "node server/test-persian-music-intelligence.js",
+        "node --check server/index.js",
+        "node --check server/news-hub.js",
+        "node --check v6/assets/js/app.js",
+        "git diff --check"
+      ],
+      "checks": "quality-gate 15; task update suite; V6 regressions 10; Astra mock; Cover Art target-v2; Persian Music Intelligence 15",
+      "liveProviderCalls": 0
+    }
+  ],
+  "visualCompliance": {
+    "status": "NOT ACCEPTED",
+    "reason": "Four approved references were inspected side-by-side with full-page Preview images. Home, dashboard landscape/portrait and Music retain material composition differences. Public demo uses a neutral synthetic mark instead of protected/private identities. Owner visual sign-off remains pending.",
+    "report": "VISUAL-COMPLIANCE.md",
+    "evidence": "reports/preview-acceptance/"
+  },
+  "blocked": [
+    "Suno provider/MCP, live generation/edit/library sync and real credit balances are unavailable or unverified.",
+    "Production auth, TLS, encryption, durable storage, retention and cross-device recovery were not tested.",
+    "Film Studio authorized source and code-use rights are unresolved; no external source code was copied.",
+    "Work/Codex dispatch/import and optional Google/OpenAI account entitlements remain unconfigured or UNKNOWN.",
+    "Visual composition work remains incomplete; owner sign-off is pending.",
+    "WebDev security scan reports BLOCKED_UPGRADE_REQUIRED; no publication or bypass.",
+    "Production auth/TLS/storage and device/native module acceptance remain untested.",
+    "Provider entitlements and runtime schemas are unverified; no live calls were made.",
+    "Film Studio source rights remain unresolved."
+  ],
+  "notRun": [
+    "Any live provider request, paid call, account connection/change or credit lookup",
+    "Production identity/TLS/storage and real private-file transfer",
+    "Sara native/mobile/desktop, Milad Command physical-device, Film Studio render, Prompt Hub, Tool Center and private registry import suites",
+    "Full keyboard/focus/screen-reader/touch/reduced-motion/performance QA",
+    "Two-client offline/restart/replay tests for all task/calendar modules",
+    "Owner visual sign-off; screen-reader and real touch/device acceptance; performance/GPU testing.",
+    "Native Sara/Command and Film Studio render acceptance; production service integration."
+  ],
+  "safety": {
+    "paidProviderCalls": false,
+    "liveProviderCalls": 0,
+    "sunoRequests": 0,
+    "privateMediaUploaded": false,
+    "externalPrivateDataTransfer": false,
+    "publicDeployment": false,
+    "mainMerge": false,
+    "forcePush": false,
+    "visualSignoffClaimed": false,
+    "autoPublish": false,
+    "analyticsEnabled": false,
+    "privateDataTransferred": false
+  },
+  "publicDemo": {
+    "status": "PREVIEW_READY_NOT_PUBLISHED",
+    "manusPreview": "https://8328-iqnu062bakuhmjqh0mbie-b8c0db24.us5.manus.computer",
+    "readOnlyApi": true,
+    "syntheticDataOnly": true,
+    "persistentStorage": false,
+    "uploadsDisabled": true,
+    "externalProviderCallsDisabled": true,
+    "originalDataJsPresentInWebDevWorkspace": false,
+    "analyticsEnabled": false,
+    "databaseEnabled": false,
+    "autoPublish": false,
+    "securityScan": "BLOCKED_UPGRADE_REQUIRED",
+    "checks": [
+      "HTTP preview shell and Persian synthetic-data banner",
+      "/manus-routes.json is valid JSON",
+      "/api/v1/health reports public-demo/readOnly/syntheticDataOnly",
+      "POST /api/v1/tasks rejected with 405",
+      "/assets/js/data.js inaccessible with 404",
+      "security headers present",
+      "13 mutation methods rejected",
+      "browser confirms demo flag, IndexedDB disabled, no file inputs or external links",
+      "news snapshot is synthetic-only; private route requires auth and remains unavailable",
+      "30 route/viewport acceptance cases; zero external requests and private asset requests",
+      "storage remains unchanged through UI startup and music intake"
+    ]
+  },
+  "closeoutCommit": "b6f1ecdf6853c027d168d29a8df40fc9dfda2b15",
+  "verifiedRemoteIntegration": "b6f1ecdf6853c027d168d29a8df40fc9dfda2b15",
+  "verifiedRemoteMain": "5fbb09ff3801ac406e06293a040ddc73ef7da162",
+  "priorR3": {
+    "date": "2026-12-18",
+    "productSha": "5a489399acdb259a18ee8c66f6eff7966423c889",
+    "remoteSha": "16507a4d7cf1b43d79ca6cf268b473225bbb7028",
+    "pushed": false,
+    "releaseAccepted": false,
+    "coverage": "qa/v7/acceptance.csv",
+    "suites": {
+      "test-audio-intelligence": {
+        "exit": 0,
+        "seconds": 0.99
+      },
+      "test-audio-responsive": {
+        "exit": 0,
+        "seconds": 8.4
+      },
+      "test-cover-art-responsive": {
+        "exit": 0,
+        "seconds": 16.98
+      },
+      "test-cover-art": {
+        "exit": 0,
+        "seconds": 3.12
+      },
+      "test-dsp": {
+        "exit": 0,
+        "seconds": 1.27
+      },
+      "test-film": {
+        "exit": 0,
+        "seconds": 6.3
+      },
+      "test-news-hub": {
+        "exit": 0,
+        "seconds": 0.13
+      },
+      "test-owner-session": {
+        "exit": 0,
+        "seconds": 0.27
+      },
+      "test-persian-music-intelligence": {
+        "exit": 0,
+        "seconds": 0.67
+      },
+      "test-preview-route-acceptance": {
+        "exit": 0,
+        "seconds": 28.8
+      },
+      "test-private-news-route": {
+        "exit": 0,
+        "seconds": 0.16
+      },
+      "test-public-demo-browser": {
+        "exit": 0,
+        "seconds": 1.92
+      },
+      "test-public-demo": {
+        "exit": 0,
+        "seconds": 0.16
+      },
+      "test-quality-gate": {
+        "exit": 0,
+        "seconds": 0.77
+      },
+      "test-studio": {
+        "exit": 0,
+        "seconds": 0.42
+      },
+      "test-task-update": {
+        "exit": 0,
+        "seconds": 0.58
+      },
+      "test-text-policy": {
+        "exit": 0,
+        "seconds": 0.21
+      },
+      "test-v6-regressions": {
+        "exit": 0,
+        "seconds": 0.11
+      }
+    },
+    "studio": {
+      "times": [
+        [
+          0.648284,
+          false
+        ],
+        [
+          0.949116,
+          false
+        ],
+        [
+          1.219048,
+          false
+        ],
+        [
+          1.507807,
+          false
+        ],
+        [
+          1.70858,
+          false
+        ],
+        [
+          1.978959,
+          false
+        ]
+      ],
+      "tasks": 6,
+      "restart": true,
+      "film": {
+        "files": {
+          "movie.mp4": "51a0c64e6ba719cb55cf2f07a95062ce494dcaf7941c42b39d85665e547f29a3",
+          "cover.png": "2276e67cfef9c0d870f50d2edd3367098f9e809be2486b4ee46c1b2480955255"
+        },
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "duration": 7,
+        "audio": true,
+        "audioCodec": "aac",
+        "soundtrackHash": "78cdae322333401df795b4739b40c5b5800ed1431e252434a476519f0901c26c"
+      },
+      "audioSec": 14
+    },
+    "affairs": [
+      {
+        "width": 1920,
+        "count": 9,
+        "dx": 0,
+        "dy": 0,
+        "slots": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "projects": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ],
+        "overflow": 0
+      },
+      {
+        "width": 1440,
+        "count": 9,
+        "dx": 0.015625,
+        "dy": 0,
+        "slots": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "projects": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ],
+        "overflow": 0
+      },
+      {
+        "width": 1080,
+        "count": 9,
+        "dx": 0,
+        "dy": 0,
+        "slots": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "projects": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ],
+        "overflow": 0
+      },
+      {
+        "width": 390,
+        "count": 9,
+        "dx": 0,
+        "dy": 0,
+        "slots": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "projects": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ],
+        "overflow": 0
+      },
+      {
+        "width": 360,
+        "count": 9,
+        "dx": 0,
+        "dy": 0,
+        "slots": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "projects": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ],
+        "overflow": 0
+      }
+    ],
+    "offline": {
+      "V7-QA-online": true,
+      "V7-QA-deferred": true,
+      "V7-QA-refer-offline": true
+    },
+    "visualChecks": 30,
+    "axeDemoChecks": 6,
+    "providerTests": "MOCK ONLY",
+    "native": "NOT_RUN"
+  }
+}

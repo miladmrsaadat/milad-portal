@@ -1,0 +1,21 @@
+QUALITY_GATE_PASS
+{
+  "runtimeRoot": "/tmp/milad-v7-qg-hckN4S",
+  "checks": [
+    "negative-auth",
+    "scope-auth",
+    "schema-validation",
+    "concurrent-writes",
+    "payload-bound-idempotency",
+    "stable-task-id",
+    "task-openapi-contract",
+    "explicit-project-reconciliation",
+    "unassigned-calendar-task",
+    "task-restart-persistence",
+    "restart-persistence",
+    "backup-recovery",
+    "corruption-fail-closed",
+    "emergency-stop",
+    "synthetic-auth-production-disabled"
+  ]
+}

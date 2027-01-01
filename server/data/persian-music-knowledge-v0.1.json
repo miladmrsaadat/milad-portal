@@ -1,0 +1,115 @@
+{
+  "version": "0.1",
+  "status": "proposed_not_audio_tested",
+  "styles": [
+    {
+      "id": 1,
+      "name": "پاپ احساسی فارسی | ۷۶ تا ۸۴ ضرب",
+      "prompt": "Persian emotional pop ballad, warm male baritone, felt piano, acoustic guitar, restrained live drums, lyrical strings, intimate verses, clear Persian diction, controlled chorus."
+    },
+    {
+      "id": 2,
+      "name": "پاپ‌راک ایرانی | ۸۲ ضرب",
+      "prompt": "Persian pop rock, 82 BPM, expressive male baritone, clean electric guitars, piano, live drums, melodic bass, violin countermelody, gradual build, no shouting."
+    },
+    {
+      "id": 3,
+      "name": "پاپ شاد شش‌هشت",
+      "prompt": "Upbeat Persian pop in 6/8, buoyant compound-meter groove, bright acoustic guitar, tombak accents, catchy melodic hook, natural solo vocal, clean production."
+    },
+    {
+      "id": 4,
+      "name": "پاپ نوستالژیک",
+      "prompt": "Vintage-inspired Persian pop, warm analog texture, melodic electric guitar, soft organ, acoustic drums, intimate solo vocal, expressive restrained vibrato."
+    },
+    {
+      "id": 5,
+      "name": "تصنیف‌الهام",
+      "prompt": "Persian classical tasnif-inspired song, measured vocal melody, tar and kamancheh dialogue, delicate tombak, acoustic ensemble, clear poetic phrasing."
+    },
+    {
+      "id": 6,
+      "name": "آواز خلوت",
+      "prompt": "Persian classical vocal-inspired piece, Shur-inspired melodic phrasing, free-time opening, solo setar, sparse ney responses, subtle ornamentation, no heavy percussion."
+    },
+    {
+      "id": 7,
+      "name": "تلفیقی سینمایی",
+      "prompt": "Persian cinematic fusion, solo ney opening, kamancheh and cello, gradual orchestral expansion, restrained drums, noble melodic arc, instrumental."
+    },
+    {
+      "id": 8,
+      "name": "رپ فارسی",
+      "prompt": "Persian narrative rap, 86 BPM, sparse piano loop, dry drums, clear conversational delivery, minimal melodic hook, no exaggerated vocal effects."
+    },
+    {
+      "id": 9,
+      "name": "همایون‌الهام",
+      "prompt": "Homayoun-inspired Persian art music, expressive kamancheh, quiet tar, spacious free phrasing, delicate vocal ornaments, intimate acoustic sound."
+    },
+    {
+      "id": 10,
+      "name": "ماهور‌الهام",
+      "prompt": "Mahur-inspired Persian instrumental, bright santur motifs, tar responses, light tombak, flowing melodic development, acoustic chamber arrangement."
+    },
+    {
+      "id": 11,
+      "name": "چهارگاه‌الهام",
+      "prompt": "Chahargah-inspired Persian acoustic instrumental, decisive tar motifs, rhythmic tombak, dynamic phrasing, carefully shaped peaks, no cinematic bombast."
+    },
+    {
+      "id": 12,
+      "name": "دشتی‌الهام",
+      "prompt": "Dashti-inspired Persian lyrical song, breathy ney interludes, delicate setar, plaintive solo baritone, unhurried phrasing, transparent arrangement."
+    },
+    {
+      "id": 13,
+      "name": "عرفانی‌الهام",
+      "prompt": "Persian contemplative folk fusion, tanbur drone, softly pulsing daf, meditative melodic repetition, warm single lead vocal, gradual rhythmic intensification."
+    },
+    {
+      "id": 14,
+      "name": "بندری‌الهام",
+      "prompt": "Southern Iranian coastal dance-inspired instrumental, ney-anban lead, lively regional percussion, syncopated pulse, festive acoustic energy."
+    },
+    {
+      "id": 15,
+      "name": "کردی‌الهام",
+      "prompt": "Kurdish Iranian folk-inspired acoustic arrangement, tanbur motif, daf pulse, spacious melodic phrasing, no generic electronic beat; dialect-verified lyrics if sung."
+    },
+    {
+      "id": 16,
+      "name": "بی‌کلام برای تیزر",
+      "prompt": "Persian-inspired instrumental underscore, felt piano, lyrical kamancheh, soft santur accents, 78 BPM, clear arc, no vocals, space for narration."
+    }
+  ],
+  "sections": {
+    "dastgah": "## دستگاه و آواز؛ فراتر از اسم گام\n\nبر پایه یونسکو و ایرانیکا [۳،۴]، ردیف مجموعه الگوهای ملودیک و اجرایی است. دسته‌بندی رایج هفت دستگاه و پنج آواز وابسته، چارچوب مفیدی برای طراحی پرامپت است. دستگاه را نباید معادل یک گام ساده دانست.\n\n- دستگاه / آواز | جهت هنری پیشنهادی (نه تعریف قطعی)\n- شور | جمله‌بندی آوازی، صمیمیت؛ سه‌تار و نی\n- همایون | تأمل و وقار؛ کمانچه و تار\n- ماهور | گشایش و حرکت؛ تار و سنتور\n- سه‌گاه | بیان ملودیک پرکشش؛ تار و آواز\n- چهارگاه | تحرک و صلابت؛ تار و تنبک\n- نوا | خلوت و تأمل؛ نی و سه‌تار\n- راست‌پنجگاه | جمله‌های متنوع؛ مناسب کار تخصصی با رفرنس\n- ابوعطا، بیات ترک، افشاری، دشتی | آوازهای وابسته به شور؛ هرکدام جمله‌بندی مستقل دارند\n- بیات اصفهان | وابسته به همایون در دسته‌بندی رایج؛ فضای تغزلی\nهشدار: نسبت دادن احساس ثابت به دستگاه‌ها دقیق نیست. کوک، گوشه، جمله‌بندی، وزن و شیوه اجرا تعیین‌کننده‌اند. نام دستگاه در پرامپت صرفاً یک راهنماست. برای ادعای اجرای اصیل، بررسی نوازنده یا موسیقی‌دان لازم است.",
+    "instruments": "## سازشناسی کاربردی برای تنظیم\n\n- ساز | نقش قابل درخواست در پرامپت\n- تار / Tar | لید مضرابی، جواب آواز، جمله‌های کوتاه\n- سه‌تار / Setar | بافت خلوت، ریز مضراب، همراهی ظریف\n- سنتور / Santur | آرپژ درخشان یا موتیف ملودیک؛ کنترل شلوغی\n- کمانچه / Kamancheh | لید آرشه‌ای، کشش ملودیک، پاسخ به وکال\n- نی / Ney | جمله نفس‌دار، مقدمه یا فاصله بین بندها\n- تنبک / Tombak | ضرب و ریز، همراهی انعطاف‌پذیر\n- دف / Daf | کوبه‌ای حلقه‌ای، اوج ریتمیک؛ کنترل شدت\n- تنبور / Tanbur | مضراب و طنین زهی، مناسب برخی سنت‌های غرب ایران\n- دوتار / Dotar | روایت‌گری و الگوی مضرابی در نواحی مختلف\n- نی‌انبان / Ney-anban | رنگ صوتی جنوب؛ مناسب بعضی تنظیم‌های بندری\n- دمام / Dammam | کوبه‌ای آیینی جنوب؛ کاربرد بسته به سنت\n- سرنا و دهل / Sorna & Dohol | رنگ موسیقی فضای باز و مراسم؛ وابسته به ناحیه",
+    "regions": "## ایران فقط موسیقی دستگاهی نیست\n\nمنابع موسیقی‌شناسی [۴،۵] بر تنوع زبان، منطقه و شیوه اجرا تأکید دارند. موارد زیر ایده‌های تولید تلفیقی‌اند، نه نسخه کامل سنت‌های محلی و نه فهرست سبک‌های داخل آمارد.\n\n- ناحیه | نقطه شروع برای تنظیم\n- خراسان | دوتار، روایت آوازی، جمله‌های مقامی؛ زبان را دقیق تعیین کن\n- کردستان و کرمانشاه | بر حسب سنت: تنبور یا دف و سازهای بومی؛ لهجه مشخص\n- لرستان و بختیاری | کمانچه محلی یا سرنا و دهل بر حسب فرم؛ ریتم مناسب روایت یا جشن\n- آذربایجان | ساز عاشیقی (قوپوز/ساز)، آواز روایی؛ زبان ترکی آذری\n- گیلان | ملودی محلی و وزن سبک؛ ساز بومی بر حسب نمونه مرجع\n- مازندران | رنگ آوازی مازندرانی؛ تمایز امیری، کتولی و دیگر گونه‌ها با رفرنس\n- بوشهر و هرمزگان | نی‌انبان، کوبه‌ای محلی؛ سنت‌های دو منطقه را یکسان فرض نکن\n- بلوچستان | سازهایی مانند سروز یا بنجو بر حسب سنت؛ زبان بلوچی و جمله‌بندی مرجع\n- ترکمن‌صحرا | دوتار ترکمنی و روایت بخشی؛ تفکیک از دوتار خراسان\nبرای زبان‌های محلی، متن باید توسط گویشور بررسی شود. صرف نام قوم یا منطقه برای بازسازی سبک کافی نیست. رفرنس دارای مجوز، نوع مراسم، ساز و اجرای محلی را مشخص کن.",
+    "language": "## کنترل زبان فارسی قبل از تولید\n\nقاعده پیشنهادی: ابتدا متن را برای اجرا آماده کن، نه اینکه صرفاً واژه‌ها را با اعراب فراوان پر کنی. وزن عروضی و ضرب موسیقی دو چیز متفاوت‌اند؛ متن باید هم از نظر زبان و هم از نظر اجرای آوازی روان باشد.\n\n- مرحله | کنترل\n- ۱. معنی | ضمیر، زمان فعل، لحن و واژه‌های هم‌نگاره را بررسی کن\n- ۲. وزن و تکیه | هجاها و تکیه طبیعی واژه را با جمله ملودیک تطبیق بده\n- ۳. اعراب انتخابی | برای ابهام خوانش: گُل / گِل، مُلک / مَلَک؛ متن تأییدشده بی‌دلیل تغییر نکند\n- ۴. تنفس | خط‌های بلند را در جای معنایی مناسب بشکن؛ پایان واژه را نصف نکن\n- ۵. فرم | Intro / Verse / Chorus / Bridge / Outro؛ دستورها کوتاه و مجزا\n- ۶. بازشنوی | کلمات کلیدی، اضافه، پیوستگی مصوت‌ها و تکیه‌های غلط را یادداشت کن\n- ۷. اصلاح | در صورت امکان فقط بخش معیوب را بازتولید کن؛ نسخه سالم را حفظ کن",
+    "sources": "## Sources\n- ۱. بازنشر گزارش دیجیاتو درباره صدای من (XNET-AI؛ گزارش رسانه‌ای، نه مستند رسمی آمارد): https://bineshino.com/post/cjcenf/\n- ۲. بازنشر گزارش زومیت درباره امکانات آمارد (XNET-AI): https://xnet-ai.com/news/news-zoomit-a3729620ea0cb538/%D8%B3%D8%A7%D8%AE%D8%AA-%D8%A2%D9%87%D9%86%DA%AF-%D8%A8%D8%A7-%D9%87%D9%88%D8%B4-%D9%85%D8%B5%D9%86%D9%88%D8%B9%DB%8C-%D8%AD%D8%AA%DB%8C-%D8%A8%D8%A7-%D8%B5%D8%AF%D8%A7%DB%8C-%D8%AE%D9%88%D8%AF%D8%AA%D8%A7%D9%86-%D8%A7%D8%B2-%DB%8C%DA%A9-%D8%A7%DB%8C%D8%AF%D9%87-%D8%AA%D8%A7-%D8%A2%D9%87%D9%86%DA%AF-%DA%A9%D8%A7%D9%85%D9%84-%D9%81%D8%A7%D8%B1%D8%B3%DB%8C\n- ۳. یونسکو، ردیف موسیقی ایرانی: https://ich.unesco.org/en/RL/radif-of-Iranian-music-00279\n- ۴. ایرانیکا، موسیقی ایران: https://www.iranicaonline.org/articles/iran-xi-persian-music/\n- ۵. Oxford Bibliographies، Music in Iran: https://doi.org/10.1093/obo/9780199757824-0250\n- ۶. Suno، راهنمای Voices: https://help.suno.com/en/articles/11362433\n- ۷. Suno، راهنمای بارگذاری صدا: https://help.suno.com/en/articles/2477633\n- ۸. Suno، امکانات Studio 2.0: https://help.suno.com/en/articles/13670529\n- ۹. AI4STUDY، نمونه‌های سبک ایرانی؛ منبع تکمیلی مستقل از آمارد: https://ai4study.com/studio/tutorials/persian-music-ai"
+  },
+  "criteria": [
+    {
+      "name": "تلفظ، تکیه و وضوح فارسی",
+      "max": 30
+    },
+    {
+      "name": "وفاداری ملودی و ساختار",
+      "max": 25
+    },
+    {
+      "name": "اصالت رنگ ساز و سبک",
+      "max": 20
+    },
+    {
+      "name": "کیفیت وکال و بیان",
+      "max": 15
+    },
+    {
+      "name": "میکس، نویز و وضوح",
+      "max": 10
+    }
+  ]
+}
