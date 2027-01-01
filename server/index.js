@@ -140,6 +140,8 @@ function servePublicDemoIndex(res, target) {
     const injected = html
       .replace('<head>', '<head>\n<script>window.__PORTAL_PUBLIC_DEMO__=true;</script>')
       .replace('<script src="assets/js/data.js"></script>', '<script src="assets/js/public-demo-data.js"></script>')
+      .replace('<script defer src="assets/js/provider-tools.js"></script>', '')
+      .replace('<link rel="stylesheet" href="assets/css/provider-tools.css">', '')
       .replace('<script src="assets/js/production-outputs.js"></script>', '')
       .replace('<script src="assets/js/accounting.js"></script>', '')
       .replace('<script src="assets/js/atelier-bridge.js"></script>', '')
@@ -621,6 +623,9 @@ const outputs = require('./production-outputs').createOutputs({
 });
 const atelierBridge = require('./atelier-bridge').createAtelierBridge({loadDb,json});
 const accounting = require('./accounting').createAccounting({runtime:RUNTIME,readJsonBody,json,error,withWriteLock});
+const providerRegistry = require('./provider-capability-registry').createProviderCapabilityRegistry({
+  loadDb, persistDb, withWriteLock, readJsonBody, json, error, now, id, sha
+});
 const acceptance = require('./acceptance').createAcceptance({ loadDb, persistDb, withWriteLock, readJsonBody, json, error });
 const stickers = require('./stickers').createStickerBoard({
   loadDb, persistDb, withWriteLock, readJsonBody, json, error, now,
@@ -665,6 +670,15 @@ async function api(req, res) {
     return studio(req,res,{role:'device',id:'device:'+digest.slice(0,16),digest});
   }
   const user = authenticate(req, res); if (!user) return;
+  if (p === '/api/provider-registry' || p.startsWith('/api/provider-registry/')) {
+    const local = ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    if (PUBLIC_DEMO_MODE || SYNTHETIC_MODE || user.role !== 'owner' || (!local && !req.socket.encrypted) ||
+        (session(req) && req.headers['sec-fetch-site'] !== 'same-origin')) {
+      return json(res,403,{error:'private_owner_required'});
+    }
+    requireScope(user,SCOPES.read);
+    return providerRegistry(req,res,url);
+  }
   if (p === '/api/v1/kami') {
     const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
     if(PUBLIC_DEMO_MODE||SYNTHETIC_MODE||user.role!=='owner'||!session(req)||(!local&&!req.socket.encrypted)||

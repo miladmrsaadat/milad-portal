@@ -1668,3 +1668,55 @@ body.route-home > #app { width:100%; max-width:100vw; box-sizing:border-box; }
   .route-home .home-quick-nav { flex-wrap:wrap; justify-content:center; gap:4px; }
   .route-home .home-quick-nav a { flex:0 1 auto; font-size:11px; }
 }
+
+/* S03, S04 and S08 share a compact portrait shell. Keep every link and metric. */
+@media (max-width:600px) {
+  body.route-v7:has(#productionOutputs) > .sitefoot { padding:5px 10px; gap:4px; justify-content:center; width:100%; }
+  body.route-v7:has(#productionOutputs) .sitefoot__brand { overflow-wrap:anywhere; letter-spacing:0; }
+  body.route-v7:has(#productionOutputs) .sitefoot__brand img { width:20px; height:20px; }
+  body.route-v7:has(#productionOutputs) .sitefoot p { margin:0; line-height:1.45; }
+  body.route-v7:has(#productionOutputs) .sitefoot__links { justify-content:space-evenly; width:100%; gap:4px; }
+  body.route-v7:has(#productionOutputs) .sitefoot__links > * { display:grid; place-items:center; min-height:30px; }
+  .v7-surface:has(#productionOutputs) { margin-block:0 12px; }
+  .v7-surface:has(#productionOutputs) > .v7-pagebar { padding:0; margin-bottom:5px; }
+  .v7-surface:has(#productionOutputs) > .v7-hero { padding:8px 12px; margin-block:0 8px; border-radius:10px; gap:4px; }
+  .v7-surface:has(#productionOutputs) .v7-hero h2 { font-size:1.1rem; margin-block:2px; }
+  .v7-surface:has(#productionOutputs) .v7-hero p { font-size:.72rem; line-height:1.5; }
+  #productionOutputs { gap:8px; font-size:.8rem; }
+  #productionOutputs :is(.out-box,.out-filters) { padding:9px; border-radius:9px; }
+  #productionOutputs :is(.out-box,.out-card) h3 { font-size:.88rem; }
+  #productionOutputs .out-hub-top { border-inline-start:3px solid var(--out-accent); padding-inline-start:8px; }
+  #productionOutputs .out-hub-top > div { flex:1 1 11rem; }
+  #productionOutputs .out-box p { margin-block:4px; line-height:1.65; }
+  #productionOutputs .out-rows { gap:4px; margin-top:6px; }
+  #productionOutputs .out-rows li { padding:6px 8px; gap:6px; }
+  #productionOutputs .out-rows li > div { flex:1 1 6rem; }
+  #productionOutputs .out-rows li > .btn { flex:0 1 auto; min-width:54px; }
+  #productionOutputs .out-kpis { grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+  #productionOutputs .out-kpis a { border-radius:8px; padding:6px; gap:2px; font-size:.69rem; }
+  #productionOutputs .out-kpis b { font-size:1.05rem; }
+  #productionOutputs .out-kpis a:nth-child(2) b { color:#eac484; }
+  #productionOutputs .out-kpis a:nth-child(3) b { color:#a0c9ff; }
+  #productionOutputs .out-bars li { background:none; border:0; padding:0 4px; }
+  #productionOutputs .out-bars a { min-height:32px; }
+  #productionOutputs .out-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+  #productionOutputs .out-filters label { gap:2px; font-size:.75rem; }
+  #productionOutputs .out-filters :is(.input,.select,.btn) { font-size:.75rem; padding-block:5px; min-height:36px; border-radius:7px; }
+  #productionOutputs .out-count { margin:0; color:var(--out-accent); }
+  #productionOutputs .out-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); gap:7px; }
+  #productionOutputs .out-grid > .v7-empty,
+  #productionOutputs .out-card:has(details[open], [data-media-state]:not(:empty)) { grid-column:1/-1; }
+  #productionOutputs .out-card-body { padding:7px; gap:5px; min-width:0; }
+  #productionOutputs .out-card :is(.out-meta,.out-actions) { gap:4px; font-size:.72rem; }
+  #productionOutputs .out-card .btn { max-width:100%; white-space:normal; padding-inline:6px; }
+  #productionOutputs .out-art { min-height:68px; }
+}
+/* The bundled Phosphor subset has no play-circle, subtitles or image glyphs. */
+#productionOutputs .ph-play-circle::before { content:"\e3d0"; }
+#productionOutputs .ph-subtitles::before { content:"CC"; font:bold .68em/1.45 sans-serif; }
+#productionOutputs .ph-image::before {
+  content:""; display:block; width:.9em; height:.74em; border:1.5px solid; border-radius:3px;
+  background:radial-gradient(circle at 75% 25%, currentColor 9%, transparent 11%),
+    linear-gradient(135deg, transparent 53%, currentColor 54% 60%, transparent 61%) right bottom/70% 80% no-repeat,
+    linear-gradient(45deg, transparent 46%, currentColor 47% 54%, transparent 55%) left bottom/60% 67% no-repeat;
+}

@@ -2611,6 +2611,10 @@ function renderRegistry(selectedAgent = '') {
 
   /* --------------------------------- router -------------------------------- */
   let routeKey = null;
+  window.portalToolProject = id => {
+    const p = projectById(id);
+    return p?.kind === 'film' || p?.kind === 'music' ? p.kind : p?.specialtyId;
+  };
   function render() {
     closeModal(); closePops(); hideTip();
     const raw = location.hash.replace(/^#\/?/, '');

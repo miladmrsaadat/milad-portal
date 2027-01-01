@@ -1,0 +1,29 @@
+button.pt-trigger,#provider-tools :is(button,a,select,textarea){
+  box-sizing:border-box;font:inherit;color:#dcfff8;border:1px solid #327065;background:#0b2833;
+  border-radius:12px;padding:8px 13px;min-height:42px;cursor:pointer;text-decoration:none;
+}
+button.pt-trigger{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;font-size:13px;font-weight:650;white-space:nowrap}
+.pt-trigger span{font-size:18px;color:#67edd7}
+.v7-rail .pt-trigger{margin:4px;min-height:38px;padding:4px 12px}
+#provider-tools{position:fixed;inset:0 auto 0 0;width:min(440px,100%);height:100dvh;max-height:100dvh;max-width:100%;
+  margin:0;padding:0 20px max(24px,env(safe-area-inset-bottom));box-sizing:border-box;overflow:auto;overscroll-behavior:contain;
+  border:1px solid #284956;border-radius:0 20px 20px 0;background:linear-gradient(155deg,#10313e,#04131e 55%);
+  color:#e4f4fa;font:14px/1.8 Vazirmatn,v,Tahoma,sans-serif;box-shadow:0 0 55px #0009;text-align:right}
+#provider-tools:not([open]),#provider-tools [hidden]{display:none!important}
+#provider-tools::backdrop{background:#010a15b5;backdrop-filter:blur(4px)}
+#provider-tools .pt-top{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:15px 0;background:#0d2935;border-bottom:1px solid #38626c}
+#provider-tools small{color:#e6c594;letter-spacing:2px}
+#provider-tools h2{margin:0;font-size:21px;color:#fff}
+#provider-tools section{padding:0;margin:0;background:none;border:none}
+#provider-tools label{display:grid;gap:5px;margin:12px 0;color:#bdd2d8}
+#provider-tools :is(select,textarea){width:100%;min-width:0;background:#071923;color:white}
+#provider-tools textarea{resize:vertical;cursor:text}
+#provider-tools article{padding:12px 15px;border:1px solid #274552;border-right:3px solid #46cfba;border-radius:12px;background:#0c2431}
+#provider-tools strong{color:#81ffe9;font-size:16px}
+#provider-tools p{font-size:13px;color:#c0d8dd;margin:6px 0;overflow-wrap:anywhere}
+#provider-tools #pt-check,#provider-tools #pt-copy{background:#76edd4;color:#082330;font-weight:700}
+#provider-tools #pt-check{width:100%;margin-top:14px}
+#provider-tools #pt-state{color:#ffdc9e}
+#provider-tools :disabled{opacity:.55;cursor:default}
+#provider-tools :is(button,a):hover,.pt-trigger:hover{border-color:#6bfbe2}
+#provider-tools :focus-visible,.pt-trigger:focus-visible{outline:2px solid #93ffe8;outline-offset:2px}
