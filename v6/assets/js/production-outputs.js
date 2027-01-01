@@ -107,21 +107,24 @@
     };
     const urls = [];
     const thumbnailIds = new Map();
+    function loadThumbnail(target) {
+      fetcher(base + '/' + thumbnailIds.get(target) + '/thumbnail')
+        .then(response => response.blob()).then(blob => {
+          if (!root.isConnected) return;
+          const url = URL.createObjectURL(blob);
+          urls.push(url);
+          const image = document.createElement('img');
+          image.alt = '';
+          image.src = url;
+          target.prepend(image);
+          target.classList.add('out-art--thumbnail');
+        }).catch(() => {});
+    }
     const thumbnails = new IntersectionObserver(entries => {
       for (const { target, isIntersecting } of entries) {
         if (!isIntersecting) continue;
         thumbnails.unobserve(target);
-        fetcher(base + '/' + thumbnailIds.get(target) + '/thumbnail')
-          .then(response => response.blob()).then(blob => {
-            if (!root.isConnected) return;
-            const url = URL.createObjectURL(blob);
-            urls.push(url);
-            const image = document.createElement('img');
-            image.alt = '';
-            image.src = url;
-            target.prepend(image);
-            target.classList.add('out-art--thumbnail');
-          }).catch(() => {});
+        loadThumbnail(target);
       }
     });
     window.addEventListener('hashchange', () => {
@@ -134,7 +137,9 @@
       const thumbnail = card.querySelector('[data-output-thumbnail]');
       if (thumbnail) {
         thumbnailIds.set(thumbnail,item.id);
-        thumbnails.observe(thumbnail);
+        // Prime the first row even when the nested scroller restores a previous offset.
+        if (index < 4) loadThumbnail(thumbnail);
+        else thumbnails.observe(thumbnail);
       }
       card.querySelectorAll('[data-media]').forEach(button => {
         button.onclick = async () => {
