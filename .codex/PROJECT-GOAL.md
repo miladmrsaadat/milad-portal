@@ -1,0 +1,1 @@
+Deliver verified private MILAD AI TEAM 1.0. Acceptance requires the 30 owner gates and their detailed evidence, the shared closed-tab workflow across Windows 10, Command, Android and Portal, approved visual comparisons, isolated Studio, recovery, verified packages and release checks. The owner receives a single consolidated Persian delivery. See release/open.csv for dependencies.

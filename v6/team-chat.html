@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>گفت‌وگوی تیم | پورتال میلاد</title>
+<link rel="stylesheet" href="assets/css/provider-tools.css">
+<script defer src="assets/js/provider-tools.js"></script>
+<style>
+@font-face{font-family:v;src:url(assets/fonts/Vazirmatn.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 80% 0,#153843,transparent 58%),#07101d;color:#f4f8ff;font:15px/1.8 v,Tahoma,sans-serif}
+main{width:min(1100px,96vw);margin:auto;display:grid;grid-template-rows:auto 1fr;height:100dvh;padding:16px 0;gap:14px}
+header,.bar,.by,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.bar{justify-content:space-between}
+a,button{color:#83efdb}a{text-decoration:none}a:hover{text-decoration:underline}
+h1,h2,p{margin:0}h1{font-size:22px}h2{font-size:17px}
+small,time,aside p,#status{font-size:13px;color:#b5c8df}
+section{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:0;border:1px solid #2d4559;border-radius:20px;background:#0a1625;overflow:hidden}
+aside,.room{min-height:0;min-width:0;padding:18px}
+aside{background:#0f2032;overflow:auto}
+.room{display:grid;grid-template-rows:auto 1fr auto}
+.bar{padding-bottom:12px;border-bottom:1px solid #263c51}
+#feed{overflow:auto;padding:12px 0;scrollbar-color:#35506c transparent}
+article{width:fit-content;max-width:87%;margin:8px 0 14px auto;border:1px solid #2b435a;border-radius:16px 4px 16px 16px;padding:10px 15px;background:#14263c;overflow-wrap:anywhere}
+article.mine{margin-right:auto;margin-left:0;background:#103636;border-color:#275a59;border-radius:4px 16px 16px}
+article p{white-space:pre-wrap;margin:5px 0}
+.by{font-size:13px;color:#84ebd9}
+footer{color:#fc6;font-size:12px}footer.ok{color:#90e2d3}
+button,textarea,select,input{font:inherit;border:1px solid #37536a;background:#0c1a2a;color:inherit;padding:7px 12px;border-radius:10px;max-width:100%}
+button{cursor:pointer}button:hover,button[aria-pressed=true]{background:#1c4252;border-color:#6bdfd2}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid #fbc861;outline-offset:2px}
+#tasks{display:grid;gap:6px;margin:12px 0}#tasks button{text-align:right;overflow-wrap:anywhere}
+aside input{width:100%}
+#new{width:100%;margin-top:6px}
+textarea{width:100%;resize:vertical;min-height:60px;max-height:20vh}
+#send{margin-right:auto;background:#78e7d4;color:#08232b;font-weight:bold}
+#empty{text-align:center;max-width:390px;margin:10vh auto;color:#b5c8df}
+#status[data-warn=yes],#alert{color:#ffd395}
+#reply{color:#8cdedc;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#reply button{padding:1px 7px;margin-left:8px}
+#alert{font-size:13px}
+@media(max-width:690px){
+main{padding:6px 0;gap:6px}section{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+aside,.room{padding:9px}aside{max-height:29vh}aside h2,aside p{display:none}
+#tasks{display:flex;overflow:auto;margin:0 0 6px}#tasks button{white-space:nowrap}
+#start{display:flex;align-items:center;gap:5px}#start label{flex:1;min-width:0}
+#new{width:auto;margin:0}h1{font-size:18px}article{max-width:97%}
+button,textarea,select,input{padding:5px 8px}header{gap:5px}.bar{padding-bottom:6px}#empty{margin:3vh auto}}
+</style>
+<main>
+<header><h1>گفت‌وگوی تیم</h1><span id="status" role="status">در حال اتصال…</span><a href="council.html" style="color:#95ffe8;background:#14364c;border:1px solid #48897e;border-radius:12px;padding:6px 12px">◈ اتاق مشورت</a> <a href="/">بازگشت به پورتال ←</a></header>
+<section>
+<aside>
+<h2>گفت‌وگوها</h2>
+<nav id="tasks" aria-label="گفت‌وگوهای هر تسک"></nav>
+<form id="start"><label><input dir="ltr" id="task" required maxlength="64" placeholder="Task ID" aria-label="شناسهٔ تسک" pattern="[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}"></label><button id="new">ورود به تسک</button></form>
+<p>پیام‌های هر تسک با شناسهٔ مشترک کنار هم می‌آیند. دریافت پیام با انجام کار فرق دارد.</p>
+</aside>
+<div class="room">
+<div class="bar"><h2 id="topic" dir="auto">همهٔ پیام‌ها</h2><button id="refresh">به‌روزرسانی</button></div>
+<div id="feed" aria-label="پیام‌ها" tabindex="0"></div>
+<form id="compose">
+<div id="reply"></div>
+<textarea required maxlength="3000" id="text" aria-label="متن پیام" placeholder="پیام برای تیم…" rows="2" dir="auto"></textarea>
+<div class="by"><label>گیرنده <select id="to"></select></label><button id="send" disabled>ارسال پیام</button></div>
+<div id="alert" role="alert"></div>
+</form>
+</div>
+</section>
+</main>
+<script src="assets/js/team-chat.js"></script>
+</html>

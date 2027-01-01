@@ -1,0 +1,8 @@
+@echo off
+setlocal
+set "MILAD_SELF=%~f0"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "& ([scriptblock]::Create(([IO.File]::ReadAllText($env:MILAD_SELF) -split '#--LAUNCH--#',3)[2]))"
+if not errorlevel 1 exit /b 0
+pause
+exit /b 1
+#--LAUNCH--#

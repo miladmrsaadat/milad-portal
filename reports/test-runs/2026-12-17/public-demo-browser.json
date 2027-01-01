@@ -1,0 +1,28 @@
+{
+  "suite": "public-demo-browser-isolation",
+  "status": "PASS",
+  "startup": {
+    "reads": [],
+    "writes": [],
+    "demoFlag": true,
+    "allSeedProjectsSynthetic": true,
+    "privateAssetRequests": []
+  },
+  "afterSubmit": {
+    "storageMatches": true,
+    "reads": [],
+    "writes": [],
+    "canaryVisible": false,
+    "externalRequests": [],
+    "privateAssetRequests": []
+  },
+  "checks": {
+    "doesNotReadLocalStorageOnStartupOrInteraction": true,
+    "doesNotWriteLocalStorageOnStartupOrInteraction": true,
+    "privateCanaryHidden": true,
+    "storageUnchangedAcrossIntake": true,
+    "privateAssetsNotRequested": true,
+    "noExternalProviderRequests": true,
+    "noRuntimePersistence": true
+  }
+}

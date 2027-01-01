@@ -1,5 +1,5 @@
 /* Offline cache for the multi-file portal (only registered when served over http/https). Data stays in localStorage — never cached or sent anywhere. */
-const CACHE = 'milad-portal-v11';
+const CACHE = 'milad-portal-v12';
 const FILES = ['./', './index.html', './manifest.webmanifest',
   './assets/css/style.css', './assets/js/sound.js', './assets/js/sky.js', './assets/music-data.js', './assets/js/data.js', './assets/lib/chart.umd.js',
   './assets/js/finance-seed.js', './assets/js/finance.js', './assets/js/daily.js', './assets/js/agents.js', './assets/js/app.js', './assets/js/extras.js', './assets/js/offline.js', './assets/js/crew-orbit.js', './assets/css/crew-orbit.css',

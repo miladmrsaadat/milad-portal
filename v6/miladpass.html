@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>MiladPass | گاوصندوق من</title>
+<link rel="stylesheet" href="assets/css/provider-tools.css">
+<script defer src="assets/js/provider-tools.js"></script>
+<link rel="stylesheet" href="assets/css/miladpass.css">
+<script defer src="assets/js/miladpass.js"></script>
+<header><a href="./#/">⌂ بازگشت به پورتال</a><button id="lock" hidden>قفل فوری</button><strong dir="ltr"><i>M</i> MiladPass<small>MILAD AI TEAM</small></strong></header>
+<main>
+<section><h1>گاوصندوق من</h1><span id="status">فضای خصوصی این مرورگر</span></section>
+<form id="gate" autocomplete="off">
+<h2 id="title">ورود</h2>
+<label>رمز اصلی<input id="password" dir="ltr" type="password" autocomplete="off" minlength="14" required></label>
+<label id="again">تکرار رمز<input id="repeat" dir="ltr" type="password" autocomplete="off"></label>
+<p id="hint">رمز اصلی قابل بازیابی نیست. حداقل ۱۴ نویسه انتخاب کن و نسخهٔ پشتیبان رمزدار بگیر.</p>
+<button class="gold" id="enter" disabled>ورود</button>
+<button type="button" id="import">بازگردانی از پشتیبان</button>
+<input id="file" type="file" accept=".json" hidden>
+</form>
+<div id="desk" hidden>
+<nav><input type="search" id="q" placeholder="جستجوی سرویس، حساب یا گروه     Ctrl K" aria-label="جستجو">
+<select id="filter" aria-label="فیلتر"></select>
+<button id="view">فهرستی</button><button id="tools">تنظیمات و پشتیبان</button><button id="add" class="gold">＋ افزودن</button></nav>
+<div id="pins"></div><div id="cards"></div>
+</div>
+<dialog><form id="edit" autocomplete="off"></form></dialog>
+<output role="status"></output>
+</main>
+</html>

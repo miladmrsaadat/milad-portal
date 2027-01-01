@@ -1,0 +1,17 @@
+TASK_UPDATE_TEST_PASS
+{
+  "checks": [
+    "authorized-assignment-status",
+    "stable-fields-and-attachments",
+    "same-target-idempotent-replay",
+    "cross-target-key-isolation",
+    "changed-payload-conflict",
+    "stale-revision",
+    "invalid-field",
+    "unauthorized-access",
+    "emergency-stop",
+    "restart-persistence",
+    "no-duplicate-history-receipt-audit",
+    "openapi-contract"
+  ]
+}
